@@ -1,0 +1,41 @@
+Thumbnail AI — Modules 01 → Thumbnail Downloader
+
+Included modules:
+- Module 1: CSV Reader (modules/csv_reader.py)
+- Module 2: YouTube Metadata Extractor (modules/youtube_metadata.py)
+- Module 3: Thumbnail Downloader (modules/thumbnail_downloader.py)
+
+Input Data:
+- data/creators.csv (Input lead CSV file containing creator email and YouTube video_url)
+
+Shared & Supporting Files:
+- modules/config.py (Project configuration and constants)
+- modules/models.py (Data models: Creator, VideoMetadata, ThumbnailData)
+- tests/test_csv_reader.py (49 unit and validation tests for Module 1)
+- tests/test_youtube_metadata.py (93 unit and mock tests for Module 2)
+- tests/test_thumbnail_downloader.py (65 unit and network tests for Module 3)
+- pytest.ini (Pytest configuration)
+- requirements.txt (Dependencies for Modules 1-3 and testing)
+- pyproject.toml (Project metadata and build config)
+- setup.py (Package setup script)
+- README.md (Project documentation)
+
+Excluded:
+- All modules after Thumbnail Downloader (Module 4 Thumbnail Understanding/Intelligence, Module 5 Redesign Spec, Module 6 Design Blueprint, Module 7 Image Gen/ComfyUI/Renderer, Module 8 Asset Extraction, Module 9 Decision Engine, Module 10 Asset Composer, VRE, Observability, etc.)
+- YouTube video downloader (Not used or included in this project)
+- Generated assets and media (data/generated_thumbnails, data/analysis, data/metadata, data/thumbnails, data/visual_references, etc.)
+- Secrets & Environment files (.env, credentials, API keys)
+- Virtual environments (.venv, venv)
+- Cache directories (__pycache__, .pytest_cache)
+- Git metadata (.git, .agents)
+
+Source repository:
+thumbnail-ai
+
+Packaging date:
+2026-08-10
+
+Tests:
+Tests run: 207
+Tests passed: 207
+Tests failed: 0
