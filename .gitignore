@@ -21,3 +21,6 @@ output/
 .env
 .venv/
 venv/
+
+# Generated Module 6 prompt packages
+data/prompt_packages/
