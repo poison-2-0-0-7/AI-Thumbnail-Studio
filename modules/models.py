@@ -629,3 +629,57 @@ class RedesignStrategy(BaseModel):
             raise ValueError("video_id must not be empty")
         return v.strip()
 
+
+# ---------------------------------------------------------------------------
+# Module 6 — Gemini Prompt Builder Models
+# ---------------------------------------------------------------------------
+
+
+class PromptCompilerStatus(str, Enum):
+    """Terminal outcome of prompt compilation."""
+
+    SUCCESS = "success"
+    PARTIAL = "partial"
+    ERROR = "error"
+
+
+class GeminiPromptPackage(BaseModel):
+    """
+    Complete, authoritative Module 6 prompt compilation package.
+    Consolidated output consumed by Module 7 (Gemini App Automation).
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    video_id: str
+    source_thumbnail_path: str
+    compiled_prompt: str
+    system_instruction: str
+    task_instruction: str
+    preservation_instructions: list[str] = Field(default_factory=list)
+    subject_instructions: list[str] = Field(default_factory=list)
+    composition_instructions: list[str] = Field(default_factory=list)
+    text_instructions: list[str] = Field(default_factory=list)
+    background_instructions: list[str] = Field(default_factory=list)
+    color_instructions: list[str] = Field(default_factory=list)
+    lighting_instructions: list[str] = Field(default_factory=list)
+    mobile_readability_instructions: list[str] = Field(default_factory=list)
+    negative_instructions: list[str] = Field(default_factory=list)
+    output_requirements: list[str] = Field(default_factory=list)
+    evidence_references: list[str] = Field(default_factory=list)
+    validation_status: bool = True
+    compiler_version: str = "6.0.0"
+    status: PromptCompilerStatus = PromptCompilerStatus.SUCCESS
+    error_message: Optional[str] = None
+    duration_seconds: float = 0.0
+    generated_at: str
+
+    @field_validator("video_id")
+    @classmethod
+    def video_id_must_not_be_empty(cls, v: str) -> str:
+        """Reject blank video IDs."""
+        if not v or not v.strip():
+            raise ValueError("video_id must not be empty")
+        return v.strip()
+
+

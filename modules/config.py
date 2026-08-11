@@ -181,3 +181,21 @@ TARGET_NEGATIVE_SPACE_RATIO: float = 0.35
 #: Target luminance contrast ratio floor.
 TARGET_CONTRAST_RATIO: float = 0.65
 
+
+# ---------------------------------------------------------------------------
+# Module 6 — Gemini Prompt Builder Configuration
+# ---------------------------------------------------------------------------
+
+#: Directory where compiled prompt package JSON files are cached.
+DEFAULT_PROMPT_PACKAGE_DIR: Path = PROJECT_ROOT / "data" / "prompt_packages"
+
+#: Filename template for a saved prompt package report; formatted with ``video_id``.
+PROMPT_PACKAGE_FILENAME_TEMPLATE: str = "{video_id}.json"
+
+#: Log file used by Module 6 (Gemini Prompt Builder).
+MODULE6_LOG_PATH: Path = LOG_DIR / "module6.log"
+
+#: Prompt compiler version tag.
+COMPILER_VERSION: str = "6.0.0"
+
+
