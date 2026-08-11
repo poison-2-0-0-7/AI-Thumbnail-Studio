@@ -151,3 +151,33 @@ YOUTUBE_BADGE_SAFE_ZONE: tuple[float, float, float, float] = (0.75, 0.80, 1.0, 1
 
 #: Rule of thirds power line tolerance band.
 RULE_OF_THIRDS_TOLERANCE: float = 0.08
+
+
+# ---------------------------------------------------------------------------
+# Module 5 — Redesign Strategy Engine Configuration
+# ---------------------------------------------------------------------------
+
+#: Directory where structured redesign strategy JSON files are cached.
+DEFAULT_STRATEGY_DIR: Path = PROJECT_ROOT / "data" / "redesign_strategies"
+
+#: Filename template for a saved strategy report; formatted with ``video_id``.
+STRATEGY_FILENAME_TEMPLATE: str = "{video_id}.json"
+
+#: Log file used by Module 5 (Redesign Strategy Engine).
+MODULE5_LOG_PATH: Path = LOG_DIR / "module5.log"
+
+#: Target canvas area fraction for primary focal subject.
+TARGET_SUBJECT_AREA_RATIO: float = 0.25
+
+#: Target small-screen mobile clarity score floor.
+TARGET_MOBILE_CLARITY_SCORE: float = 0.70
+
+#: Target text readability score floor.
+TARGET_TEXT_READABILITY_SCORE: float = 0.75
+
+#: Target unoccluded negative space fraction.
+TARGET_NEGATIVE_SPACE_RATIO: float = 0.35
+
+#: Target luminance contrast ratio floor.
+TARGET_CONTRAST_RATIO: float = 0.65
+

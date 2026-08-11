@@ -464,3 +464,168 @@ class ThumbnailUnderstanding(BaseModel):
         if not v or not v.strip():
             raise ValueError("video_id must not be empty")
         return v.strip()
+
+
+# ---------------------------------------------------------------------------
+# Module 5 — Redesign Strategy Engine Models
+# ---------------------------------------------------------------------------
+
+
+class StrategyStatus(str, Enum):
+    """Terminal outcome of redesign strategy generation."""
+
+    SUCCESS = "success"
+    PARTIAL = "partial"
+    ERROR = "error"
+
+
+class StrategicAction(str, Enum):
+    """Core directive action for a thumbnail element."""
+
+    PRESERVE = "preserve"
+    IMPROVE = "improve"
+    REMOVE = "remove"
+    REPOSITION = "reposition"
+    RESIZE = "resize"
+    RECOMPOSE = "recompose"
+
+
+class StrategyPriority(str, Enum):
+    """Priority level based on measured diagnostic severity."""
+
+    CRITICAL = "critical"
+    HIGH = "high"
+    MEDIUM = "medium"
+    LOW = "low"
+
+
+class StrategyDecision(BaseModel):
+    """Single evidence-backed strategic decision."""
+
+    model_config = ConfigDict(frozen=True)
+
+    action: StrategicAction
+    category: str
+    target_element: str
+    recommendation: str
+    rationale: str
+    evidence_claims: list[str] = Field(default_factory=list)
+    priority: StrategyPriority
+    confidence: float
+
+
+class SubjectStrategy(BaseModel):
+    """Strategic focal subject guidance."""
+
+    model_config = ConfigDict(frozen=True)
+
+    chosen_primary_subject: Optional[str] = None
+    subject_type: Optional[str] = None
+    target_canvas_area_ratio: float = 0.25
+    preserve_facial_identity: bool = False
+    framing_recommendation: str = ""
+
+
+class TextStrategy(BaseModel):
+    """Strategic text overlay guidance."""
+
+    model_config = ConfigDict(frozen=True)
+
+    has_text_to_preserve: bool = False
+    text_content_to_preserve: str = ""
+    reposition_needed: bool = False
+    target_grid_zone: Optional[GridZone] = None
+    avoid_youtube_badge: bool = True
+    contrast_enhancement_needed: bool = False
+
+
+class CompositionStrategy(BaseModel):
+    """Spatial balance, clutter, and rule-of-thirds guidance."""
+
+    model_config = ConfigDict(frozen=True)
+
+    target_rule_of_thirds_alignment: bool = True
+    target_negative_space_ratio: float = 0.35
+    clutter_reduction_needed: bool = False
+    badge_safe_zone_enforced: bool = True
+
+
+class ColorStrategy(BaseModel):
+    """Chromatic, luminance, and contrast targets."""
+
+    model_config = ConfigDict(frozen=True)
+
+    preserve_color_character: bool = True
+    target_color_temperature: Optional[ColorTemperature] = None
+    contrast_boost_needed: bool = False
+    target_contrast_ratio: float = 0.65
+    target_dominant_palette: list[str] = Field(default_factory=list)
+
+
+class BackgroundStrategy(BaseModel):
+    """Background treatment and depth guidance."""
+
+    model_config = ConfigDict(frozen=True)
+
+    simplify_background: bool = False
+    increase_depth_separation: bool = False
+    background_treatment: str = ""
+
+
+class MobileStrategy(BaseModel):
+    """Concrete small-viewport target metrics."""
+
+    model_config = ConfigDict(frozen=True)
+
+    target_subject_area_ratio: float = 0.25
+    target_text_readability_score: float = 0.75
+    target_mobile_clarity_score: float = 0.70
+
+
+class DesignIntent(BaseModel):
+    """Explicit strategic creative additions distinct from visual facts."""
+
+    model_config = ConfigDict(frozen=True)
+
+    intent_type: str
+    description: str
+    rationale: str
+
+
+class RedesignStrategy(BaseModel):
+    """
+    Complete, authoritative Module 5 strategic redesign package.
+    Consolidated output consumed by Module 6 (Gemini Prompt Compiler).
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    video_id: str
+    source_thumbnail_path: str
+    preserve_actions: list[StrategyDecision] = Field(default_factory=list)
+    improvement_actions: list[StrategyDecision] = Field(default_factory=list)
+    removal_actions: list[StrategyDecision] = Field(default_factory=list)
+    reposition_actions: list[StrategyDecision] = Field(default_factory=list)
+    resize_actions: list[StrategyDecision] = Field(default_factory=list)
+    subject_strategy: SubjectStrategy
+    text_strategy: TextStrategy
+    composition_strategy: CompositionStrategy
+    color_strategy: ColorStrategy
+    background_strategy: BackgroundStrategy
+    mobile_strategy: MobileStrategy
+    design_intents: list[DesignIntent] = Field(default_factory=list)
+    primary_redesign_goals: list[str] = Field(default_factory=list)
+    overall_confidence: float = 0.0
+    status: StrategyStatus = StrategyStatus.SUCCESS
+    error_message: Optional[str] = None
+    duration_seconds: float = 0.0
+    generated_at: str
+
+    @field_validator("video_id")
+    @classmethod
+    def video_id_must_not_be_empty(cls, v: str) -> str:
+        """Reject blank video IDs."""
+        if not v or not v.strip():
+            raise ValueError("video_id must not be empty")
+        return v.strip()
+
