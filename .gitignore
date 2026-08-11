@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Runtime
+logs/
+*.log
+
+# ML model files
+*.pt
+*.pth
+*.onnx
+*.safetensors
+
+# Generated output
+generated_thumbnails/
+output/
+
+# Local environment
+.env
+.venv/
+venv/

@@ -200,7 +200,7 @@ COLOR_PALETTE_SIZE: int = 5
 OLLAMA_BASE_URL: str = "http://localhost:11434"
 
 #: Ollama model used for the reasoning stage.
-OLLAMA_MODEL: str = "qwen3:8b"
+OLLAMA_MODEL: str = "qwen3-vl:8b"
 
 #: Maximum seconds to wait for an Ollama response before giving up.
 OLLAMA_TIMEOUT_SECONDS: float = 60.0
