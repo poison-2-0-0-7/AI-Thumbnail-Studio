@@ -3,19 +3,15 @@ requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "thumbnail-ai"
+name = "ai-thumbnail-studio"
 version = "1.0.0"
-description = "AI-powered YouTube Thumbnail Outreach Automation System"
+description = "AI Thumbnail Studio — Automated YouTube Thumbnail Analysis & Redesign Pipeline"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = []
-
-[project.scripts]
-tai = "cli:main"
 
 [tool.setuptools]
 package-dir = {"" = "modules"}
 
 [tool.setuptools.packages.find]
 where = ["modules"]
-

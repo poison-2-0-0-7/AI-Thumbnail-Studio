@@ -1,4 +1,4 @@
-Thumbnail AI — Modules 01 → Thumbnail Downloader
+AI Thumbnail Studio — Clean Foundation Manifest
 
 Included modules:
 - Module 1: CSV Reader (modules/csv_reader.py)
@@ -9,8 +9,8 @@ Input Data:
 - data/creators.csv (Input lead CSV file containing creator email and YouTube video_url)
 
 Shared & Supporting Files:
-- modules/config.py (Project configuration and constants)
-- modules/models.py (Data models: Creator, VideoMetadata, ThumbnailData)
+- modules/config.py (Clean project configuration and constants for Modules 1-3)
+- modules/models.py (Clean data models: VideoStatus, VideoMetadata, ThumbnailData)
 - tests/test_csv_reader.py (49 unit and validation tests for Module 1)
 - tests/test_youtube_metadata.py (93 unit and mock tests for Module 2)
 - tests/test_thumbnail_downloader.py (65 unit and network tests for Module 3)
@@ -20,20 +20,15 @@ Shared & Supporting Files:
 - setup.py (Package setup script)
 - README.md (Project documentation)
 
-Excluded:
-- All modules after Thumbnail Downloader (Module 4 Thumbnail Understanding/Intelligence, Module 5 Redesign Spec, Module 6 Design Blueprint, Module 7 Image Gen/ComfyUI/Renderer, Module 8 Asset Extraction, Module 9 Decision Engine, Module 10 Asset Composer, VRE, Observability, etc.)
-- YouTube video downloader (Not used or included in this project)
-- Generated assets and media (data/generated_thumbnails, data/analysis, data/metadata, data/thumbnails, data/visual_references, etc.)
-- Secrets & Environment files (.env, credentials, API keys)
-- Virtual environments (.venv, venv)
-- Cache directories (__pycache__, .pytest_cache)
-- Git metadata (.git, .agents)
-
-Source repository:
-thumbnail-ai
-
-Packaging date:
-2026-08-10
+Upcoming Modules (To Be Designed):
+- Module 4: Thumbnail Understanding (Gemini-based multi-modal inspection)
+- Module 5: Redesign Strategy (Strategic redesign decision engine)
+- Module 6: Gemini Image Prompt (Prompt compilation for Gemini App)
+- Module 7: Gemini App Automation (Image generation/editing via Gemini App)
+- Module 8: Generation Verification (Output quality validation)
+- Module 9: Before/After Composition (Visual comparison asset generation)
+- Module 10: Outreach & Email Copy (Creator outreach generation)
+- Module 11: Gmail Draft & Pipeline Orchestration (End-to-end automation)
 
 Tests:
 Tests run: 207

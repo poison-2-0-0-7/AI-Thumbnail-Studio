@@ -1,26 +1,35 @@
 # Python
 __pycache__/
 *.py[cod]
+*$py.class
 .pytest_cache/
 
-# Runtime
+# Environments
+.env
+.venv/
+venv/
+ENV/
+
+# Runtime & Logs
 logs/
 *.log
 
-# ML model files
+# ML Model Files & Weights
 *.pt
 *.pth
 *.onnx
 *.safetensors
+*.bin
+*.gguf
+data/models/
 
-# Generated output
-generated_thumbnails/
-output/
 
-# Local environment
-.env
-.venv/
-venv/
-
-# Generated Module 6 prompt packages
+# Output & Generated Data
+data/thumbnails/
+data/metadata/
+data/analysis/
+data/generated_thumbnails/
 data/prompt_packages/
+data/design_blueprints/
+data/redesign_specs/
+output/

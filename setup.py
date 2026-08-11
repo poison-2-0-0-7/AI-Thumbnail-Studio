@@ -1,15 +1,10 @@
 from setuptools import setup, find_packages
 
 setup(
-    name="thumbnail-ai",
+    name="ai-thumbnail-studio",
     version="1.0.0",
-    description="AI-powered YouTube Thumbnail Outreach Automation System",
-    author="Thumbnail AI Team",
+    description="AI Thumbnail Studio — Automated YouTube Thumbnail Analysis & Redesign Pipeline",
+    author="AI Thumbnail Studio Team",
     packages=find_packages(where="modules"),
     package_dir={"": "modules"},
-    entry_points={
-        "console_scripts": [
-            "tai = cli:main",
-        ],
-    },
 )

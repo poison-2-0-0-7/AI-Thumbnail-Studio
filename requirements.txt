@@ -14,49 +14,13 @@ PyYAML>=6.0.0
 requests>=2.31.0
 Pillow>=10.0.0
 
-# ── Module 7 Phase 2 (ComfyUI Integration) ───────────────────────────────────
-# Pure-Python WebSocket client; no separate native install required.
-websocket-client>=1.7.0
-
-# ── Module 4 (Thumbnail Intelligence Engine) ─────────────────────────────────
-# NOTE ON GPU ACCELERATION:
-#   torch/torchvision below install the CPU-only build by default from PyPI.
-#   For CUDA acceleration (recommended — this module was tuned assuming a
-#   CUDA-capable GPU is available, e.g. an RTX 4060), install the matching
-#   CUDA build *before* installing the rest of this file, e.g. for CUDA 12.1:
-#     pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
-#   Then `pip install -r requirements.txt` will detect torch is already
-#   satisfied and skip reinstalling the CPU build.
+# ── Module 4 (Thumbnail Understanding Engine) ────────────────────────────────
 numpy>=1.24.0
-opencv-python-headless>=4.9.0
 torch>=2.1.0
 torchvision>=0.16.0
 easyocr>=1.7.1
-# onnxruntime-gpu requires a CUDA-capable GPU + matching CUDA/cuDNN runtime.
-# Falls back automatically to CPUExecutionProvider (via _resolve_device()) if
-# no GPU is detected at runtime; swap to plain `onnxruntime` if you need a
-# CPU-only environment (e.g. CI) instead.
-onnxruntime-gpu>=1.17.0
-insightface>=0.7.3
 ultralytics>=8.3.0
 
-# ── Renderer V2 Phase 1 (Scene Decomposer + Inpaint) ─────────────────────────
-# HuggingFace Transformers for BiRefNet, Depth-Anything V2, GroundingDINO
-transformers>=4.40.0
-# Diffusers for SDXL Inpainting pipeline (Phase 1 background synthesis)
-diffusers>=0.27.0
-# Accelerate is a required runtime dependency of diffusers for model offloading
-accelerate>=0.28.0
-
-# Reasoning stage runs against a local Ollama server (http://localhost:11434)
-# over its HTTP API using the `requests` dependency already declared under
-# Module 3 above — no additional package is required. Install Ollama itself
-# separately (https://ollama.com) and pull the model with:
-#   ollama pull qwen3:8b
-
 # ── Testing ───────────────────────────────────────────────────────────────────
-# AI Vision Stack V2.1 (GroundingDINO)
-groundingdino-py>=0.4.0
-
 pytest>=7.4.0
 pytest-cov>=4.1.0

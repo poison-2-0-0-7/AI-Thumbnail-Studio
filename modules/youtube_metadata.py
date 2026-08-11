@@ -78,25 +78,8 @@ from youtube_transcript_api import (
 )
 from youtube_transcript_api import VideoUnavailable as TranscriptVideoUnavailable
 
-# Try to import Creator from Module 1; fall back to a structural protocol
-# so that Module 2 can be developed and tested independently.
-try:
-    _MODULE1_SRC = Path(__file__).resolve().parent.parent / "src"
-    if str(_MODULE1_SRC) not in sys.path:
-        sys.path.insert(0, str(_MODULE1_SRC))
-    from csv_reader import Creator  # type: ignore[import-not-found]
-except ImportError:  # Module 1 not present in this layout
-    from dataclasses import dataclass
-
-    @dataclass(frozen=True)
-    class Creator:  # type: ignore[no-redef]
-        """Minimal stand-in used when Module 1 is not importable."""
-
-        email: str
-        video_url: str
-
-
-from models import VideoMetadata  # noqa: E402 — must come after Creator import
+from csv_reader import Creator
+from models import VideoMetadata
 
 # ---------------------------------------------------------------------------
 # Configuration constants
