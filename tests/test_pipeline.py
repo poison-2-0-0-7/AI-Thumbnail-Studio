@@ -488,3 +488,121 @@ def test_cli_run_dry_run(sample_creators: list[Creator], capsys):
         captured = capsys.readouterr()
         assert "AI THUMBNAIL STUDIO" in captured.out
         assert "PIPELINE COMPLETE" in captured.out
+
+
+# ---------------------------------------------------------------------------
+# Pipeline Integration with Gemini Retry Tests
+# ---------------------------------------------------------------------------
+
+
+def test_run_pipeline_gemini_retry_does_not_repeat_qwen(
+    sample_creators: list[Creator],
+    mock_video_metadata_1: VideoMetadata,
+    mock_prompt_package_1: GeminiPromptPackage,
+    tmp_path: Path,
+):
+    """Verify Qwen prompt generation is NOT repeated when Gemini retries generation."""
+    gen_p1 = tmp_path / "gen1.png"
+    thumb_p1 = tmp_path / "thumb1.jpg"
+    thumb_p1.write_bytes(b"fake_thumbnail_data")
+    mock_thumb_1 = ThumbnailData(metadata=mock_video_metadata_1, thumbnail_path=str(thumb_p1))
+
+    # Persist prompt package in tmp_path
+    pkg_p1 = tmp_path / "video_id_01.json"
+    pkg_p1.write_text(mock_prompt_package_1.model_dump_json(), encoding="utf-8")
+
+    with patch("modules.pipeline.load_all_creators", return_value=[sample_creators[0]]), \
+         patch("modules.pipeline.process_video", return_value=mock_video_metadata_1) as mock_m2, \
+         patch("modules.pipeline.process_thumbnail", return_value=mock_thumb_1) as mock_m3, \
+         patch("modules.pipeline.process_qwen_prompt", return_value=mock_prompt_package_1) as mock_qwen, \
+         patch("modules.gemini_browser_automation._run_gemini_generation_attempt") as mock_gemini_attempt:
+
+        # Simulate attempt 1 timeout, attempt 2 success
+        mock_gemini_attempt.side_effect = [
+            (False, None, "Image generation timed out after 240s", True),
+            (True, gen_p1, "Downloaded via Gemini download control", False),
+        ]
+
+        summary = run_pipeline(
+            csv_path="dummy.csv",
+            package_dir=tmp_path,
+            generated_dir=tmp_path,
+            max_retries=1,
+        )
+
+        assert summary.total_creators == 1
+        assert summary.successful_creators == 1
+        assert summary.failed_creators == 0
+        assert summary.results[0].is_success is True
+
+        # Verify M2, M3, and Qwen were called only ONCE
+        mock_m2.assert_called_once()
+        mock_m3.assert_called_once()
+        mock_qwen.assert_called_once()
+
+        # Verify Gemini attempt was called TWICE
+        assert mock_gemini_attempt.call_count == 2
+        # Verify prompt text passed to Gemini in both attempts was from the same prompt package
+        for call_args in mock_gemini_attempt.call_args_list:
+            assert call_args.kwargs["prompt_text"] == mock_prompt_package_1.gemini_prompt
+
+
+def test_run_pipeline_gemini_exhausted_retries_isolates_and_continues(
+    sample_creators: list[Creator],
+    mock_video_metadata_1: VideoMetadata,
+    mock_video_metadata_2: VideoMetadata,
+    mock_prompt_package_1: GeminiPromptPackage,
+    mock_prompt_package_2: GeminiPromptPackage,
+    tmp_path: Path,
+):
+    """Verify video 1 exhausting all retries does not stop video 2 from succeeding."""
+    gen_p2 = tmp_path / "gen2.png"
+
+    thumb_p1 = tmp_path / "thumb1.jpg"
+    thumb_p1.write_bytes(b"fake_thumb_1")
+    mock_thumb_1 = ThumbnailData(metadata=mock_video_metadata_1, thumbnail_path=str(thumb_p1))
+    pkg_p1 = tmp_path / "video_id_01.json"
+    pkg_p1.write_text(mock_prompt_package_1.model_dump_json(), encoding="utf-8")
+
+    thumb_p2 = tmp_path / "thumb2.jpg"
+    thumb_p2.write_bytes(b"fake_thumb_2")
+    mock_thumb_2 = ThumbnailData(metadata=mock_video_metadata_2, thumbnail_path=str(thumb_p2))
+    pkg_p2 = tmp_path / "video_id_02.json"
+    pkg_p2.write_text(mock_prompt_package_2.model_dump_json(), encoding="utf-8")
+
+    with patch("modules.pipeline.load_all_creators", return_value=sample_creators), \
+         patch("modules.pipeline.process_video", side_effect=[mock_video_metadata_1, mock_video_metadata_2]), \
+         patch("modules.pipeline.process_thumbnail", side_effect=[mock_thumb_1, mock_thumb_2]), \
+         patch("modules.pipeline.process_qwen_prompt", side_effect=[mock_prompt_package_1, mock_prompt_package_2]), \
+         patch("modules.gemini_browser_automation._run_gemini_generation_attempt") as mock_gemini_attempt:
+
+        # Video 1: attempt 1 fails, attempt 2 fails (2 attempts total)
+        # Video 2: attempt 1 succeeds (1 attempt total)
+        mock_gemini_attempt.side_effect = [
+            (False, None, "Image generation timed out after 240s", True),
+            (False, None, "Image generation timed out after 240s", True),
+            (True, gen_p2, "OK", False),
+        ]
+
+        summary = run_pipeline(
+            csv_path="dummy.csv",
+            package_dir=tmp_path,
+            generated_dir=tmp_path,
+            max_retries=1,
+        )
+
+        assert summary.total_creators == 2
+        assert summary.successful_creators == 1
+        assert summary.failed_creators == 1
+
+        res1, res2 = summary.results
+        assert res1.is_success is False
+        assert res1.failed_stage == "Gemini"
+        assert "timed out" in res1.error_message
+
+        assert res2.is_success is True
+        assert res2.gemini_status is True
+
+        assert mock_gemini_attempt.call_count == 3
+
+

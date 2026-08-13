@@ -25,6 +25,7 @@ from modules.config import (
     DEFAULT_GENERATED_THUMBNAIL_DIR,
     DEFAULT_PROMPT_PACKAGE_DIR,
     DEFAULT_THUMBNAIL_DIR,
+    GEMINI_MAX_RETRIES,
 )
 from modules.gemini_browser_automation import generate_thumbnail_via_gemini_web
 
@@ -75,6 +76,17 @@ def build_parser() -> argparse.ArgumentParser:
         default=240.0,
         help="Seconds to wait for image generation (default: 240)",
     )
+    parser.add_argument(
+        "--max-retries",
+        type=int,
+        default=GEMINI_MAX_RETRIES,
+        help=f"Maximum automatic retry attempts on generation failure (default: {GEMINI_MAX_RETRIES})",
+    )
+    parser.add_argument(
+        "--no-minimize",
+        action="store_true",
+        help="Do not minimize Gemini browser window",
+    )
     return parser
 
 
@@ -108,6 +120,8 @@ def main(args: list[str] | None = None) -> int:
         else DEFAULT_GENERATED_THUMBNAIL_DIR / f"{vid}.png"
     )
 
+    minimize_window = not parsed_args.no_minimize
+
     print()
     print("=" * 70)
     print("GEMINI WEB APP AUTOMATION — PROOF OF CONCEPT")
@@ -118,6 +132,7 @@ def main(args: list[str] | None = None) -> int:
     print(f"Output Target   : {out_path}")
     print(f"Browser Profile : {DEFAULT_BROWSER_PROFILE_DIR}")
     print(f"Headless Mode   : {parsed_args.headless}")
+    print(f"Minimize Window : {minimize_window}")
     print("=" * 70)
     print()
 
@@ -136,8 +151,10 @@ def main(args: list[str] | None = None) -> int:
         prompt_package_path=prompt_pkg_path,
         output_image_path=out_path,
         headless=parsed_args.headless,
+        minimize_window=minimize_window,
         login_timeout_seconds=parsed_args.login_timeout,
         generation_timeout_seconds=parsed_args.generation_timeout,
+        max_retries=parsed_args.max_retries,
     )
 
     elapsed = time.perf_counter() - t_start

@@ -25,6 +25,8 @@ from modules.config import (
     DEFAULT_GEMINI_DEBUG_DIR,
     DEFAULT_GENERATED_THUMBNAIL_DIR,
     DEFAULT_PROMPT_PACKAGE_DIR,
+    GEMINI_MAX_RETRIES,
+    GEMINI_MINIMIZE_WINDOW,
 )
 from modules.csv_reader import Creator, load_all_creators
 from modules.gemini_browser_automation import (
@@ -84,6 +86,8 @@ def run_pipeline(
     browser_profile_dir: Path = DEFAULT_BROWSER_PROFILE_DIR,
     debug_dir: Path = DEFAULT_GEMINI_DEBUG_DIR,
     headless: bool = False,
+    minimize_window: bool = GEMINI_MINIMIZE_WINDOW,
+    max_retries: int = GEMINI_MAX_RETRIES,
 ) -> PipelineSummary:
     """
     Run the sequential M1 -> M2 -> M3 -> Qwen3-VL -> Gemini Web App pipeline across creators in ``csv_path``.
@@ -231,6 +235,8 @@ def run_pipeline(
                 browser_profile_dir=browser_profile_dir,
                 debug_dir=debug_dir,
                 headless=headless,
+                minimize_window=minimize_window,
+                max_retries=max_retries,
             )
             if not success or not gen_path:
                 logger.error(

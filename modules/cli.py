@@ -78,6 +78,7 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--dry-run", action="store_true", help="Perform dry run without network/heavy analysis")
     run_parser.add_argument("--force", action="store_true", help="Force re-generation bypassing cache")
     run_parser.add_argument("--headless", action="store_true", help="Run Gemini browser automation in headless mode")
+    run_parser.add_argument("--no-minimize", action="store_true", help="Do not minimize Gemini browser window")
 
     # Top-level flags on `tai`
     parser.add_argument("--csv", type=str, default=str(DEFAULT_CSV_PATH), help="Path to creators CSV file")
@@ -86,6 +87,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--dry-run", action="store_true", help="Perform dry run without network/heavy analysis")
     parser.add_argument("--force", action="store_true", help="Force re-generation bypassing cache")
     parser.add_argument("--headless", action="store_true", help="Run Gemini browser automation in headless mode")
+    parser.add_argument("--no-minimize", action="store_true", help="Do not minimize Gemini browser window")
 
     # Diagnostics subcommands
     subparsers.add_parser("status", help="Display system status")
@@ -130,6 +132,7 @@ def main(args: list[str] | None = None) -> int:
     dry_run = parsed_args.dry_run
     force = parsed_args.force
     headless = getattr(parsed_args, "headless", False)
+    minimize_window = not getattr(parsed_args, "no_minimize", False)
 
     summary = run_pipeline(
         csv_path=csv_path,
@@ -138,6 +141,7 @@ def main(args: list[str] | None = None) -> int:
         dry_run=dry_run,
         force_refresh=force,
         headless=headless,
+        minimize_window=minimize_window,
     )
 
     stage_names = [

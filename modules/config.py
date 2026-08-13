@@ -166,3 +166,13 @@ GEMINI_GENERATION_TIMEOUT_SECONDS: float = 240.0
 
 #: Minimum acceptable byte size for generated thumbnail PNG.
 MIN_GENERATED_IMAGE_SIZE_BYTES: int = 10_000
+
+#: Maximum retry attempts for transient Gemini image generation failures.
+GEMINI_MAX_RETRIES: int = 1
+
+#: Recovery delay in seconds between Gemini generation retry attempts.
+GEMINI_RETRY_DELAY_SECONDS: float = 3.0
+
+#: Whether to automatically minimize the Chrome browser window on Windows during automation.
+GEMINI_MINIMIZE_WINDOW: bool = True
+

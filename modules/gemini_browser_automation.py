@@ -43,6 +43,9 @@ from modules.config import (
     GEMINI_AUTOMATION_LOG_PATH,
     GEMINI_GENERATION_TIMEOUT_SECONDS,
     GEMINI_LOGIN_TIMEOUT_SECONDS,
+    GEMINI_MAX_RETRIES,
+    GEMINI_MINIMIZE_WINDOW,
+    GEMINI_RETRY_DELAY_SECONDS,
     GEMINI_WEB_URL,
     MIN_GENERATED_IMAGE_SIZE_BYTES,
 )
@@ -604,6 +607,256 @@ def wait_for_generation_and_extract_image(
 
 
 # ---------------------------------------------------------------------------
+# Internal Helpers for Generation & Retry Management
+# ---------------------------------------------------------------------------
+
+
+def _classify_error_type(message: str) -> str:
+    """
+    Map an error message to a structured error type identifier for clean logging.
+    """
+    msg_lower = (message or "").lower()
+    if "auth" in msg_lower or "logged" in msg_lower or "sign in" in msg_lower:
+        return "AuthenticationFailed"
+    if "timeout" in msg_lower or "timed out" in msg_lower:
+        return "GenerationTimeout"
+    if "upload" in msg_lower:
+        return "UploadFailed"
+    if "prompt" in msg_lower or "submit" in msg_lower:
+        return "PromptSubmissionFailed"
+    if "validation" in msg_lower or "size" in msg_lower or "dimension" in msg_lower or "corrupt" in msg_lower:
+        return "ImageValidationFailed"
+    if "browser" in msg_lower or "launch" in msg_lower:
+        return "BrowserLaunchError"
+    return "GenerationFailed"
+
+
+def _reset_gemini_session(page: Any = None, context: Any = None) -> None:
+    """
+    Safely close and clean up browser context / page between generation attempts.
+    """
+    if page:
+        try:
+            page.close()
+        except Exception:
+            pass
+    if context:
+        try:
+            context.close()
+        except Exception:
+            pass
+
+
+def minimize_browser_window_windows(browser_profile_dir: Union[Path, str]) -> int:
+    """
+    Locate and minimize visible Chrome/Chromium windows belonging specifically
+    to the current automation profile on Windows using Win32 API.
+
+    Only minimizes processes whose command-line contains the normalized path of
+    `browser_profile_dir`, ensuring other user Chrome windows are unaffected.
+
+    Returns the number of windows successfully minimized.
+    """
+    if sys.platform != "win32":
+        return 0
+
+    try:
+        import ctypes
+        import psutil
+    except ImportError:
+        return 0
+
+    try:
+        norm_pdir = str(Path(browser_profile_dir).resolve()).lower().replace("/", "\\")
+        target_pids: set[int] = set()
+
+        for proc in psutil.process_iter(["pid", "name", "cmdline"]):
+            try:
+                name = (proc.info.get("name") or "").lower()
+                if "chrome" in name or "chromium" in name:
+                    cmdline = proc.info.get("cmdline") or []
+                    cmd_str = " ".join(cmdline).lower().replace("/", "\\")
+                    if norm_pdir in cmd_str:
+                        target_pids.add(proc.info["pid"])
+            except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+                pass
+
+        if not target_pids:
+            return 0
+
+        user32 = ctypes.windll.user32
+        SW_SHOWMINNOACTIVE = 7
+        minimized_count = 0
+
+        def enum_windows_callback(hwnd: int, extra: int) -> bool:
+            nonlocal minimized_count
+            try:
+                if user32.IsWindowVisible(hwnd):
+                    pid = ctypes.c_ulong()
+                    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                    if pid.value in target_pids:
+                        user32.ShowWindow(hwnd, SW_SHOWMINNOACTIVE)
+                        minimized_count += 1
+            except Exception:
+                pass
+            return True
+
+        WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_int, ctypes.c_int)
+        cb = WNDENUMPROC(enum_windows_callback)
+        user32.EnumWindows(cb, 0)
+        return minimized_count
+
+    except Exception as exc:
+        logger.debug("Windows minimization helper note: {exc}", exc=exc)
+        return 0
+
+
+def _run_gemini_generation_attempt(
+    thumbnail_path: Path,
+    prompt_text: str,
+    output_image_path: Path,
+    video_id: str,
+    browser_profile_dir: Path,
+    debug_dir: Path,
+    headless: bool,
+    attempt: int,
+    total_attempts: int,
+    login_timeout_seconds: float,
+    generation_timeout_seconds: float,
+    minimize_window: bool = GEMINI_MINIMIZE_WINDOW,
+) -> Tuple[bool, Optional[Path], str, bool]:
+    """
+    Execute a single Gemini Web App generation attempt.
+
+    Returns:
+        (success, saved_image_path, status_message, is_recoverable)
+    """
+    from playwright.sync_api import sync_playwright
+
+    launch_args = [
+        "--disable-blink-features=AutomationControlled",
+        "--no-sandbox",
+        "--disable-infobars",
+    ]
+    if minimize_window:
+        launch_args.append("--start-minimized")
+    else:
+        launch_args.append("--start-maximized")
+
+    context = None
+    with sync_playwright() as p:
+        try:
+            try:
+                context = p.chromium.launch_persistent_context(
+                    user_data_dir=str(browser_profile_dir),
+                    headless=headless,
+                    channel="chrome",
+                    args=launch_args,
+                    ignore_default_args=["--enable-automation"],
+                    no_viewport=True,
+                )
+                logger.info(
+                    "Attempt {att}/{tot}: Launched persistent browser using system Chrome channel.",
+                    att=attempt,
+                    tot=total_attempts,
+                )
+            except Exception as exc:
+                logger.warning(
+                    "Attempt {att}/{tot}: Could not launch Chrome channel ({exc}), falling back to bundled Chromium...",
+                    att=attempt,
+                    tot=total_attempts,
+                    exc=exc,
+                )
+                try:
+                    context = p.chromium.launch_persistent_context(
+                        user_data_dir=str(browser_profile_dir),
+                        headless=headless,
+                        args=launch_args,
+                        ignore_default_args=["--enable-automation"],
+                        viewport={"width": 1366, "height": 850},
+                    )
+                    logger.info(
+                        "Attempt {att}/{tot}: Launched persistent browser using bundled Chromium.",
+                        att=attempt,
+                        tot=total_attempts,
+                    )
+                except Exception as final_exc:
+                    return False, None, f"Failed to launch browser: {final_exc}", True
+
+            # Minimize automation window immediately after launch on Windows
+            if minimize_window and sys.platform == "win32":
+                time.sleep(0.3)
+                minimize_browser_window_windows(browser_profile_dir)
+
+            page = context.pages[0] if context.pages else context.new_page()
+            logger.info(
+                "Attempt {att}/{tot}: Navigating to Gemini Web: {url}",
+                att=attempt,
+                tot=total_attempts,
+                url=GEMINI_WEB_URL,
+            )
+            page.goto(GEMINI_WEB_URL, timeout=60000, wait_until="domcontentloaded")
+            time.sleep(3.0)
+
+            # Re-check and ensure minimized post-navigation
+            if minimize_window and sys.platform == "win32":
+                minimize_browser_window_windows(browser_profile_dir)
+
+            # Step 1: Ensure Authenticated
+            is_authed = ensure_authenticated(page, login_timeout_seconds=login_timeout_seconds)
+            if not is_authed:
+                stage_tag = "auth_timeout" if attempt == 1 else f"auth_timeout_attempt_{attempt}"
+                capture_debug_snapshot(page, video_id, stage_tag, debug_dir)
+                return False, None, "User is not logged into Gemini / authentication timed out", False
+
+            # Step 2: Upload Original Thumbnail
+            is_uploaded = upload_thumbnail(page, thumbnail_path)
+            if not is_uploaded:
+                stage_tag = "upload_failed" if attempt == 1 else f"upload_failed_attempt_{attempt}"
+                capture_debug_snapshot(page, video_id, stage_tag, debug_dir)
+                return False, None, "Failed to upload original thumbnail image", True
+
+            # Step 3: Insert Prompt & Submit
+            is_submitted = insert_prompt_and_submit(page, prompt_text)
+            if not is_submitted:
+                stage_tag = "submit_failed" if attempt == 1 else f"submit_failed_attempt_{attempt}"
+                capture_debug_snapshot(page, video_id, stage_tag, debug_dir)
+                return False, None, "Failed to insert prompt and submit request", True
+
+            # Step 4: Wait for Generation & Extract Image
+            success, saved_path, status_msg = wait_for_generation_and_extract_image(
+                page,
+                dest_path=output_image_path,
+                timeout_seconds=generation_timeout_seconds,
+            )
+
+            if not success:
+                stage_tag = "generation_failed" if attempt == 1 else f"generation_failed_attempt_{attempt}"
+                capture_debug_snapshot(page, video_id, stage_tag, debug_dir)
+                return False, None, status_msg, True
+
+            return True, saved_path, status_msg, False
+
+        except Exception as exc:
+            logger.error(
+                "Unhandled exception during Gemini automation attempt {att}/{tot}: {exc}",
+                att=attempt,
+                tot=total_attempts,
+                exc=exc,
+            )
+            if context and context.pages:
+                try:
+                    stage_tag = "unhandled_exception" if attempt == 1 else f"unhandled_exception_attempt_{attempt}"
+                    capture_debug_snapshot(context.pages[0], video_id, stage_tag, debug_dir)
+                except Exception:
+                    pass
+            return False, None, f"Automation error: {exc}", True
+
+        finally:
+            _reset_gemini_session(context=context)
+
+
+# ---------------------------------------------------------------------------
 # High-Level Automation Workflow API
 # ---------------------------------------------------------------------------
 
@@ -615,27 +868,30 @@ def generate_thumbnail_via_gemini_web(
     browser_profile_dir: Path = DEFAULT_BROWSER_PROFILE_DIR,
     debug_dir: Path = DEFAULT_GEMINI_DEBUG_DIR,
     headless: bool = False,
+    minimize_window: bool = GEMINI_MINIMIZE_WINDOW,
     login_timeout_seconds: float = GEMINI_LOGIN_TIMEOUT_SECONDS,
     generation_timeout_seconds: float = GEMINI_GENERATION_TIMEOUT_SECONDS,
+    max_retries: int = GEMINI_MAX_RETRIES,
+    retry_delay_seconds: float = GEMINI_RETRY_DELAY_SECONDS,
 ) -> Tuple[bool, Optional[Path], str]:
     """
-    Execute full standalone Gemini Web App thumbnail generation workflow.
+    Execute full standalone Gemini Web App thumbnail generation workflow with automatic retry.
 
     Returns:
         (success, generated_image_path, status_or_error_message)
     """
-    from playwright.sync_api import sync_playwright
-
     thumb_p = Path(thumbnail_path)
     prompt_pkg_p = Path(prompt_package_path)
 
+    # Permanent check: source thumbnail must exist
     if not thumb_p.exists():
         return False, None, f"Original thumbnail not found: {thumb_p}"
 
+    # Permanent check: prompt package must exist
     if not prompt_pkg_p.exists():
         return False, None, f"Prompt package JSON not found: {prompt_pkg_p}"
 
-    # Read prompt package
+    # Permanent check: prompt package must be valid JSON and have a valid prompt
     try:
         pkg_content = prompt_pkg_p.read_text(encoding="utf-8")
         pkg = GeminiPromptPackage.model_validate_json(pkg_content)
@@ -655,94 +911,82 @@ def generate_thumbnail_via_gemini_web(
     out_p.parent.mkdir(parents=True, exist_ok=True)
     browser_profile_dir.mkdir(parents=True, exist_ok=True)
 
-    logger.info("Starting Gemini Web App automation for video_id={vid}...", vid=video_id)
+    total_attempts = 1 + max(0, max_retries)
+    last_error_msg = "Unknown error"
 
-    with sync_playwright() as p:
-        # Determine browser launch options
-        launch_args = [
-            "--disable-blink-features=AutomationControlled",
-            "--no-sandbox",
-            "--disable-infobars",
-            "--start-maximized",
-        ]
-
-        context = None
-        # Try with installed Google Chrome first
-        try:
-            context = p.chromium.launch_persistent_context(
-                user_data_dir=str(browser_profile_dir),
-                headless=headless,
-                channel="chrome",
-                args=launch_args,
-                ignore_default_args=["--enable-automation"],
-                no_viewport=True,
-            )
-            logger.info("Launched persistent browser using system Chrome channel.")
-        except Exception as exc:
-            logger.warning("Could not launch Chrome channel ({exc}), falling back to bundled Chromium...", exc=exc)
-            try:
-                context = p.chromium.launch_persistent_context(
-                    user_data_dir=str(browser_profile_dir),
-                    headless=headless,
-                    args=launch_args,
-                    ignore_default_args=["--enable-automation"],
-                    viewport={"width": 1366, "height": 850},
-                )
-                logger.info("Launched persistent browser using bundled Chromium.")
-            except Exception as final_exc:
-                return False, None, f"Failed to launch browser: {final_exc}"
-
-        try:
-            page = context.pages[0] if context.pages else context.new_page()
-            logger.info("Navigating to Gemini Web: {url}", url=GEMINI_WEB_URL)
-            page.goto(GEMINI_WEB_URL, timeout=60000, wait_until="domcontentloaded")
-            time.sleep(3.0)
-
-            # Step 1: Ensure Authenticated
-            is_authed = ensure_authenticated(page, login_timeout_seconds=login_timeout_seconds)
-            if not is_authed:
-                capture_debug_snapshot(page, video_id, "auth_timeout", debug_dir)
-                return False, None, "User is not logged into Gemini / authentication timed out"
-
-            # Step 2: Upload Original Thumbnail
-            is_uploaded = upload_thumbnail(page, thumb_p)
-            if not is_uploaded:
-                capture_debug_snapshot(page, video_id, "upload_failed", debug_dir)
-                return False, None, "Failed to upload original thumbnail image"
-
-            # Step 3: Insert Prompt & Submit
-            is_submitted = insert_prompt_and_submit(page, prompt_text)
-            if not is_submitted:
-                capture_debug_snapshot(page, video_id, "submit_failed", debug_dir)
-                return False, None, "Failed to insert prompt and submit request"
-
-            # Step 4: Wait for Generation & Extract Image
-            success, saved_path, status_msg = wait_for_generation_and_extract_image(
-                page,
-                dest_path=out_p,
-                timeout_seconds=generation_timeout_seconds,
-            )
-
-            if not success:
-                capture_debug_snapshot(page, video_id, "generation_failed", debug_dir)
-                return False, None, status_msg
-
+    for attempt in range(1, total_attempts + 1):
+        if attempt == 1:
             logger.info(
-                "Gemini Web App automation completed successfully for video_id={vid}: {path}",
+                "GEMINI ATTEMPT {att}/{tot}\nStarting Gemini Web App generation...",
+                att=attempt,
+                tot=total_attempts,
+            )
+        else:
+            logger.info(
+                "Starting Gemini retry {att}/{tot}...\n"
+                "Resetting Gemini browser state...\n"
+                "Re-authenticating...\n"
+                "Re-uploading source thumbnail...\n"
+                "Re-submitting existing prompt package...",
+                att=attempt,
+                tot=total_attempts,
+            )
+            time.sleep(retry_delay_seconds)
+
+        success, saved_path, status_msg, is_recoverable = _run_gemini_generation_attempt(
+            thumbnail_path=thumb_p,
+            prompt_text=prompt_text,
+            output_image_path=out_p,
+            video_id=video_id,
+            browser_profile_dir=browser_profile_dir,
+            debug_dir=debug_dir,
+            headless=headless,
+            attempt=attempt,
+            total_attempts=total_attempts,
+            login_timeout_seconds=login_timeout_seconds,
+            generation_timeout_seconds=generation_timeout_seconds,
+            minimize_window=minimize_window,
+        )
+
+        if success and saved_path:
+            logger.info(
+                "GEMINI ATTEMPT {att}/{tot} SUCCESS\nvideo_id={vid}",
+                att=attempt,
+                tot=total_attempts,
                 vid=video_id,
-                path=saved_path,
             )
             return True, saved_path, status_msg
 
-        except Exception as exc:
-            logger.error("Unhandled exception during Gemini automation: {exc}", exc=exc)
-            if context and context.pages:
-                capture_debug_snapshot(context.pages[0], video_id, "unhandled_exception", debug_dir)
-            return False, None, f"Automation error: {exc}"
+        last_error_msg = status_msg
+        err_type = _classify_error_type(status_msg)
 
-        finally:
-            if context:
-                try:
-                    context.close()
-                except Exception:
-                    pass
+        logger.warning(
+            "GEMINI ATTEMPT {att}/{tot} FAILED\n"
+            "video_id={vid}\n"
+            "error_type={err_type}\n"
+            "error_message={msg}",
+            att=attempt,
+            tot=total_attempts,
+            vid=video_id,
+            err_type=err_type,
+            msg=status_msg,
+        )
+
+        if not is_recoverable:
+            logger.error(
+                "Permanent error encountered for video_id={vid} on attempt {att}/{tot}; skipping further retries.",
+                vid=video_id,
+                att=attempt,
+                tot=total_attempts,
+            )
+            break
+
+    logger.error(
+        "GEMINI STAGE FAILED AFTER {tot} ATTEMPTS\n"
+        "video_id={vid}\n"
+        "reason={reason}",
+        tot=total_attempts,
+        vid=video_id,
+        reason=last_error_msg,
+    )
+    return False, None, last_error_msg
