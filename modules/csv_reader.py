@@ -50,7 +50,9 @@ from typing import Iterator, Optional, Union
 import pandas as pd
 import portalocker
 
-from config import (
+from modules.config import (
+
+
     CSV_COLUMNS,
     CSV_ENCODING,
     LOCK_CHECK_INTERVAL_SECONDS,

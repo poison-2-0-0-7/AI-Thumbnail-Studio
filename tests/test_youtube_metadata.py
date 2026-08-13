@@ -36,12 +36,13 @@ import pytest
 # Path setup — allow importing from modules/ without installing the package
 # ---------------------------------------------------------------------------
 
-_MODULES_DIR = Path(__file__).resolve().parent.parent / "modules"
-if str(_MODULES_DIR) not in sys.path:
-    sys.path.insert(0, str(_MODULES_DIR))
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
-from models import VideoMetadata  # noqa: E402
-from youtube_metadata import (  # noqa: E402
+from modules.models import VideoMetadata  # noqa: E402
+from modules.youtube_metadata import (  # noqa: E402
+
     CacheError,
     Creator,
     InvalidURLError,
@@ -300,7 +301,7 @@ class TestParseYtDlpInfo:
 
 
 class TestFetchYtDlpInfo:
-    @patch("youtube_metadata.yt_dlp.YoutubeDL")
+    @patch("modules.youtube_metadata.yt_dlp.YoutubeDL")
     def test_success_returns_info_dict(self, mock_ydl: MagicMock) -> None:
         info = _make_ydl_info()
         mock_ydl.return_value.__enter__.return_value.extract_info.return_value = info
@@ -308,7 +309,7 @@ class TestFetchYtDlpInfo:
         result = _fetch_yt_dlp_info(VALID_URL_FULL)
         assert result["id"] == VALID_VIDEO_ID
 
-    @patch("youtube_metadata.yt_dlp.YoutubeDL")
+    @patch("modules.youtube_metadata.yt_dlp.YoutubeDL")
     def test_private_video_raises_video_unavailable(self, mock_ydl: MagicMock) -> None:
         import yt_dlp as ydl_pkg
 
@@ -321,7 +322,7 @@ class TestFetchYtDlpInfo:
 
         assert "Private video" in exc_info.value.reason
 
-    @patch("youtube_metadata.yt_dlp.YoutubeDL")
+    @patch("modules.youtube_metadata.yt_dlp.YoutubeDL")
     def test_deleted_video_raises_video_unavailable(self, mock_ydl: MagicMock) -> None:
         import yt_dlp as ydl_pkg
 
@@ -332,7 +333,7 @@ class TestFetchYtDlpInfo:
         with pytest.raises(VideoUnavailableError):
             _fetch_yt_dlp_info(VALID_URL_FULL)
 
-    @patch("youtube_metadata.yt_dlp.YoutubeDL")
+    @patch("modules.youtube_metadata.yt_dlp.YoutubeDL")
     def test_age_restricted_video_raises_video_unavailable(self, mock_ydl: MagicMock) -> None:
         import yt_dlp as ydl_pkg
 
@@ -345,7 +346,7 @@ class TestFetchYtDlpInfo:
 
         assert "Age-restricted" in exc_info.value.reason
 
-    @patch("youtube_metadata.yt_dlp.YoutubeDL")
+    @patch("modules.youtube_metadata.yt_dlp.YoutubeDL")
     def test_transient_error_raises_metadata_extraction_error(self, mock_ydl: MagicMock) -> None:
         import yt_dlp as ydl_pkg
 
@@ -357,7 +358,7 @@ class TestFetchYtDlpInfo:
             _fetch_yt_dlp_info.retry.statistics  # access stats
             _fetch_yt_dlp_info.__wrapped__(VALID_URL_FULL)  # bypass retry
 
-    @patch("youtube_metadata.yt_dlp.YoutubeDL")
+    @patch("modules.youtube_metadata.yt_dlp.YoutubeDL")
     def test_empty_info_raises_metadata_extraction_error(self, mock_ydl: MagicMock) -> None:
         mock_ydl.return_value.__enter__.return_value.extract_info.return_value = None
 
@@ -371,7 +372,7 @@ class TestFetchYtDlpInfo:
 
 
 class TestExtractMetadata:
-    @patch("youtube_metadata._fetch_yt_dlp_info")
+    @patch("modules.youtube_metadata._fetch_yt_dlp_info")
     def test_success_returns_video_metadata(self, mock_fetch: MagicMock) -> None:
         mock_fetch.return_value = _make_ydl_info()
 
@@ -384,7 +385,7 @@ class TestExtractMetadata:
         with pytest.raises(InvalidURLError):
             extract_metadata("https://not-youtube.com/watch?v=xxx")
 
-    @patch("youtube_metadata._fetch_yt_dlp_info")
+    @patch("modules.youtube_metadata._fetch_yt_dlp_info")
     def test_propagates_video_unavailable_error(self, mock_fetch: MagicMock) -> None:
         mock_fetch.side_effect = VideoUnavailableError(
             reason="Private video", video_url=VALID_URL_FULL
@@ -392,7 +393,7 @@ class TestExtractMetadata:
         with pytest.raises(VideoUnavailableError):
             extract_metadata(VALID_URL_FULL)
 
-    @patch("youtube_metadata._fetch_yt_dlp_info")
+    @patch("modules.youtube_metadata._fetch_yt_dlp_info")
     def test_propagates_metadata_extraction_error(self, mock_fetch: MagicMock) -> None:
         mock_fetch.side_effect = MetadataExtractionError("Network timeout")
         with pytest.raises(MetadataExtractionError):
@@ -517,7 +518,7 @@ class TestGetBestTranscript:
 
 
 class TestExtractTranscript:
-    @patch("youtube_metadata.YouTubeTranscriptApi")
+    @patch("modules.youtube_metadata.YouTubeTranscriptApi")
     def test_returns_text_when_transcript_available(
         self, mock_api_cls: MagicMock
     ) -> None:
@@ -537,7 +538,7 @@ class TestExtractTranscript:
         result = extract_transcript(VALID_VIDEO_ID)
         assert result == "Hello World"
 
-    @patch("youtube_metadata.YouTubeTranscriptApi")
+    @patch("modules.youtube_metadata.YouTubeTranscriptApi")
     def test_returns_none_when_transcripts_disabled(
         self, mock_api_cls: MagicMock
     ) -> None:
@@ -550,7 +551,7 @@ class TestExtractTranscript:
         result = extract_transcript(VALID_VIDEO_ID)
         assert result is None
 
-    @patch("youtube_metadata.YouTubeTranscriptApi")
+    @patch("modules.youtube_metadata.YouTubeTranscriptApi")
     def test_returns_none_when_video_unavailable_for_transcripts(
         self, mock_api_cls: MagicMock
     ) -> None:
@@ -563,7 +564,7 @@ class TestExtractTranscript:
         result = extract_transcript(VALID_VIDEO_ID)
         assert result is None
 
-    @patch("youtube_metadata.YouTubeTranscriptApi")
+    @patch("modules.youtube_metadata.YouTubeTranscriptApi")
     def test_returns_none_on_unexpected_exception(
         self, mock_api_cls: MagicMock
     ) -> None:
@@ -574,7 +575,7 @@ class TestExtractTranscript:
         result = extract_transcript(VALID_VIDEO_ID)
         assert result is None
 
-    @patch("youtube_metadata.YouTubeTranscriptApi")
+    @patch("modules.youtube_metadata.YouTubeTranscriptApi")
     def test_returns_none_when_get_best_returns_none(
         self, mock_api_cls: MagicMock
     ) -> None:
@@ -672,8 +673,8 @@ class TestCacheReadWrite:
 
 
 class TestProcessVideo:
-    @patch("youtube_metadata.extract_transcript")
-    @patch("youtube_metadata._fetch_yt_dlp_info")
+    @patch("modules.youtube_metadata.extract_transcript")
+    @patch("modules.youtube_metadata._fetch_yt_dlp_info")
     def test_success_full_pipeline(
         self,
         mock_fetch: MagicMock,
@@ -689,8 +690,8 @@ class TestProcessVideo:
         assert result.video_id == VALID_VIDEO_ID
         assert result.transcript == "Never gonna give you up"
 
-    @patch("youtube_metadata.extract_transcript")
-    @patch("youtube_metadata._fetch_yt_dlp_info")
+    @patch("modules.youtube_metadata.extract_transcript")
+    @patch("modules.youtube_metadata._fetch_yt_dlp_info")
     def test_result_is_cached_after_first_fetch(
         self,
         mock_fetch: MagicMock,
@@ -706,8 +707,8 @@ class TestProcessVideo:
         # yt-dlp should only be called once; second call hits cache
         assert mock_fetch.call_count == 1
 
-    @patch("youtube_metadata.extract_transcript")
-    @patch("youtube_metadata._fetch_yt_dlp_info")
+    @patch("modules.youtube_metadata.extract_transcript")
+    @patch("modules.youtube_metadata._fetch_yt_dlp_info")
     def test_cache_hit_skips_network_calls(
         self,
         mock_fetch: MagicMock,
@@ -730,7 +731,7 @@ class TestProcessVideo:
         assert result.status == "error"
         assert result.error_message is not None
 
-    @patch("youtube_metadata._fetch_yt_dlp_info")
+    @patch("modules.youtube_metadata._fetch_yt_dlp_info")
     def test_private_video_returns_error_status(
         self, mock_fetch: MagicMock, tmp_path: Path
     ) -> None:
@@ -742,7 +743,7 @@ class TestProcessVideo:
         assert result.status == "error"
         assert "Private video" in (result.error_message or "")
 
-    @patch("youtube_metadata._fetch_yt_dlp_info")
+    @patch("modules.youtube_metadata._fetch_yt_dlp_info")
     def test_deleted_video_returns_error_status(
         self, mock_fetch: MagicMock, tmp_path: Path
     ) -> None:
@@ -753,8 +754,8 @@ class TestProcessVideo:
 
         assert result.status == "error"
 
-    @patch("youtube_metadata.extract_transcript")
-    @patch("youtube_metadata._fetch_yt_dlp_info")
+    @patch("modules.youtube_metadata.extract_transcript")
+    @patch("modules.youtube_metadata._fetch_yt_dlp_info")
     def test_unavailable_transcript_still_succeeds(
         self,
         mock_fetch: MagicMock,
@@ -769,7 +770,7 @@ class TestProcessVideo:
         assert result.status == "success"
         assert result.transcript is None
 
-    @patch("youtube_metadata._fetch_yt_dlp_info")
+    @patch("modules.youtube_metadata._fetch_yt_dlp_info")
     def test_metadata_extraction_failure_returns_error(
         self, mock_fetch: MagicMock, tmp_path: Path
     ) -> None:
@@ -779,8 +780,8 @@ class TestProcessVideo:
         assert result.status == "error"
         assert "yt-dlp timed out" in (result.error_message or "")
 
-    @patch("youtube_metadata.extract_transcript")
-    @patch("youtube_metadata._fetch_yt_dlp_info")
+    @patch("modules.youtube_metadata.extract_transcript")
+    @patch("modules.youtube_metadata._fetch_yt_dlp_info")
     def test_cache_write_failure_does_not_crash_pipeline(
         self,
         mock_fetch: MagicMock,
@@ -941,7 +942,7 @@ class TestGetBestTranscriptAutoFallback:
 
 
 class TestExtractTranscriptCouldNotRetrieve:
-    @patch("youtube_metadata.YouTubeTranscriptApi")
+    @patch("modules.youtube_metadata.YouTubeTranscriptApi")
     def test_returns_none_on_could_not_retrieve(self, mock_api_cls: MagicMock) -> None:
         from youtube_transcript_api import CouldNotRetrieveTranscript
 
@@ -973,8 +974,8 @@ class TestSaveMetadataOsError:
 
 
 class TestProcessVideoCacheRecovery:
-    @patch("youtube_metadata.extract_transcript")
-    @patch("youtube_metadata._fetch_yt_dlp_info")
+    @patch("modules.youtube_metadata.extract_transcript")
+    @patch("modules.youtube_metadata._fetch_yt_dlp_info")
     def test_corrupted_cache_triggers_refetch(
         self,
         mock_fetch: MagicMock,

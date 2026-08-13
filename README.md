@@ -6,71 +6,76 @@ AI Thumbnail Studio is an automated YouTube thumbnail analysis, redesign, and cr
 
 ## 1. Project Overview
 
-The system automates creator lead processing from CSV input, extracts YouTube video metadata and captions, retrieves source thumbnails, and will provide intelligent redesign recommendations and generated thumbnail alternatives for outreach campaigns.
+The system processes YouTube creator leads from CSV input, extracts video metadata and transcripts, downloads original thumbnail images, and uses a local multimodal AI model (**Qwen3-VL 8B Instruct** via Ollama) to analyze the thumbnail and generate production-ready **Gemini image-editing prompts**.
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│  CURRENT IMPLEMENTED FOUNDATION                             │
-│  Module 1: CSV Reader                                       │
-│  Module 2: YouTube Metadata & Captions Extractor            │
-│  Module 3: YouTube Thumbnail Downloader                     │
-└──────────────────────────────┬──────────────────────────────┘
-                               │
-                               ▼
-┌─────────────────────────────────────────────────────────────┐
-│  UPCOMING ARCHITECTURE (NEXT-GENERATION PIPELINE)           │
-│  Module 4: Thumbnail Understanding (Multi-modal inspection) │
-│  Module 5: Redesign Strategy (Strategic decision matrix)     │
-│  Module 6: Gemini Image Prompt Compiler                     │
-│  Module 7: Gemini App Automation (Image generation/editing) │
-│  Module 8: Generation Verification (Quality & safety QA)    │
-│  Module 9: Before/After Visual Composition                  │
-│  Module 10: Outreach Email Copywriter                       │
-│  Module 11: Gmail Drafts & Pipeline Orchestration           │
+│  PRODUCTION PIPELINE (M1 → M2 → M3 → Qwen3-VL)              │
+│                                                             │
+│  CSV                                                        │
+│   ↓                                                         │
+│  M1: CSV Reader (modules/csv_reader.py)                     │
+│   ↓                                                         │
+│  M2: YouTube Metadata & Transcript (youtube_metadata.py)    │
+│   ↓                                                         │
+│  M3: Thumbnail Downloader (thumbnail_downloader.py)         │
+│   ↓                                                         │
+│  Qwen3-VL 8B Instruct via Ollama (qwen_thumbnail_prompt.py) │
+│   ↓                                                         │
+│  Gemini-ready Thumbnail Redesign Prompt                     │
+│   ↓                                                         │
+│  Atomic Prompt Package Storage (data/prompt_packages/)      │
 └─────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## 2. Current Verified Foundation (Modules 1–3)
-
-The repository currently contains the verified, production-ready foundation modules:
+## 2. Implemented Modules
 
 ### Module 1: CSV Reader ([`modules/csv_reader.py`](file:///D:/Afsar/app%20development/AI%20Thumbnail%20Studio/modules/csv_reader.py))
 - Reads and validates creator lead CSV files (`email`, `video_url`).
-- Enforces strict RFC-compliant email validation and canonical YouTube URL parsing.
+- Enforces RFC-compliant email validation and YouTube URL parsing.
 - Employs atomic file-locking (`portalocker`) for safe concurrent multi-process execution.
-- Covered by 49 comprehensive unit tests in [`tests/test_csv_reader.py`](file:///D:/Afsar/app%20development/AI%20Thumbnail%20Studio/tests/test_csv_reader.py).
 
 ### Module 2: YouTube Metadata Extractor ([`modules/youtube_metadata.py`](file:///D:/Afsar/app%20development/AI%20Thumbnail%20Studio/modules/youtube_metadata.py))
-- Extracts complete video metadata (title, uploader, channel, duration, view count, tags, categories) via `yt-dlp`.
+- Extracts video metadata (title, uploader, channel, duration, view count, tags, categories) via `yt-dlp`.
 - Retrieves video transcripts and subtitles via `youtube-transcript-api`.
-- Implements exponential back-off retry logic (`tenacity`) and atomic disk caching.
-- Covered by 93 unit and mock tests in [`tests/test_youtube_metadata.py`](file:///D:/Afsar/app%20development/AI%20Thumbnail%20Studio/tests/test_youtube_metadata.py).
+- Implements exponential back-off retry logic (`tenacity`) and disk caching (`data/metadata/`).
 
 ### Module 3: Thumbnail Downloader ([`modules/thumbnail_downloader.py`](file:///D:/Afsar/app%20development/AI%20Thumbnail%20Studio/modules/thumbnail_downloader.py))
 - Downloads maximum-resolution static thumbnails from YouTube CDN edge endpoints.
 - Verifies image integrity and formats via `Pillow` (JPEG, PNG, WEBP).
-- Handles transient network dropouts with exponential retries and permanent 404/403 classification.
-- Covered by 65 unit and network tests in [`tests/test_thumbnail_downloader.py`](file:///D:/Afsar/app%20development/AI%20Thumbnail%20Studio/tests/test_thumbnail_downloader.py).
+- Caches thumbnails in `data/thumbnails/{video_id}.jpg`.
+
+### Qwen3-VL Multimodal Stage ([`modules/qwen_thumbnail_prompt.py`](file:///D:/Afsar/app%20development/AI%20Thumbnail%20Studio/modules/qwen_thumbnail_prompt.py))
+- Uses local `qwen3-vl:8b-instruct` via Ollama.
+- Acts as visual analyst, YouTube art director, redesign strategist, and Gemini prompt engineer.
+- Uses proven V4 director philosophy: preserves real subjects/story, redesigns presentation aggressively for 16:9, mobile readability, strong typography, and photorealism.
+- Saves prompt packages to `data/prompt_packages/{video_id}.json`.
 
 ---
 
-## 3. Next-Generation Direction (Modules 4+)
+## 3. CLI Usage
 
-The project is pivoting away from complex local image generation stacks (ComfyUI / Stable Diffusion / Flux) in favor of a streamlined architecture leveraging **Gemini App image generation and editing** through user subscription workflows.
+```bash
+# Run the complete production pipeline across all creators
+python main.py run
 
-### Target Roadmap (To Be Designed):
-1. **Module 4 (Thumbnail Understanding)**: Multi-modal visual inspection, subject detection, OCR, and composition diagnosis.
-2. **Module 5 (Redesign Strategy)**: Strategic redesign planner establishing color targets, subject placement, and safe zones.
-3. **Module 6 (Gemini Image Prompt)**: Compiler translating redesign specifications into precise image-generation instructions.
-4. **Module 7 (Gemini App Automation)**: Image synthesis and localized editing via the Gemini App interface.
-5. **Module 8 (Generation Verification)**: Quality assurance validating text safe zones, subject fidelity, and composition balance.
-6. **Module 9 (Before/After Composition)**: Side-by-side comparison asset builder for outreach presentations.
-7. **Module 10 (Outreach Email Copywriter)**: Contextual, high-converting outreach email generator.
-8. **Module 11 (Gmail Drafts & Orchestration)**: Automated Gmail draft assembly and batch pipeline runner.
+# Process a specific video ID
+python main.py run --video-id Ey_SfwEZPR0
 
-> **Note on Implementation Status**: Modules 4–11 and Gemini App automation are upcoming architectural goals; they are intentionally not yet implemented in this repository foundation.
+# Force regeneration bypassing cache
+python main.py run --video-id Ey_SfwEZPR0 --force
+
+# Dry run mode
+python main.py run --dry-run
+
+# Run system diagnostic / health check (checks Python, CSV, and Ollama)
+python main.py doctor
+
+# Check pipeline status
+python main.py status
+```
 
 ---
 
@@ -79,37 +84,29 @@ The project is pivoting away from complex local image generation stacks (ComfyUI
 ```
 AI Thumbnail Studio/
  ├── modules/
- │    ├── config.py                 # Centralized configuration for Modules 1-3
- │    ├── models.py                 # Core Pydantic models (VideoMetadata, ThumbnailData)
+ │    ├── config.py                 # Centralized configuration & constants
+ │    ├── models.py                 # Core Pydantic data models
  │    ├── csv_reader.py             # Module 1: CSV Reader
  │    ├── youtube_metadata.py       # Module 2: YouTube Metadata Extractor
- │    └── thumbnail_downloader.py   # Module 3: Thumbnail Downloader
+ │    ├── thumbnail_downloader.py   # Module 3: Thumbnail Downloader
+ │    ├── qwen_thumbnail_prompt.py  # Qwen3-VL Multimodal Prompt Director
+ │    ├── pipeline.py               # Production pipeline orchestrator
+ │    └── cli.py                    # TAI Command-Line Interface
  ├── tests/
- │    ├── test_csv_reader.py        # 49 tests for Module 1
- │    ├── test_youtube_metadata.py  # 93 tests for Module 2
- │    └── test_thumbnail_downloader.py # 65 tests for Module 3
+ │    ├── test_csv_reader.py
+ │    ├── test_youtube_metadata.py
+ │    ├── test_thumbnail_downloader.py
+ │    ├── test_qwen_thumbnail_prompt.py
+ │    └── test_pipeline.py
  ├── data/
- │    └── creators.csv              # Input lead CSV data
+ │    ├── creators.csv              # Input lead CSV data
+ │    ├── metadata/                 # Cached video metadata JSON
+ │    ├── thumbnails/               # Downloaded source thumbnails
+ │    └── prompt_packages/          # Generated Gemini prompt packages
  ├── logs/                          # Runtime log directory
- ├── docs/                          # Architecture documentation
- ├── requirements.txt               # Minimal Python dependencies for Modules 1-3
- ├── pytest.ini                     # Test suite configuration
+ ├── main.py                        # CLI entry point
+ ├── requirements.txt               # Dependencies
+ ├── pytest.ini                     # Pytest configuration
  ├── pyproject.toml                 # Package metadata
- ├── setup.py                       # Package setup script
- └── README.md                      # Project documentation
-```
-
----
-
-## 5. Getting Started & Testing
-
-### Installation
-```bash
-pip install -r requirements.txt
-```
-
-### Running Tests
-Execute the complete test suite (207 tests):
-```bash
-python -m pytest -q
+ └── setup.py                       # Package setup script
 ```

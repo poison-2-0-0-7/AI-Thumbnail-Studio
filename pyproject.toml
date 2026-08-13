@@ -10,8 +10,10 @@ readme = "README.md"
 requires-python = ">=3.10"
 dependencies = []
 
-[tool.setuptools]
-package-dir = {"" = "modules"}
+[project.scripts]
+tai = "modules.cli:main"
 
 [tool.setuptools.packages.find]
-where = ["modules"]
+include = ["modules", "modules.*"]
+
+

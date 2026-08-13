@@ -1,36 +1,262 @@
+# ============================================================
+# AI Thumbnail Studio — Git Ignore
+# ============================================================
+
+# ------------------------------------------------------------
 # Python
+# ------------------------------------------------------------
+
 __pycache__/
 *.py[cod]
 *$py.class
-.pytest_cache/
+*.pyo
 
-# Environments
-.env
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.pyre/
+.pytype/
+
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+*.cover
+*.py,cover
+
+# ------------------------------------------------------------
+# Virtual environments
+# ------------------------------------------------------------
+
 .venv/
 venv/
+env/
 ENV/
+.env
+.env.*
+!.env.example
 
-# Runtime & Logs
-logs/
+# ------------------------------------------------------------
+# Environment / secrets
+# ------------------------------------------------------------
+
+*.secret
+*.key
+*.pem
+*.p12
+*.pfx
+
+# API keys / credentials
+credentials.json
+client_secret.json
+token.json
+secrets.json
+
+# ------------------------------------------------------------
+# Logs
+# ------------------------------------------------------------
+
 *.log
+logs/
+data/logs/
 
-# ML Model Files & Weights
-*.pt
-*.pth
-*.onnx
-*.safetensors
-*.bin
-*.gguf
-data/models/
+# ------------------------------------------------------------
+# Runtime locks / temporary files
+# ------------------------------------------------------------
 
+*.lock
+*.tmp
+*.temp
+*.bak
+*.swp
+*.swo
 
-# Output & Generated Data
+# ------------------------------------------------------------
+# OS / editor files
+# ------------------------------------------------------------
+
+.DS_Store
+Thumbs.db
+desktop.ini
+
+.vscode/
+.idea/
+*.code-workspace
+
+# ------------------------------------------------------------
+# Local project data
+# ------------------------------------------------------------
+# These are generated/runtime artifacts and should NOT be
+# committed to Git.
+
 data/thumbnails/
 data/metadata/
-data/analysis/
-data/generated_thumbnails/
 data/prompt_packages/
-data/design_blueprints/
-data/redesign_specs/
+data/generated_thumbnails/
+
+# ------------------------------------------------------------
+# Gemini browser automation
+# ------------------------------------------------------------
+# IMPORTANT:
+# This contains the persistent Chrome profile, cookies,
+# sessions, local browser state, etc.
+#
+# NEVER commit this directory.
+
+data/browser_profile/
+
+# Gemini debugging screenshots / HTML dumps / traces
+
+data/gemini_automation_debug/
+
+# Playwright artifacts
+
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# ------------------------------------------------------------
+# Creator / lead data
+# ------------------------------------------------------------
+# May contain real creator emails and private lead information.
+
+data/creators.csv
+data/creators.csv.lock
+
+# ------------------------------------------------------------
+# Legacy generated data
+# ------------------------------------------------------------
+
+data/analysis/
 data/redesign_strategies/
-output/
+
+# ------------------------------------------------------------
+# Local ML / model files
+# ------------------------------------------------------------
+
+data/models/
+models/
+
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.onnx
+*.bin
+
+# ------------------------------------------------------------
+# Ollama / local model artifacts
+# ------------------------------------------------------------
+
+# Do not commit locally downloaded model files
+ollama/
+data/ollama/
+*.gguf
+
+# ------------------------------------------------------------
+# Generated / extracted media
+# ------------------------------------------------------------
+
+*.mp4
+*.webm
+*.mov
+*.avi
+*.mkv
+
+*.jpg
+*.jpeg
+*.png
+*.webp
+
+# ------------------------------------------------------------
+# IMPORTANT:
+# Keep source images that are intentionally committed in Git
+# by using an explicit ! rule if needed.
+#
+# Example:
+# !docs/images/example.png
+# ------------------------------------------------------------
+
+# ------------------------------------------------------------
+# Archives
+# ------------------------------------------------------------
+
+*.zip
+*.7z
+*.rar
+*.tar
+*.gz
+
+# ------------------------------------------------------------
+# Build / distribution
+# ------------------------------------------------------------
+
+build/
+dist/
+*.egg-info/
+.eggs/
+
+pip-wheel-metadata/
+
+# ------------------------------------------------------------
+# Documentation-generated files
+# ------------------------------------------------------------
+
+_site/
+site/
+
+# ------------------------------------------------------------
+# Node / frontend artifacts (if added later)
+# ------------------------------------------------------------
+
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ------------------------------------------------------------
+# Temporary AI / prompt outputs
+# ------------------------------------------------------------
+
+*_output.txt
+*_response.txt
+*_debug.txt
+
+# ------------------------------------------------------------
+# Local test artifacts
+# ------------------------------------------------------------
+
+test_output/
+test_outputs/
+tmp/
+temp/
+
+# ------------------------------------------------------------
+# Windows
+# ------------------------------------------------------------
+
+$RECYCLE.BIN/
+*.lnk
+
+# ------------------------------------------------------------
+# Local configuration
+# ------------------------------------------------------------
+
+config.local.py
+config.local.json
+settings.local.json
+
+# ------------------------------------------------------------
+# IDE / tooling
+# ------------------------------------------------------------
+
+.pyright/
+.pyrightconfig
+
+# ------------------------------------------------------------
+# Git
+# ------------------------------------------------------------
+
+*.orig

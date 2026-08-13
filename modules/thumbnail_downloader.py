@@ -61,11 +61,8 @@ from tenacity import (
 # Project-level imports
 # ---------------------------------------------------------------------------
 
-_MODULES_DIR: Path = Path(__file__).resolve().parent
-if str(_MODULES_DIR) not in sys.path:
-    sys.path.insert(0, str(_MODULES_DIR))
+from modules.config import (  # noqa: E402
 
-from config import (  # noqa: E402
     DEFAULT_THUMBNAIL_DIR,
     LOG_DIR,
     MODULE3_LOG_PATH,
@@ -78,7 +75,8 @@ from config import (  # noqa: E402
     THUMBNAIL_RETRY_WAIT_MAX_SECONDS,
     THUMBNAIL_RETRY_WAIT_MIN_SECONDS,
 )
-from models import ThumbnailData, VideoMetadata  # noqa: E402
+from modules.models import ThumbnailData, VideoMetadata  # noqa: E402
+
 
 # ---------------------------------------------------------------------------
 # Logging

@@ -1,36 +1,34 @@
-AI Thumbnail Studio — Clean Foundation Manifest
+AI Thumbnail Studio — Architecture Manifest
 
 Included modules:
 - Module 1: CSV Reader (modules/csv_reader.py)
 - Module 2: YouTube Metadata Extractor (modules/youtube_metadata.py)
 - Module 3: Thumbnail Downloader (modules/thumbnail_downloader.py)
+- Qwen3-VL Multimodal Stage: Ollama Vision & Prompt Director (modules/qwen_thumbnail_prompt.py)
+- Pipeline Orchestrator: (modules/pipeline.py)
+- CLI Interface: (modules/cli.py, main.py)
 
 Input Data:
 - data/creators.csv (Input lead CSV file containing creator email and YouTube video_url)
 
 Shared & Supporting Files:
-- modules/config.py (Clean project configuration and constants for Modules 1-3)
-- modules/models.py (Clean data models: VideoStatus, VideoMetadata, ThumbnailData)
+- modules/config.py (Clean project configuration and constants)
+- modules/models.py (Clean data models: VideoStatus, VideoMetadata, ThumbnailData, GeminiPromptPackage)
 - tests/test_csv_reader.py (49 unit and validation tests for Module 1)
 - tests/test_youtube_metadata.py (93 unit and mock tests for Module 2)
 - tests/test_thumbnail_downloader.py (65 unit and network tests for Module 3)
+- tests/test_qwen_thumbnail_prompt.py (19 unit and integration tests for Qwen stage)
+- tests/test_pipeline.py (10 orchestration and CLI tests)
 - pytest.ini (Pytest configuration)
-- requirements.txt (Dependencies for Modules 1-3 and testing)
+- requirements.txt (Dependencies for Modules 1-3, Ollama, and testing)
 - pyproject.toml (Project metadata and build config)
 - setup.py (Package setup script)
 - README.md (Project documentation)
 
-Upcoming Modules (To Be Designed):
-- Module 4: Thumbnail Understanding (Gemini-based multi-modal inspection)
-- Module 5: Redesign Strategy (Strategic redesign decision engine)
-- Module 6: Gemini Image Prompt (Prompt compilation for Gemini App)
-- Module 7: Gemini App Automation (Image generation/editing via Gemini App)
-- Module 8: Generation Verification (Output quality validation)
-- Module 9: Before/After Composition (Visual comparison asset generation)
-- Module 10: Outreach & Email Copy (Creator outreach generation)
-- Module 11: Gmail Draft & Pipeline Orchestration (End-to-end automation)
+Output Artifacts:
+- data/prompt_packages/<video_id>.json (Deterministic Gemini prompt packages)
 
 Tests:
-Tests run: 207
-Tests passed: 207
+Tests run: 236
+Tests passed: 236
 Tests failed: 0

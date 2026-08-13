@@ -78,8 +78,10 @@ from youtube_transcript_api import (
 )
 from youtube_transcript_api import VideoUnavailable as TranscriptVideoUnavailable
 
-from csv_reader import Creator
-from models import VideoMetadata
+from modules.csv_reader import Creator
+from modules.models import VideoMetadata
+
+
 
 # ---------------------------------------------------------------------------
 # Configuration constants

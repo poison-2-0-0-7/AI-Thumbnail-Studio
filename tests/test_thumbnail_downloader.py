@@ -36,19 +36,19 @@ from PIL import Image
 # Path bootstrap — identical pattern used by test_youtube_metadata.py
 # ---------------------------------------------------------------------------
 
-_MODULES_DIR = Path(__file__).resolve().parent.parent / "modules"
-if str(_MODULES_DIR) not in sys.path:
-    sys.path.insert(0, str(_MODULES_DIR))
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
-from config import (  # noqa: E402
+from modules.config import (  # noqa: E402
     THUMBNAIL_ACCEPTED_IMAGE_FORMATS,
     THUMBNAIL_MAX_RETRY_ATTEMPTS,
     THUMBNAIL_MIN_FILE_SIZE_BYTES,
     THUMBNAIL_PERMANENT_HTTP_ERRORS,
     THUMBNAIL_REQUEST_TIMEOUT_SECONDS,
 )
-from models import ThumbnailData, VideoMetadata  # noqa: E402
-from thumbnail_downloader import (  # noqa: E402
+from modules.models import ThumbnailData, VideoMetadata  # noqa: E402
+from modules.thumbnail_downloader import (  # noqa: E402
     ImageValidationError,
     InvalidThumbnailError,
     NetworkTimeoutError,
@@ -64,6 +64,7 @@ from thumbnail_downloader import (  # noqa: E402
     save_thumbnail,
     validate_image,
 )
+
 
 # ---------------------------------------------------------------------------
 # Shared fixtures and helpers
@@ -225,7 +226,7 @@ class TestThumbnailPath:
 
 
 class TestFetchThumbnailBytes:
-    @patch("thumbnail_downloader.requests.get")
+    @patch("modules.thumbnail_downloader.requests.get")
     def test_success_returns_content(self, mock_get: MagicMock) -> None:
         jpeg = _make_valid_jpeg_bytes()
         mock_get.return_value.content = jpeg
@@ -234,7 +235,7 @@ class TestFetchThumbnailBytes:
         result = _fetch_thumbnail_bytes.__wrapped__(VALID_THUMBNAIL_URL)
         assert result == jpeg
 
-    @patch("thumbnail_downloader.requests.get")
+    @patch("modules.thumbnail_downloader.requests.get")
     def test_timeout_raises_network_timeout_error(
         self, mock_get: MagicMock
     ) -> None:
@@ -244,7 +245,7 @@ class TestFetchThumbnailBytes:
         with pytest.raises(NetworkTimeoutError):
             _fetch_thumbnail_bytes.__wrapped__(VALID_THUMBNAIL_URL)
 
-    @patch("thumbnail_downloader.requests.get")
+    @patch("modules.thumbnail_downloader.requests.get")
     def test_http_404_raises_invalid_thumbnail_error(
         self, mock_get: MagicMock
     ) -> None:
@@ -252,7 +253,7 @@ class TestFetchThumbnailBytes:
         with pytest.raises(InvalidThumbnailError):
             _fetch_thumbnail_bytes.__wrapped__(VALID_THUMBNAIL_URL)
 
-    @patch("thumbnail_downloader.requests.get")
+    @patch("modules.thumbnail_downloader.requests.get")
     def test_http_403_raises_invalid_thumbnail_error(
         self, mock_get: MagicMock
     ) -> None:
@@ -260,7 +261,7 @@ class TestFetchThumbnailBytes:
         with pytest.raises(InvalidThumbnailError):
             _fetch_thumbnail_bytes.__wrapped__(VALID_THUMBNAIL_URL)
 
-    @patch("thumbnail_downloader.requests.get")
+    @patch("modules.thumbnail_downloader.requests.get")
     def test_http_410_raises_invalid_thumbnail_error(
         self, mock_get: MagicMock
     ) -> None:
@@ -268,7 +269,7 @@ class TestFetchThumbnailBytes:
         with pytest.raises(InvalidThumbnailError):
             _fetch_thumbnail_bytes.__wrapped__(VALID_THUMBNAIL_URL)
 
-    @patch("thumbnail_downloader.requests.get")
+    @patch("modules.thumbnail_downloader.requests.get")
     def test_http_500_raises_thumbnail_download_error(
         self, mock_get: MagicMock
     ) -> None:
@@ -276,7 +277,7 @@ class TestFetchThumbnailBytes:
         with pytest.raises(ThumbnailDownloadError):
             _fetch_thumbnail_bytes.__wrapped__(VALID_THUMBNAIL_URL)
 
-    @patch("thumbnail_downloader.requests.get")
+    @patch("modules.thumbnail_downloader.requests.get")
     def test_connection_error_raises_thumbnail_download_error(
         self, mock_get: MagicMock
     ) -> None:
@@ -286,7 +287,7 @@ class TestFetchThumbnailBytes:
         with pytest.raises(ThumbnailDownloadError):
             _fetch_thumbnail_bytes.__wrapped__(VALID_THUMBNAIL_URL)
 
-    @patch("thumbnail_downloader.requests.get")
+    @patch("modules.thumbnail_downloader.requests.get")
     def test_generic_request_exception_raises_thumbnail_download_error(
         self, mock_get: MagicMock
     ) -> None:
@@ -303,7 +304,7 @@ class TestFetchThumbnailBytes:
 
 
 class TestDownloadThumbnail:
-    @patch("thumbnail_downloader._fetch_thumbnail_bytes")
+    @patch("modules.thumbnail_downloader._fetch_thumbnail_bytes")
     def test_success_returns_bytes(self, mock_fetch: MagicMock) -> None:
         jpeg = _make_valid_jpeg_bytes()
         mock_fetch.return_value = jpeg
@@ -319,7 +320,7 @@ class TestDownloadThumbnail:
         with pytest.raises(InvalidThumbnailError):
             download_thumbnail("   ")
 
-    @patch("thumbnail_downloader._fetch_thumbnail_bytes")
+    @patch("modules.thumbnail_downloader._fetch_thumbnail_bytes")
     def test_propagates_network_timeout_error(
         self, mock_fetch: MagicMock
     ) -> None:
@@ -327,7 +328,7 @@ class TestDownloadThumbnail:
         with pytest.raises(NetworkTimeoutError):
             download_thumbnail(VALID_THUMBNAIL_URL)
 
-    @patch("thumbnail_downloader._fetch_thumbnail_bytes")
+    @patch("modules.thumbnail_downloader._fetch_thumbnail_bytes")
     def test_propagates_invalid_thumbnail_error(
         self, mock_fetch: MagicMock
     ) -> None:
@@ -481,7 +482,7 @@ class TestLoadCachedThumbnail:
 
 
 class TestProcessThumbnail:
-    @patch("thumbnail_downloader.download_thumbnail")
+    @patch("modules.thumbnail_downloader.download_thumbnail")
     def test_success_returns_thumbnail_data(
         self, mock_dl: MagicMock, tmp_path: Path
     ) -> None:
@@ -496,7 +497,7 @@ class TestProcessThumbnail:
         assert Path(result.thumbnail_path).exists()
         assert Path(result.thumbnail_path).read_bytes() == jpeg
 
-    @patch("thumbnail_downloader.download_thumbnail")
+    @patch("modules.thumbnail_downloader.download_thumbnail")
     def test_thumbnail_is_saved_to_correct_path(
         self, mock_dl: MagicMock, tmp_path: Path
     ) -> None:
@@ -508,7 +509,7 @@ class TestProcessThumbnail:
         expected_path = tmp_path / f"{VALID_VIDEO_ID}.jpg"
         assert result.thumbnail_path == str(expected_path)
 
-    @patch("thumbnail_downloader.download_thumbnail")
+    @patch("modules.thumbnail_downloader.download_thumbnail")
     def test_cache_hit_skips_download(
         self, mock_dl: MagicMock, tmp_path: Path
     ) -> None:
@@ -522,7 +523,7 @@ class TestProcessThumbnail:
         mock_dl.assert_not_called()
         assert Path(result.thumbnail_path) == cached
 
-    @patch("thumbnail_downloader.download_thumbnail")
+    @patch("modules.thumbnail_downloader.download_thumbnail")
     def test_corrupted_cache_triggers_redownload(
         self, mock_dl: MagicMock, tmp_path: Path
     ) -> None:
@@ -538,7 +539,7 @@ class TestProcessThumbnail:
         mock_dl.assert_called_once()
         assert Path(result.thumbnail_path).read_bytes() == fresh_jpeg
 
-    @patch("thumbnail_downloader.download_thumbnail")
+    @patch("modules.thumbnail_downloader.download_thumbnail")
     def test_empty_cached_file_triggers_redownload(
         self, mock_dl: MagicMock, tmp_path: Path
     ) -> None:
@@ -563,7 +564,7 @@ class TestProcessThumbnail:
         with pytest.raises(InvalidThumbnailError):
             process_thumbnail(metadata, thumbnail_dir=tmp_path)
 
-    @patch("thumbnail_downloader.download_thumbnail")
+    @patch("modules.thumbnail_downloader.download_thumbnail")
     def test_download_error_propagates(
         self, mock_dl: MagicMock, tmp_path: Path
     ) -> None:
@@ -571,7 +572,7 @@ class TestProcessThumbnail:
         with pytest.raises(ThumbnailDownloadError):
             process_thumbnail(_make_metadata(), thumbnail_dir=tmp_path)
 
-    @patch("thumbnail_downloader.download_thumbnail")
+    @patch("modules.thumbnail_downloader.download_thumbnail")
     def test_network_timeout_propagates(
         self, mock_dl: MagicMock, tmp_path: Path
     ) -> None:
@@ -579,7 +580,7 @@ class TestProcessThumbnail:
         with pytest.raises(NetworkTimeoutError):
             process_thumbnail(_make_metadata(), thumbnail_dir=tmp_path)
 
-    @patch("thumbnail_downloader.download_thumbnail")
+    @patch("modules.thumbnail_downloader.download_thumbnail")
     def test_invalid_thumbnail_error_propagates(
         self, mock_dl: MagicMock, tmp_path: Path
     ) -> None:
@@ -587,7 +588,7 @@ class TestProcessThumbnail:
         with pytest.raises(InvalidThumbnailError):
             process_thumbnail(_make_metadata(), thumbnail_dir=tmp_path)
 
-    @patch("thumbnail_downloader.download_thumbnail")
+    @patch("modules.thumbnail_downloader.download_thumbnail")
     def test_downloaded_corrupt_image_raises_image_validation_error(
         self, mock_dl: MagicMock, tmp_path: Path
     ) -> None:
@@ -596,7 +597,7 @@ class TestProcessThumbnail:
         with pytest.raises(ImageValidationError):
             process_thumbnail(_make_metadata(), thumbnail_dir=tmp_path)
 
-    @patch("thumbnail_downloader.download_thumbnail")
+    @patch("modules.thumbnail_downloader.download_thumbnail")
     def test_returned_thumbnail_data_is_frozen(
         self, mock_dl: MagicMock, tmp_path: Path
     ) -> None:
@@ -605,7 +606,7 @@ class TestProcessThumbnail:
         with pytest.raises(Exception):
             result.thumbnail_path = "/changed"  # type: ignore[misc]
 
-    @patch("thumbnail_downloader.download_thumbnail")
+    @patch("modules.thumbnail_downloader.download_thumbnail")
     def test_returned_metadata_is_original_object(
         self, mock_dl: MagicMock, tmp_path: Path
     ) -> None:
@@ -614,7 +615,7 @@ class TestProcessThumbnail:
         result = process_thumbnail(metadata, thumbnail_dir=tmp_path)
         assert result.metadata is metadata
 
-    @patch("thumbnail_downloader.download_thumbnail")
+    @patch("modules.thumbnail_downloader.download_thumbnail")
     def test_thumbnail_directory_is_created_automatically(
         self, mock_dl: MagicMock, tmp_path: Path
     ) -> None:
@@ -624,7 +625,7 @@ class TestProcessThumbnail:
         process_thumbnail(_make_metadata(), thumbnail_dir=nested_dir)
         assert nested_dir.is_dir()
 
-    @patch("thumbnail_downloader.download_thumbnail")
+    @patch("modules.thumbnail_downloader.download_thumbnail")
     def test_second_call_for_same_video_uses_cache(
         self, mock_dl: MagicMock, tmp_path: Path
     ) -> None:
@@ -641,7 +642,7 @@ class TestProcessThumbnail:
 
 
 class TestRetryBehaviour:
-    @patch("thumbnail_downloader.requests.get")
+    @patch("modules.thumbnail_downloader.requests.get")
     def test_retries_on_connection_error(self, mock_get: MagicMock) -> None:
         import requests as req_lib
 
@@ -661,7 +662,7 @@ class TestRetryBehaviour:
         assert result == jpeg
         assert mock_get.call_count == 3
 
-    @patch("thumbnail_downloader.requests.get")
+    @patch("modules.thumbnail_downloader.requests.get")
     def test_does_not_retry_on_404(self, mock_get: MagicMock) -> None:
         mock_get.return_value.raise_for_status.side_effect = _make_http_error(404)
 
@@ -671,7 +672,7 @@ class TestRetryBehaviour:
         # Should have been called only once — no retries for permanent errors
         assert mock_get.call_count == 1
 
-    @patch("thumbnail_downloader.requests.get")
+    @patch("modules.thumbnail_downloader.requests.get")
     def test_raises_after_exhausting_all_retries(
         self, mock_get: MagicMock
     ) -> None:
@@ -684,7 +685,7 @@ class TestRetryBehaviour:
 
         assert mock_get.call_count == THUMBNAIL_MAX_RETRY_ATTEMPTS
 
-    @patch("thumbnail_downloader.requests.get")
+    @patch("modules.thumbnail_downloader.requests.get")
     def test_retries_on_timeout(self, mock_get: MagicMock) -> None:
         import requests as req_lib
 

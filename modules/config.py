@@ -2,13 +2,14 @@
 config.py
 =========
 
-Centralized configuration for the AI Thumbnail Studio pipeline (Modules 1–4).
+Centralized configuration for the AI Thumbnail Studio pipeline.
 
 Holds constants and path configurations shared across:
 - Module 1: CSV Reader
 - Module 2: YouTube Metadata Extractor
 - Module 3: Thumbnail Downloader
-- Module 4: Thumbnail Understanding Engine
+- Qwen Multimodal AI Stage: Qwen3-VL 8B Instruct (Ollama)
+- Gemini Web App Browser Automation
 
 This module has zero internal dependencies on other project modules.
 """
@@ -41,8 +42,11 @@ MODULE2_LOG_PATH: Path = LOG_DIR / "module2.log"
 #: Log file used by Module 3 (Thumbnail Downloader).
 MODULE3_LOG_PATH: Path = LOG_DIR / "module3.log"
 
-#: Log file used by Module 4 (Thumbnail Understanding Engine).
-MODULE4_LOG_PATH: Path = LOG_DIR / "module4.log"
+#: Log file used by Qwen Multimodal AI Stage.
+QWEN_LOG_PATH: Path = LOG_DIR / "qwen_prompt.log"
+
+#: Log file used by Gemini Web App Browser Automation.
+GEMINI_AUTOMATION_LOG_PATH: Path = LOG_DIR / "gemini_browser.log"
 
 
 # ---------------------------------------------------------------------------
@@ -113,78 +117,23 @@ THUMBNAIL_PERMANENT_HTTP_ERRORS: frozenset[int] = frozenset({403, 404, 410})
 
 
 # ---------------------------------------------------------------------------
-# Module 4 — Thumbnail Understanding Engine Configuration
+# Qwen3-VL Multimodal Stage & Prompt Package Configuration
 # ---------------------------------------------------------------------------
 
-#: Directory where structured thumbnail analysis JSON files are cached.
-DEFAULT_ANALYSIS_DIR: Path = PROJECT_ROOT / "data" / "analysis"
+#: Target local Ollama multimodal vision model.
+QWEN_MODEL_NAME: str = "qwen3-vl:8b-instruct"
 
-#: Filename template for a saved analysis report; formatted with ``video_id``.
-ANALYSIS_FILENAME_TEMPLATE: str = "{video_id}.json"
+#: Prompt engineering strategy version.
+QWEN_PROMPT_VERSION: str = "v4"
 
-#: EasyOCR languages.
-OCR_LANGUAGES: list[str] = ["en"]
+#: Ollama server API base URL.
+OLLAMA_HOST: str = "http://localhost:11434"
 
-#: Minimum OCR confidence to consider a text box.
-OCR_MIN_CONFIDENCE: float = 0.30
+#: Maximum seconds to wait for Ollama inference response before timing out.
+QWEN_REQUEST_TIMEOUT_SECONDS: float = 180.0
 
-#: High confidence threshold for OCR text.
-OCR_CONFIDENT_THRESHOLD: float = 0.60
-
-#: Local directory for caching OCR model weights.
-OCR_MODEL_DIR: Path = PROJECT_ROOT / "data" / "models" / "ocr"
-
-#: Ultralytics YOLO model checkpoint name.
-DETECTOR_MODEL_NAME: str = "yolov8n.pt"
-
-#: Minimum object detection confidence floor.
-DETECTOR_CONFIDENCE_THRESHOLD: float = 0.40
-
-#: Local directory for caching object detector weights.
-DETECTOR_MODEL_DIR: Path = PROJECT_ROOT / "data" / "models" / "detector"
-
-#: Dominant color palette size.
-COLOR_PALETTE_SIZE: int = 5
-
-#: YouTube duration badge safe zone exclusion rectangle (x_min, y_min, x_max, y_max).
-YOUTUBE_BADGE_SAFE_ZONE: tuple[float, float, float, float] = (0.75, 0.80, 1.0, 1.0)
-
-#: Rule of thirds power line tolerance band.
-RULE_OF_THIRDS_TOLERANCE: float = 0.08
-
-
-# ---------------------------------------------------------------------------
-# Module 5 — Redesign Strategy Engine Configuration
-# ---------------------------------------------------------------------------
-
-#: Directory where structured redesign strategy JSON files are cached.
-DEFAULT_STRATEGY_DIR: Path = PROJECT_ROOT / "data" / "redesign_strategies"
-
-#: Filename template for a saved strategy report; formatted with ``video_id``.
-STRATEGY_FILENAME_TEMPLATE: str = "{video_id}.json"
-
-#: Log file used by Module 5 (Redesign Strategy Engine).
-MODULE5_LOG_PATH: Path = LOG_DIR / "module5.log"
-
-#: Target canvas area fraction for primary focal subject.
-TARGET_SUBJECT_AREA_RATIO: float = 0.25
-
-#: Target small-screen mobile clarity score floor.
-TARGET_MOBILE_CLARITY_SCORE: float = 0.70
-
-#: Target text readability score floor.
-TARGET_TEXT_READABILITY_SCORE: float = 0.75
-
-#: Target unoccluded negative space fraction.
-TARGET_NEGATIVE_SPACE_RATIO: float = 0.35
-
-#: Target luminance contrast ratio floor.
-TARGET_CONTRAST_RATIO: float = 0.65
-
-
-# ---------------------------------------------------------------------------
-# Module 6 — Gemini Prompt Builder Configuration
-# ---------------------------------------------------------------------------
+#: Minimum character length for a valid Gemini prompt.
+QWEN_MIN_PROMPT_LENGTH: int = 50
 
 #: Directory where compiled prompt package JSON files are cached.
 DEFAULT_PROMPT_PACKAGE_DIR: Path = PROJECT_ROOT / "data" / "prompt_packages"
@@ -192,10 +141,28 @@ DEFAULT_PROMPT_PACKAGE_DIR: Path = PROJECT_ROOT / "data" / "prompt_packages"
 #: Filename template for a saved prompt package report; formatted with ``video_id``.
 PROMPT_PACKAGE_FILENAME_TEMPLATE: str = "{video_id}.json"
 
-#: Log file used by Module 6 (Gemini Prompt Builder).
-MODULE6_LOG_PATH: Path = LOG_DIR / "module6.log"
 
-#: Prompt compiler version tag.
-COMPILER_VERSION: str = "6.0.0"
+# ---------------------------------------------------------------------------
+# Gemini Web App Browser Automation Configuration
+# ---------------------------------------------------------------------------
 
+#: Directory where generated thumbnail images are saved.
+DEFAULT_GENERATED_THUMBNAIL_DIR: Path = PROJECT_ROOT / "data" / "generated_thumbnails"
 
+#: Persistent browser profile directory for Gemini web session.
+DEFAULT_BROWSER_PROFILE_DIR: Path = PROJECT_ROOT / "data" / "browser_profile"
+
+#: Directory for storing automation debug artifacts (screenshots, logs).
+DEFAULT_GEMINI_DEBUG_DIR: Path = PROJECT_ROOT / "data" / "gemini_automation_debug"
+
+#: Gemini Web App target URL.
+GEMINI_WEB_URL: str = "https://gemini.google.com/app"
+
+#: Maximum seconds to wait for user to authenticate during manual login.
+GEMINI_LOGIN_TIMEOUT_SECONDS: float = 300.0
+
+#: Maximum seconds to wait for Gemini image generation to complete.
+GEMINI_GENERATION_TIMEOUT_SECONDS: float = 240.0
+
+#: Minimum acceptable byte size for generated thumbnail PNG.
+MIN_GENERATED_IMAGE_SIZE_BYTES: int = 10_000

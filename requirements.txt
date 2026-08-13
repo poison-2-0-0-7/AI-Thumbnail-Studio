@@ -14,12 +14,11 @@ PyYAML>=6.0.0
 requests>=2.31.0
 Pillow>=10.0.0
 
-# ── Module 4 (Thumbnail Understanding Engine) ────────────────────────────────
-numpy>=1.24.0
-torch>=2.1.0
-torchvision>=0.16.0
-easyocr>=1.7.1
-ultralytics>=8.3.0
+# ── Qwen Multimodal AI Stage (Ollama) ────────────────────────────────────────
+ollama>=0.3.0
+
+# ── Gemini Web App Automation ────────────────────────────────────────────────
+playwright>=1.40.0
 
 # ── Testing ───────────────────────────────────────────────────────────────────
 pytest>=7.4.0
