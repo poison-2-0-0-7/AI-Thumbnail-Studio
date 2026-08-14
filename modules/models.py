@@ -16,9 +16,9 @@ This module has zero internal dependencies and can be imported safely anywhere i
 from __future__ import annotations
 
 from enum import Enum
-from typing import Literal, Optional
+from typing import Any, Dict, List, Literal, Optional, Union
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 # ---------------------------------------------------------------------------
@@ -145,6 +145,288 @@ class ThumbnailData(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# Qwen3-VL Multimodal Stage — Structured Redesign Blueprint Models
+# ---------------------------------------------------------------------------
+
+
+class SourceAnalysis(BaseModel):
+    """
+    Visual and contextual analysis of the source thumbnail and verified metadata.
+    Authoritative categorization into Tier 1 (Immutable), Tier 2 (Context), and Tier 3 (De-emphasized/Cropped).
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    title: str
+    thumbnail_type: str = "general"
+    primary_subject: str
+    secondary_subjects: list[str] = Field(default_factory=list)
+    important_objects: list[str] = Field(default_factory=list)
+    important_environment: list[str] = Field(default_factory=list)
+    existing_text: Optional[str] = None
+    uncertainties: list[str] = Field(default_factory=list)
+
+    # 3-Tier Source Asset Priority
+    tier1_immutable_assets: list[str] = Field(default_factory=list)
+    tier2_preserve_if_useful: list[str] = Field(default_factory=list)
+    tier3_deemphasized_or_cropped: list[str] = Field(default_factory=list)
+
+    @field_validator(
+        "secondary_subjects",
+        "important_objects",
+        "important_environment",
+        "uncertainties",
+        "tier1_immutable_assets",
+        "tier2_preserve_if_useful",
+        "tier3_deemphasized_or_cropped",
+        mode="before",
+    )
+    @classmethod
+    def coerce_none_to_list(cls, v: object) -> list:
+        if v is None:
+            return []
+        return list(v) if isinstance(v, (list, tuple, set)) else [str(v)]
+
+
+class PreservationPlan(BaseModel):
+    """
+    Elements that must be strictly preserved from the original photograph.
+    Preservation hierarchy strictly overrides composition and visual adjustments.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    preserve_people: bool = True
+    preserve_faces: bool = True
+    preserve_identity: bool = True
+    preserve_clothing: bool = True
+    preserve_main_objects: bool = True
+    preserve_vehicles: bool = True
+    preserve_scene_context: bool = True
+    preserve_original_relationships: bool = True
+    source_immutable_rules: list[str] = Field(default_factory=list)
+    notes: Optional[str] = None
+
+    @field_validator("source_immutable_rules", mode="before")
+    @classmethod
+    def coerce_none_to_list(cls, v: object) -> list:
+        if v is None:
+            return []
+        return list(v) if isinstance(v, (list, tuple, set)) else [str(v)]
+
+
+class CompositionRedesign(BaseModel):
+    """
+    Framing, cropping, and visual hierarchy adjustments for YouTube 16:9.
+    Never removes critical visible assets communicating the story.
+    Rotation is forbidden by default.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    current_problem: str
+    recommended_crop: str
+    critical_visible_assets: list[str] = Field(default_factory=list)
+    allow_rotation: bool = False
+    subject_position: str
+    subject_scale: str
+    negative_space: str
+    safe_text_area: Optional[str] = None
+    visual_flow: str
+
+    @field_validator("critical_visible_assets", mode="before")
+    @classmethod
+    def coerce_none_to_list(cls, v: object) -> list:
+        if v is None:
+            return []
+        return list(v) if isinstance(v, (list, tuple, set)) else [str(v)]
+
+
+class VisualChanges(BaseModel):
+    """
+    Lighting, contrast, color, and background adjustments.
+    Forbids artificial rim lights, glowing outlines, and neon edges.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    lighting: str
+    contrast: str
+    color: str
+    background: str
+    depth_of_field: str
+    sharpening: str
+    allow_rim_lighting: bool = False
+
+
+class TypographyPlan(BaseModel):
+    """
+    Typography requirements derived strictly from verified title context.
+    Must never obscure faces, hands, or critical vehicle parts.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    add_text: bool = False
+    headline: Optional[str] = None
+    secondary_text: Optional[str] = None
+    placement: Optional[str] = None
+    style: Optional[str] = None
+    reason: Optional[str] = None
+
+
+class RedesignBlueprint(BaseModel):
+    """
+    Complete structured thumbnail redesign blueprint produced by Qwen3-VL (Phase 1.1).
+
+    Enforces immutable source preservation, composition reframing without critical asset loss,
+    natural lighting, safe typography, and forbidden transformations.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    schema_version: str = "1.1"
+    source: SourceAnalysis
+    preservation: PreservationPlan
+    composition: CompositionRedesign
+    visual_changes: VisualChanges
+    typography: TypographyPlan
+    allowed_changes: list[str] = Field(default_factory=list)
+    forbidden_changes: list[str] = Field(default_factory=list)
+    forbidden_transformations: list[str] = Field(default_factory=list)
+    gemini_prompt: str = ""
+
+    @field_validator("allowed_changes", "forbidden_changes", "forbidden_transformations", mode="before")
+    @classmethod
+    def coerce_none_to_list(cls, v: object) -> list:
+        if v is None:
+            return []
+        return list(v) if isinstance(v, (list, tuple, set)) else [str(v)]
+
+    @model_validator(mode="after")
+    def validate_no_contradictions(self) -> RedesignBlueprint:
+        """
+        Validate that composition, visual changes, and allowed edits do not contradict strict preservation rules.
+        """
+        crop_lower = self.composition.recommended_crop.lower()
+
+        # 1. If preserve_faces/people is True, crop cannot remove head/face
+        if (self.preservation.preserve_faces or self.preservation.preserve_people) and (
+            "remove face" in crop_lower
+            or "crop out face" in crop_lower
+            or "cut off head" in crop_lower
+            or "remove head" in crop_lower
+            or "crop from bottom third to top of head" in crop_lower
+        ):
+            raise ValueError(
+                "Contradiction: Crop recommendation removes or cuts off face/head while preservation requires face/identity preservation."
+            )
+
+        # 2. If preserve_vehicles is True, crop cannot remove primary vehicle
+        if self.preservation.preserve_vehicles and (
+            "remove vehicle" in crop_lower
+            or "crop out vehicle" in crop_lower
+            or "remove motorcycle" in crop_lower
+            or "crop out motorcycle" in crop_lower
+            or "remove car" in crop_lower
+            or "crop out car" in crop_lower
+        ):
+            raise ValueError(
+                "Contradiction: Crop recommendation removes primary vehicle while preserve_vehicles is True."
+            )
+
+        # 3. Check against Tier 1 immutable assets if explicitly declared
+        if self.source.tier1_immutable_assets:
+            for t1 in self.source.tier1_immutable_assets:
+                t1_clean = t1.strip().lower()
+                if t1_clean and (
+                    f"remove {t1_clean}" in crop_lower
+                    or f"crop out {t1_clean}" in crop_lower
+                    or f"cut off {t1_clean}" in crop_lower
+                ):
+                    raise ValueError(
+                        f"Contradiction: Crop recommendation removes Tier 1 immutable asset '{t1}'."
+                    )
+
+        # 4. Rotation is forbidden unless allow_rotation is explicitly True
+        if not self.composition.allow_rotation:
+            for item in self.allowed_changes:
+                if "rotation" in item.lower() or "rotate" in item.lower():
+                    raise ValueError(
+                        f"Contradiction: '{item}' in allowed_changes, but rotation is forbidden (allow_rotation=False)."
+                    )
+
+        # 5. Artificial rim light is forbidden unless allow_rim_lighting is True
+        if not self.visual_changes.allow_rim_lighting:
+            for item in self.allowed_changes:
+                if "rim light" in item.lower() or "glowing outline" in item.lower() or "neon outline" in item.lower():
+                    raise ValueError(
+                        f"Contradiction: '{item}' in allowed_changes, but artificial rim lighting is forbidden (allow_rim_lighting=False)."
+                    )
+
+        return self
+
+
+
+# ---------------------------------------------------------------------------
+# Phase 2 & 2.1 — Real Source Asset Extraction & Preservation Models
+# ---------------------------------------------------------------------------
+
+
+class ExtractedAsset(BaseModel):
+    """
+    Metadata for a single source asset extracted from the original thumbnail (Phase 2 & 2.1).
+
+    Preserves real source pixels via transparent segmentation, clean bounding-box crop,
+    color/contour region crop, or multi-subject interaction crop.
+    Zero generative AI recreation.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    asset_id: str
+    type: str  # "person", "face", "vehicle", "object", "environment", "interaction", "text_region", "other"
+    tier: int  # 1 (Immutable), 2 (Context), 3 (De-emphasized/Cropped)
+    description: str
+    status: Literal["extracted", "partially_extracted", "crop_fallback", "unresolved", "failed"]
+    method: str  # "segmentation", "crop", "crop_fallback", "orange_color_region_crop", "yellow_marking_region_crop", "source_region_crop", "interaction_region_crop", "none"
+    path: Optional[str] = None
+    bbox: Optional[list[float]] = None  # [x1, y1, x2, y2]
+    confidence: Optional[float] = None
+    dimensions: Optional[tuple[int, int]] = None  # (width, height)
+    source_dimensions: Optional[tuple[int, int]] = None  # (source_width, source_height)
+    asset_dimensions: Optional[tuple[int, int]] = None  # (asset_width, asset_height)
+    has_alpha: bool = False
+    fallback_used: bool = False
+    notes: Optional[str] = None
+    reason: Optional[str] = None
+
+
+class AssetManifest(BaseModel):
+    """
+    Machine-readable manifest recording all extracted real source assets for a single thumbnail.
+
+    Persisted deterministically to ``data/extracted_assets/{video_id}/manifest.json``.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    schema_version: str = "1.0"
+    video_id: str
+    source_thumbnail_path: str
+    source_thumbnail_hash: str
+    source_resolution: Optional[tuple[int, int]] = None  # (width, height)
+    created_at: str
+    tier1_target_count: int = 0
+    tier2_target_count: int = 0
+    extracted_count: int = 0
+    failed_count: int = 0
+    unresolved_count: int = 0
+    debug_image_path: Optional[str] = None
+    assets: list[ExtractedAsset] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------------------------
 # Qwen3-VL Multimodal Stage — Gemini Prompt Package Model
 # ---------------------------------------------------------------------------
 
@@ -154,7 +436,7 @@ class GeminiPromptPackage(BaseModel):
     Complete, production-ready Gemini prompt package generated by Qwen3-VL.
 
     Persisted deterministically to ``data/prompt_packages/{video_id}.json``.
-    Contains all visual and metadata context required for Gemini image generation.
+    Contains structured redesign blueprint, compiled prompt context, and asset manifest.
     """
 
     model_config = ConfigDict(frozen=True, populate_by_name=True)
@@ -164,9 +446,15 @@ class GeminiPromptPackage(BaseModel):
     thumbnail_path: str
     video_title: str
     model: str = "qwen3-vl:8b-instruct"
-    prompt_version: str = "v4"
+    prompt_version: str = "v5"
     gemini_prompt: str
     created_at: str
+
+    # Structured redesign blueprint (Phase 1)
+    blueprint: Optional[RedesignBlueprint] = None
+
+    # Real source asset extraction manifest (Phase 2)
+    asset_manifest: Optional[AssetManifest] = None
 
     # Status and diagnostics
     status: Literal["success", "error"] = "success"
@@ -185,3 +473,138 @@ class GeminiPromptPackage(BaseModel):
         if not v or not v.strip():
             raise ValueError("video_id must not be empty")
         return v.strip()
+
+
+# ---------------------------------------------------------------------------
+# Phase 4 — Post-Generation Thumbnail Quality & Fidelity Models
+# ---------------------------------------------------------------------------
+
+
+class QACheckDetail(BaseModel):
+    """
+    Individual QA verification check result.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    check_name: str
+    status: Literal["pass", "review", "fail"]
+    score: float = 100.0  # 0.0 to 100.0
+    confidence: float = 1.0  # 0.0 to 1.0
+    reason: str
+    details: Dict[str, Any] = Field(default_factory=dict)
+
+
+class QATierAssetResult(BaseModel):
+    """
+    Fidelity and presence result for an individual source asset.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    asset_id: str
+    type: str
+    tier: int
+    description: str
+    present: bool
+    category_confidence: Optional[float] = None
+    similarity: Optional[float] = None
+    source_fidelity_score: Optional[float] = None
+    confidence: float = 1.0
+    fidelity_confidence: float = 1.0
+    status: Literal["pass", "review", "fail"]
+    reason: str
+    details: Dict[str, Any] = Field(default_factory=dict)
+
+
+class QAScores(BaseModel):
+    """
+    Structured breakdown of QA evaluation sub-scores (0-100 scale).
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    technical_score: float = 100.0
+    asset_fidelity_score: float = 100.0
+    identity_score: float = 100.0
+    story_preservation_score: float = 100.0
+    typography_score: float = 100.0
+    composition_score: float = 100.0
+    hallucination_risk: Literal["low", "medium", "high"] = "low"
+    overall_score: float = 100.0
+
+
+class QAReport(BaseModel):
+    """
+    Comprehensive, machine-readable QA report evaluating a generated thumbnail.
+
+    Persisted deterministically to ``data/qa/{video_id}/qa_report.json``.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    schema_version: str = "1.0"
+    video_id: str
+    source_thumbnail_path: str
+    generated_thumbnail_path: str
+    blueprint_version: str = "v5"
+    created_at: str
+    overall_status: Literal["PASS", "REVIEW", "FAIL"]
+    scores: QAScores
+    checks: Dict[str, QACheckDetail] = Field(default_factory=dict)
+    tier1_assets: list[QATierAssetResult] = Field(default_factory=list)
+    tier2_assets: list[QATierAssetResult] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    failures: list[str] = Field(default_factory=list)
+    recommendations: list[str] = Field(default_factory=list)
+    visualization_path: Optional[str] = None
+
+
+# ---------------------------------------------------------------------------
+# Phase 5 — Intelligent QA-Driven Regeneration Controller Models
+# ---------------------------------------------------------------------------
+
+
+class GenerationAttemptRecord(BaseModel):
+    """
+    Structured record of a single thumbnail generation and QA verification attempt.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    attempt_number: int
+    prompt_package_path: str
+    output_image_path: str
+    qa_report_path: Optional[str] = None
+    qa_visualization_path: Optional[str] = None
+    qa_status: Literal["PASS", "REVIEW", "FAIL"]
+    qa_score: float
+    failure_categories: list[str] = Field(default_factory=list)
+    action_taken: Literal["ACCEPT", "ACCEPT_REVIEW", "REGENERATE", "STOP_FAIL"]
+    decision_reason: str
+    prompt_correction: Optional[str] = None
+    created_at: str
+
+
+class ControllerExecutionResult(BaseModel):
+    """
+    Final summary result produced by the Intelligent QA-Driven Generation Controller.
+
+    Persisted deterministically to ``data/qa/{video_id}/controller_summary.json``.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    schema_version: str = "1.0"
+    video_id: str
+    final_status: Literal["ACCEPT", "ACCEPT_REVIEW", "FAIL"]
+    selected_attempt: int
+    total_attempts: int
+    final_score: float
+    final_qa_status: Literal["PASS", "REVIEW", "FAIL"]
+    final_image_path: str
+    attempts: list[GenerationAttemptRecord] = Field(default_factory=list)
+    summary_reason: str
+    completed_at: str
+
+

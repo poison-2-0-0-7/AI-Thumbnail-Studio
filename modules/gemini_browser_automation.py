@@ -36,6 +36,7 @@ from PIL import Image, UnidentifiedImageError
 
 from modules.config import (
     DEFAULT_BROWSER_PROFILE_DIR,
+    DEFAULT_EXTRACTED_ASSETS_DIR,
     DEFAULT_GEMINI_DEBUG_DIR,
     DEFAULT_GENERATED_THUMBNAIL_DIR,
     DEFAULT_PROMPT_PACKAGE_DIR,
@@ -49,7 +50,11 @@ from modules.config import (
     GEMINI_WEB_URL,
     MIN_GENERATED_IMAGE_SIZE_BYTES,
 )
-from modules.models import GeminiPromptPackage
+from modules.gemini_asset_selector import (
+    compile_asset_aware_gemini_prompt,
+    select_assets_for_upload,
+)
+from modules.models import AssetManifest, ExtractedAsset, GeminiPromptPackage
 
 # Configure logger sink
 try:
@@ -326,30 +331,57 @@ def ensure_authenticated(
     return False
 
 
-def upload_thumbnail(
+def upload_source_and_assets(
     page: Any,
     thumbnail_path: Path,
+    assets: Optional[List[ExtractedAsset]] = None,
     timeout_ms: int = 30000,
-) -> bool:
+) -> Tuple[bool, List[str], List[str]]:
     """
-    Upload the original thumbnail image into the Gemini prompt box.
+    Upload the primary source thumbnail (Image 1) and any selected real source assets (Images 2..N)
+    into the Gemini prompt attachment tray.
+
+    Returns:
+        (success, uploaded_asset_ids, failed_asset_ids)
     """
-    resolved_path = str(thumbnail_path.resolve())
     if not thumbnail_path.exists():
         logger.error("Thumbnail to upload does not exist: {path}", path=thumbnail_path)
-        return False
+        return False, [], ["source_thumbnail"]
 
-    logger.info("Uploading thumbnail to Gemini: {path}", path=resolved_path)
+    file_paths: List[Path] = [thumbnail_path]
+    asset_id_map: Dict[str, str] = {str(thumbnail_path.resolve()): "source_thumbnail"}
 
-    # Strategy 1: Direct hidden or visible input[type="file"] if already present
+    if assets:
+        for a in assets:
+            if a.path:
+                ap = Path(a.path)
+                if ap.exists() and ap.stat().st_size > 50:
+                    file_paths.append(ap)
+                    asset_id_map[str(ap.resolve())] = a.asset_id
+                else:
+                    logger.warning("Selected asset file missing on disk: {path} ({aid})", path=a.path, aid=a.asset_id)
+
+    resolved_paths = [str(p.resolve()) for p in file_paths]
+    logger.info(
+        "SOURCE:\n  {src}\nSELECTED ASSETS ({count}):",
+        src=thumbnail_path.name,
+        count=len(file_paths) - 1,
+    )
+    for i, p_str in enumerate(resolved_paths, start=1):
+        aid = asset_id_map.get(p_str, "asset")
+        logger.info("  UPLOADING {i}/{tot}: {aid} ({path})", i=i, tot=len(resolved_paths), aid=aid, path=p_str)
+
+    # Strategy 1: Direct hidden or visible input[type="file"] with multi-file list
     for selector in FILE_INPUT_SELECTORS:
         try:
             file_input = page.locator(selector).first
             if file_input.count() > 0:
-                file_input.set_input_files(resolved_path)
-                logger.debug("Attached file via file input selector: {sel}", sel=selector)
-                time.sleep(2.5)
-                return True
+                file_input.set_input_files(resolved_paths)
+                logger.debug("Attached {count} files via file input: {sel}", count=len(resolved_paths), sel=selector)
+                time.sleep(3.0)
+                uploaded_ids = list(asset_id_map.values())
+                logger.info("ALL REQUIRED ASSETS UPLOADED ({tot}/{tot})", tot=len(uploaded_ids))
+                return True, uploaded_ids, []
         except Exception as exc:
             logger.debug("Strategy 1 ({sel}) attempt note: {exc}", sel=selector, exc=exc)
 
@@ -358,23 +390,22 @@ def upload_thumbnail(
         try:
             btn = page.locator(btn_sel).first
             if btn.is_visible(timeout=1500):
-                # Click the plus/tools button to open menu
                 btn.click()
                 time.sleep(1.0)
 
-                # Check if input[type="file"] appeared after opening menu
                 for inp_sel in FILE_INPUT_SELECTORS:
                     try:
                         file_input = page.locator(inp_sel).first
                         if file_input.count() > 0:
-                            file_input.set_input_files(resolved_path)
-                            logger.debug("Attached file via newly opened input: {sel}", sel=inp_sel)
-                            time.sleep(2.5)
-                            return True
+                            file_input.set_input_files(resolved_paths)
+                            logger.debug("Attached {count} files via opened input: {sel}", count=len(resolved_paths), sel=inp_sel)
+                            time.sleep(3.0)
+                            uploaded_ids = list(asset_id_map.values())
+                            logger.info("ALL REQUIRED ASSETS UPLOADED ({tot}/{tot})", tot=len(uploaded_ids))
+                            return True, uploaded_ids, []
                     except Exception:
                         pass
 
-                # Check menu items to trigger file chooser
                 for item_sel in UPLOAD_MENU_ITEM_SELECTORS:
                     try:
                         item = page.locator(item_sel).first
@@ -382,10 +413,12 @@ def upload_thumbnail(
                             with page.expect_file_chooser(timeout=5000) as fc_info:
                                 item.click()
                             file_chooser = fc_info.value
-                            file_chooser.set_files(resolved_path)
-                            logger.debug("Attached file via menu item: {item_sel}", item_sel=item_sel)
-                            time.sleep(2.5)
-                            return True
+                            file_chooser.set_files(resolved_paths)
+                            logger.debug("Attached {count} files via file chooser: {item_sel}", count=len(resolved_paths), item_sel=item_sel)
+                            time.sleep(3.0)
+                            uploaded_ids = list(asset_id_map.values())
+                            logger.info("ALL REQUIRED ASSETS UPLOADED ({tot}/{tot})", tot=len(uploaded_ids))
+                            return True, uploaded_ids, []
                     except Exception as exc:
                         logger.debug("Menu item ({item_sel}) note: {exc}", item_sel=item_sel, exc=exc)
         except Exception as exc:
@@ -394,12 +427,26 @@ def upload_thumbnail(
     # Strategy 3: Page upload fallback
     logger.warning("Could not locate explicit file input; trying page upload fallback...")
     try:
-        page.set_input_files('input[type="file"]', resolved_path)
-        time.sleep(2.5)
-        return True
+        page.set_input_files('input[type="file"]', resolved_paths)
+        time.sleep(3.0)
+        uploaded_ids = list(asset_id_map.values())
+        logger.info("ALL REQUIRED ASSETS UPLOADED ({tot}/{tot})", tot=len(uploaded_ids))
+        return True, uploaded_ids, []
     except Exception as exc:
         logger.error("All upload strategies failed: {exc}", exc=exc)
-        return False
+        return False, [], list(asset_id_map.values())
+
+
+def upload_thumbnail(
+    page: Any,
+    thumbnail_path: Path,
+    timeout_ms: int = 30000,
+) -> bool:
+    """
+    Backwards-compatible single thumbnail upload helper.
+    """
+    success, _, _ = upload_source_and_assets(page=page, thumbnail_path=thumbnail_path, assets=None, timeout_ms=timeout_ms)
+    return success
 
 
 def insert_prompt_and_submit(
@@ -724,6 +771,7 @@ def _run_gemini_generation_attempt(
     login_timeout_seconds: float,
     generation_timeout_seconds: float,
     minimize_window: bool = GEMINI_MINIMIZE_WINDOW,
+    selected_assets: Optional[List[ExtractedAsset]] = None,
 ) -> Tuple[bool, Optional[Path], str, bool]:
     """
     Execute a single Gemini Web App generation attempt.
@@ -809,12 +857,16 @@ def _run_gemini_generation_attempt(
                 capture_debug_snapshot(page, video_id, stage_tag, debug_dir)
                 return False, None, "User is not logged into Gemini / authentication timed out", False
 
-            # Step 2: Upload Original Thumbnail
-            is_uploaded = upload_thumbnail(page, thumbnail_path)
+            # Step 2: Upload Original Thumbnail + Selected Source Assets
+            is_uploaded, uploaded_ids, failed_ids = upload_source_and_assets(
+                page=page,
+                thumbnail_path=thumbnail_path,
+                assets=selected_assets,
+            )
             if not is_uploaded:
                 stage_tag = "upload_failed" if attempt == 1 else f"upload_failed_attempt_{attempt}"
                 capture_debug_snapshot(page, video_id, stage_tag, debug_dir)
-                return False, None, "Failed to upload original thumbnail image", True
+                return False, None, f"Failed to upload attachments (failed: {failed_ids})", True
 
             # Step 3: Insert Prompt & Submit
             is_submitted = insert_prompt_and_submit(page, prompt_text)
@@ -822,6 +874,8 @@ def _run_gemini_generation_attempt(
                 stage_tag = "submit_failed" if attempt == 1 else f"submit_failed_attempt_{attempt}"
                 capture_debug_snapshot(page, video_id, stage_tag, debug_dir)
                 return False, None, "Failed to insert prompt and submit request", True
+
+            logger.info("PROMPT SUBMITTED")
 
             # Step 4: Wait for Generation & Extract Image
             success, saved_path, status_msg = wait_for_generation_and_extract_image(
@@ -835,6 +889,7 @@ def _run_gemini_generation_attempt(
                 capture_debug_snapshot(page, video_id, stage_tag, debug_dir)
                 return False, None, status_msg, True
 
+            logger.info("GENERATION COMPLETE")
             return True, saved_path, status_msg, False
 
         except Exception as exc:
@@ -865,6 +920,8 @@ def generate_thumbnail_via_gemini_web(
     thumbnail_path: Union[Path, str],
     prompt_package_path: Union[Path, str],
     output_image_path: Optional[Union[Path, str]] = None,
+    asset_manifest: Optional[AssetManifest] = None,
+    assets_dir: Path = DEFAULT_EXTRACTED_ASSETS_DIR,
     browser_profile_dir: Path = DEFAULT_BROWSER_PROFILE_DIR,
     debug_dir: Path = DEFAULT_GEMINI_DEBUG_DIR,
     headless: bool = False,
@@ -876,6 +933,9 @@ def generate_thumbnail_via_gemini_web(
 ) -> Tuple[bool, Optional[Path], str]:
     """
     Execute full standalone Gemini Web App thumbnail generation workflow with automatic retry.
+
+    Phase 3: Asset-aware editing combines the original source thumbnail with real extracted
+    source assets (crops/segmentations) and an asset-mapped compiled prompt.
 
     Returns:
         (success, generated_image_path, status_or_error_message)
@@ -895,13 +955,41 @@ def generate_thumbnail_via_gemini_web(
     try:
         pkg_content = prompt_pkg_p.read_text(encoding="utf-8")
         pkg = GeminiPromptPackage.model_validate_json(pkg_content)
-        prompt_text = pkg.gemini_prompt
+        base_prompt = pkg.gemini_prompt
         video_id = pkg.video_id
     except Exception as exc:
         return False, None, f"Failed to parse prompt package: {exc}"
 
-    if not prompt_text or len(prompt_text) < 20:
+    if not base_prompt or len(base_prompt) < 20:
         return False, None, "Prompt package contains empty or invalid gemini_prompt"
+
+    # Resolve Asset Manifest for Phase 3 Asset-Aware Generation
+    manifest = asset_manifest or pkg.asset_manifest
+    if manifest is None:
+        manifest_file = assets_dir / video_id / "manifest.json"
+        if manifest_file.exists():
+            try:
+                manifest = AssetManifest.model_validate_json(manifest_file.read_text(encoding="utf-8"))
+            except Exception as exc:
+                logger.debug("Failed to read manifest file for video_id={vid}: {exc}", vid=video_id, exc=exc)
+
+    selected_assets: List[ExtractedAsset] = []
+    if manifest is not None and manifest.assets:
+        selected_assets = select_assets_for_upload(pkg.blueprint, manifest, max_assets=4)
+
+    # Compile Asset-Aware Prompt
+    final_prompt = compile_asset_aware_gemini_prompt(base_prompt, pkg.blueprint, selected_assets)
+
+    if selected_assets:
+        logger.info(
+            "PHASE 3 ASSET-AWARE EDITING ENABLED for video_id={vid}:\n"
+            "  Source: {thumb}\n"
+            "  Selected Assets ({count}): {ids}",
+            vid=video_id,
+            thumb=thumb_p.name,
+            count=len(selected_assets),
+            ids=[a.asset_id for a in selected_assets],
+        )
 
     if output_image_path is None:
         out_p = DEFAULT_GENERATED_THUMBNAIL_DIR / f"{video_id}.png"
@@ -926,7 +1014,7 @@ def generate_thumbnail_via_gemini_web(
                 "Starting Gemini retry {att}/{tot}...\n"
                 "Resetting Gemini browser state...\n"
                 "Re-authenticating...\n"
-                "Re-uploading source thumbnail...\n"
+                "Re-uploading source thumbnail + assets...\n"
                 "Re-submitting existing prompt package...",
                 att=attempt,
                 tot=total_attempts,
@@ -935,7 +1023,7 @@ def generate_thumbnail_via_gemini_web(
 
         success, saved_path, status_msg, is_recoverable = _run_gemini_generation_attempt(
             thumbnail_path=thumb_p,
-            prompt_text=prompt_text,
+            prompt_text=final_prompt,
             output_image_path=out_p,
             video_id=video_id,
             browser_profile_dir=browser_profile_dir,
@@ -946,6 +1034,7 @@ def generate_thumbnail_via_gemini_web(
             login_timeout_seconds=login_timeout_seconds,
             generation_timeout_seconds=generation_timeout_seconds,
             minimize_window=minimize_window,
+            selected_assets=selected_assets,
         )
 
         if success and saved_path:

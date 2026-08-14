@@ -24,10 +24,11 @@ from modules.gemini_browser_automation import (
     generate_thumbnail_via_gemini_web,
     insert_prompt_and_submit,
     minimize_browser_window_windows,
+    upload_source_and_assets,
     upload_thumbnail,
     validate_downloaded_image,
 )
-from modules.models import GeminiPromptPackage
+from modules.models import ExtractedAsset, GeminiPromptPackage
 
 
 @pytest.fixture
@@ -148,6 +149,39 @@ def test_upload_thumbnail_success(valid_test_image: Path):
     mock_file_input.set_input_files.assert_called_once()
 
 
+def test_upload_source_and_assets_multi_file_success(valid_test_image: Path, tmp_path: Path):
+    """Verify upload_source_and_assets attaches source + multiple assets in batch."""
+    mock_page = MagicMock()
+    mock_file_input = MagicMock()
+    mock_file_input.count.return_value = 1
+    mock_page.locator.return_value.first = mock_file_input
+
+    asset_file = tmp_path / "asset1.png"
+    asset_file.write_bytes(b"x" * 200)
+
+    asset = ExtractedAsset(
+        asset_id="person_001",
+        type="person",
+        tier=1,
+        description="Rider",
+        status="extracted",
+        method="segmentation",
+        path=str(asset_file),
+    )
+
+    success, uploaded_ids, failed_ids = upload_source_and_assets(
+        page=mock_page,
+        thumbnail_path=valid_test_image,
+        assets=[asset],
+    )
+
+    assert success is True
+    assert "source_thumbnail" in uploaded_ids
+    assert "person_001" in uploaded_ids
+    assert len(failed_ids) == 0
+    mock_file_input.set_input_files.assert_called_once()
+
+
 def test_upload_thumbnail_missing_file(tmp_path: Path):
     """Verify upload_thumbnail fails cleanly if file is missing."""
     mock_page = MagicMock()
@@ -214,7 +248,7 @@ def test_generate_thumbnail_via_gemini_web_mocked(
 
     with patch("playwright.sync_api.sync_playwright") as mock_pw, \
          patch("modules.gemini_browser_automation.ensure_authenticated", return_value=True), \
-         patch("modules.gemini_browser_automation.upload_thumbnail", return_value=True), \
+         patch("modules.gemini_browser_automation.upload_source_and_assets", return_value=(True, ["source_thumbnail"], [])), \
          patch("modules.gemini_browser_automation.insert_prompt_and_submit", return_value=True), \
          patch("modules.gemini_browser_automation.wait_for_generation_and_extract_image", return_value=(True, out_image, "Success")):
 

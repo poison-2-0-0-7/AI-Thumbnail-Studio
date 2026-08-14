@@ -38,12 +38,20 @@ def _print_summary(summary: PipelineSummary) -> None:
         print("\nGENERATED THUMBNAILS:")
         for res in summary.results:
             if res.is_success and res.generated_thumbnail_path:
-                print(f"  {res.video_id}\n  → {res.generated_thumbnail_path}")
+                extra = ""
+                if res.controller_result:
+                    extra = f" (Attempt {res.controller_result.selected_attempt}/{res.controller_result.total_attempts} — {res.controller_result.final_status}, Score: {res.controller_result.final_score:.0f})"
+                print(f"  {res.video_id}{extra}\n  → {res.generated_thumbnail_path}")
 
         print("\nPROMPT PACKAGES:")
         for res in summary.results:
             if res.qwen_status and res.prompt_package_path:
                 print(f"  {res.video_id}\n  → {res.prompt_package_path}")
+
+        print("\nEXTRACTED ASSETS:")
+        for res in summary.results:
+            if res.asset_extraction_status and res.asset_manifest_path:
+                print(f"  {res.video_id}\n  → {res.asset_manifest_path}")
 
     failures = [r for r in summary.results if not r.is_success]
     if failures:
@@ -75,6 +83,7 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--csv", type=str, default=str(DEFAULT_CSV_PATH), help="Path to creators CSV file")
     run_parser.add_argument("--video-id", type=str, default=None, help="Process single video ID")
     run_parser.add_argument("--limit", type=int, default=None, help="Limit number of creators to process")
+    run_parser.add_argument("--max-attempts", type=int, default=3, help="Max generation attempts per thumbnail (default: 3)")
     run_parser.add_argument("--dry-run", action="store_true", help="Perform dry run without network/heavy analysis")
     run_parser.add_argument("--force", action="store_true", help="Force re-generation bypassing cache")
     run_parser.add_argument("--headless", action="store_true", help="Run Gemini browser automation in headless mode")
@@ -84,6 +93,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--csv", type=str, default=str(DEFAULT_CSV_PATH), help="Path to creators CSV file")
     parser.add_argument("--video-id", type=str, default=None, help="Process single video ID")
     parser.add_argument("--limit", type=int, default=None, help="Limit number of creators to process")
+    parser.add_argument("--max-attempts", type=int, default=3, help="Max generation attempts per thumbnail (default: 3)")
     parser.add_argument("--dry-run", action="store_true", help="Perform dry run without network/heavy analysis")
     parser.add_argument("--force", action="store_true", help="Force re-generation bypassing cache")
     parser.add_argument("--headless", action="store_true", help="Run Gemini browser automation in headless mode")
@@ -93,6 +103,15 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers.add_parser("status", help="Display system status")
     subparsers.add_parser("doctor", help="Run system health check")
     subparsers.add_parser("version", help="Display version info")
+
+    # Phase 5.1 Real Regeneration Test subcommand
+    p5_parser = subparsers.add_parser("phase5-real-test", help="Execute Phase 5.1 Real Gemini Regeneration Proof (explicit quota authorization required)")
+    p5_parser.add_argument("--video-id", type=str, default="Ey_SfwEZPR0", help="Target video ID (default: Ey_SfwEZPR0)")
+    p5_parser.add_argument("--confirm-real-gemini", action="store_true", help="Required safety flag to authorize Gemini Web quota consumption")
+    p5_parser.add_argument("--max-attempts", type=int, default=2, help="Max generation attempts (default: 2)")
+    p5_parser.add_argument("--headless", action="store_true", help="Run Gemini browser automation in headless mode")
+    p5_parser.add_argument("--no-minimize", action="store_true", help="Do not minimize Gemini browser window")
+    p5_parser.add_argument("--dry-run", action="store_true", help="Simulate 2-attempt flow without live network/Gemini calls")
 
     return parser
 
@@ -124,11 +143,24 @@ def main(args: list[str] | None = None) -> int:
         print(f"  - Ollama & {QWEN_MODEL_NAME}: {status_mark} ({ollama_msg})")
         return 0 if is_ollama_ok else 1
 
+    if parsed_args.subcommand == "phase5-real-test":
+        from test_phase5_real_regeneration import run_real_regeneration_proof
+        success, _ = run_real_regeneration_proof(
+            video_id=getattr(parsed_args, "video_id", "Ey_SfwEZPR0"),
+            confirm_real_gemini=getattr(parsed_args, "confirm_real_gemini", False),
+            max_attempts=getattr(parsed_args, "max_attempts", 2),
+            headless=getattr(parsed_args, "headless", False),
+            minimize_window=not getattr(parsed_args, "no_minimize", False),
+            dry_run=getattr(parsed_args, "dry_run", False),
+        )
+        return 0 if success else 1
+
     _print_banner()
 
     csv_path = parsed_args.csv
     video_id = parsed_args.video_id
     limit = parsed_args.limit
+    max_attempts = getattr(parsed_args, "max_attempts", 3)
     dry_run = parsed_args.dry_run
     force = parsed_args.force
     headless = getattr(parsed_args, "headless", False)
@@ -142,6 +174,7 @@ def main(args: list[str] | None = None) -> int:
         force_refresh=force,
         headless=headless,
         minimize_window=minimize_window,
+        max_attempts=max_attempts,
     )
 
     stage_names = [

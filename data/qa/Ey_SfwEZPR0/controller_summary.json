@@ -1,0 +1,46 @@
+{
+  "schema_version": "1.0",
+  "video_id": "Ey_SfwEZPR0",
+  "final_status": "ACCEPT",
+  "selected_attempt": 2,
+  "total_attempts": 2,
+  "final_score": 90.9,
+  "final_qa_status": "PASS",
+  "final_image_path": "D:\\Afsar\\app development\\AI Thumbnail Studio\\data\\generated_thumbnails\\Ey_SfwEZPR0.png",
+  "attempts": [
+    {
+      "attempt_number": 1,
+      "prompt_package_path": "D:\\Afsar\\app development\\AI Thumbnail Studio\\data\\prompt_packages\\Ey_SfwEZPR0_phase5_test_att1.json",
+      "output_image_path": "D:\\Afsar\\app development\\AI Thumbnail Studio\\data\\generated_thumbnails\\Ey_SfwEZPR0\\attempt_001.png",
+      "qa_report_path": "D:\\Afsar\\app development\\AI Thumbnail Studio\\data\\qa\\Ey_SfwEZPR0\\attempt_001\\qa_report.json",
+      "qa_visualization_path": "D:\\Afsar\\app development\\AI Thumbnail Studio\\data\\qa\\Ey_SfwEZPR0\\Ey_SfwEZPR0\\qa_visualization.png",
+      "qa_status": "REVIEW",
+      "qa_score": 74.0,
+      "failure_categories": [
+        "SOURCE_LIMITATION",
+        "IDENTITY_LOW_CONFIDENCE",
+        "TEXT_MISSING"
+      ],
+      "action_taken": "REGENERATE",
+      "decision_reason": "Actionable QA review issues detected (TEXT_MISSING); attempting regeneration 2/2.",
+      "prompt_correction": null,
+      "created_at": "2026-08-14T00:38:33.374409+00:00"
+    },
+    {
+      "attempt_number": 2,
+      "prompt_package_path": "D:\\Afsar\\app development\\AI Thumbnail Studio\\data\\prompt_packages\\Ey_SfwEZPR0_phase5_test_att2.json",
+      "output_image_path": "D:\\Afsar\\app development\\AI Thumbnail Studio\\data\\generated_thumbnails\\Ey_SfwEZPR0\\attempt_002.png",
+      "qa_report_path": "D:\\Afsar\\app development\\AI Thumbnail Studio\\data\\qa\\Ey_SfwEZPR0\\attempt_002\\qa_report.json",
+      "qa_visualization_path": "D:\\Afsar\\app development\\AI Thumbnail Studio\\data\\qa\\Ey_SfwEZPR0\\Ey_SfwEZPR0\\qa_visualization.png",
+      "qa_status": "PASS",
+      "qa_score": 90.9,
+      "failure_categories": [],
+      "action_taken": "ACCEPT",
+      "decision_reason": "All technical, asset fidelity, and typography checks passed with high confidence.",
+      "prompt_correction": "\n\n==================================================\nREGENERATION CORRECTION (ATTEMPT 2)\n==================================================\n• MANDATORY TYPOGRAPHY:\n  The required headline text 'Bike License Trial' was missing in the previous output.\n  You MUST prominently render the exact text 'Bike License Trial' in bold, high-contrast typography in the designated safe text area.\n==================================================",
+      "created_at": "2026-08-14T00:40:35.560007+00:00"
+    }
+  ],
+  "summary_reason": "Selected attempt 2 (PASS, score 91) after controlled regeneration proof.",
+  "completed_at": "2026-08-14T00:40:35.579822+00:00"
+}

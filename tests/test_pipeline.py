@@ -18,11 +18,41 @@ from PIL import Image
 from modules.cli import main as cli_main
 from modules.csv_reader import Creator
 from modules.models import (
+    ControllerExecutionResult,
     GeminiPromptPackage,
+    GenerationAttemptRecord,
     ThumbnailData,
     VideoMetadata,
 )
 from modules.pipeline import PipelineSummary, VideoResult, run_pipeline
+
+
+def make_mock_controller_result(vid: str, success: bool, out_path: Path, msg: str = "OK") -> ControllerExecutionResult:
+    final_status = "ACCEPT" if success else "FAIL"
+    action = "ACCEPT" if success else "STOP_FAIL"
+    rec = GenerationAttemptRecord(
+        attempt_number=1,
+        prompt_package_path="pkg.json",
+        output_image_path=str(out_path),
+        qa_status="PASS" if success else "FAIL",
+        qa_score=90.0 if success else 40.0,
+        action_taken=action,
+        decision_reason=msg,
+        created_at="2026-08-14T00:00:00Z",
+    )
+    return ControllerExecutionResult(
+        schema_version="1.0",
+        video_id=vid,
+        final_status=final_status,
+        selected_attempt=1,
+        total_attempts=1,
+        final_score=90.0 if success else 40.0,
+        final_qa_status="PASS" if success else "FAIL",
+        final_image_path=str(out_path),
+        attempts=[rec],
+        summary_reason=msg,
+        completed_at="2026-08-14T00:00:00Z",
+    )
 
 
 @pytest.fixture
@@ -115,12 +145,14 @@ def test_run_pipeline_success_all_stages(
     """Verify clean full-batch execution across M1 -> M2 -> M3 -> Qwen -> Gemini."""
     gen_p1 = tmp_path / "gen1.png"
     gen_p2 = tmp_path / "gen2.png"
+    res1 = make_mock_controller_result("video_id_01", True, gen_p1)
+    res2 = make_mock_controller_result("video_id_02", True, gen_p2)
 
     with patch("modules.pipeline.load_all_creators", return_value=sample_creators), \
          patch("modules.pipeline.process_video", side_effect=[mock_video_metadata_1, mock_video_metadata_2]), \
          patch("modules.pipeline.process_thumbnail", side_effect=[mock_thumbnail_data_1, mock_thumbnail_data_2]), \
          patch("modules.pipeline.process_qwen_prompt", side_effect=[mock_prompt_package_1, mock_prompt_package_2]), \
-         patch("modules.pipeline.generate_thumbnail_via_gemini_web", side_effect=[(True, gen_p1, "OK"), (True, gen_p2, "OK")]):
+         patch("modules.pipeline.run_controlled_generation", side_effect=[res1, res2]):
 
         summary = run_pipeline(csv_path="dummy.csv", package_dir=tmp_path, generated_dir=tmp_path)
 
@@ -129,18 +161,18 @@ def test_run_pipeline_success_all_stages(
         assert summary.failed_creators == 0
         assert len(summary.results) == 2
 
-        res1, res2 = summary.results
-        assert res1.is_success is True
-        assert res1.m1_status is True
-        assert res1.m2_status is True
-        assert res1.m3_status is True
-        assert res1.qwen_status is True
-        assert res1.gemini_status is True
-        assert res1.video_id == "video_id_01"
+        r1, r2 = summary.results
+        assert r1.is_success is True
+        assert r1.m1_status is True
+        assert r1.m2_status is True
+        assert r1.m3_status is True
+        assert r1.qwen_status is True
+        assert r1.gemini_status is True
+        assert r1.video_id == "video_id_01"
 
-        assert res2.is_success is True
-        assert res2.gemini_status is True
-        assert res2.video_id == "video_id_02"
+        assert r2.is_success is True
+        assert r2.gemini_status is True
+        assert r2.video_id == "video_id_02"
 
 
 def test_run_pipeline_gemini_failure_isolation(
@@ -154,13 +186,16 @@ def test_run_pipeline_gemini_failure_isolation(
     tmp_path: Path,
 ):
     """Verify failure in Gemini stage for video 1 does not stop video 2."""
+    gen_p1 = tmp_path / "gen1.png"
     gen_p2 = tmp_path / "gen2.png"
+    res1 = make_mock_controller_result("video_id_01", False, gen_p1, msg="Generation timed out")
+    res2 = make_mock_controller_result("video_id_02", True, gen_p2)
 
     with patch("modules.pipeline.load_all_creators", return_value=sample_creators), \
          patch("modules.pipeline.process_video", side_effect=[mock_video_metadata_1, mock_video_metadata_2]), \
          patch("modules.pipeline.process_thumbnail", side_effect=[mock_thumbnail_data_1, mock_thumbnail_data_2]), \
          patch("modules.pipeline.process_qwen_prompt", side_effect=[mock_prompt_package_1, mock_prompt_package_2]), \
-         patch("modules.pipeline.generate_thumbnail_via_gemini_web", side_effect=[(False, None, "Generation timed out"), (True, gen_p2, "OK")]):
+         patch("modules.pipeline.run_controlled_generation", side_effect=[res1, res2]):
 
         summary = run_pipeline(csv_path="dummy.csv", package_dir=tmp_path, generated_dir=tmp_path)
 
@@ -168,13 +203,13 @@ def test_run_pipeline_gemini_failure_isolation(
         assert summary.successful_creators == 1
         assert summary.failed_creators == 1
 
-        res1, res2 = summary.results
-        assert res1.is_success is False
-        assert res1.failed_stage == "Gemini"
-        assert "Generation timed out" in res1.error_message
+        r1, r2 = summary.results
+        assert r1.is_success is False
+        assert r1.failed_stage == "Gemini"
+        assert "Generation timed out" in r1.error_message
 
-        assert res2.is_success is True
-        assert res2.gemini_status is True
+        assert r2.is_success is True
+        assert r2.gemini_status is True
 
 
 def test_run_pipeline_m2_failure_isolation(
@@ -195,12 +230,13 @@ def test_run_pipeline_m2_failure_isolation(
         error_message="Video is private or removed",
     )
     gen_p2 = tmp_path / "gen2.png"
+    res2 = make_mock_controller_result("video_id_02", True, gen_p2)
 
     with patch("modules.pipeline.load_all_creators", return_value=sample_creators), \
          patch("modules.pipeline.process_video", side_effect=[error_meta, mock_video_metadata_2]), \
          patch("modules.pipeline.process_thumbnail", return_value=mock_thumbnail_data_2), \
          patch("modules.pipeline.process_qwen_prompt", return_value=mock_prompt_package_2), \
-         patch("modules.pipeline.generate_thumbnail_via_gemini_web", return_value=(True, gen_p2, "OK")):
+         patch("modules.pipeline.run_controlled_generation", return_value=res2):
 
         summary = run_pipeline(csv_path="dummy.csv", package_dir=tmp_path, generated_dir=tmp_path)
 
@@ -208,13 +244,13 @@ def test_run_pipeline_m2_failure_isolation(
         assert summary.successful_creators == 1
         assert summary.failed_creators == 1
 
-        res1, res2 = summary.results
-        assert res1.is_success is False
-        assert res1.failed_stage == "M2"
-        assert "Video is private" in res1.error_message
+        r1, r2 = summary.results
+        assert r1.is_success is False
+        assert r1.failed_stage == "M2"
+        assert "Video is private" in r1.error_message
 
-        assert res2.is_success is True
-        assert res2.video_id == "video_id_02"
+        assert r2.is_success is True
+        assert r2.video_id == "video_id_02"
 
 
 def test_run_pipeline_m3_failure_isolation(
@@ -227,12 +263,13 @@ def test_run_pipeline_m3_failure_isolation(
 ):
     """Verify failure in M3 for video 1 does not stop video 2."""
     gen_p2 = tmp_path / "gen2.png"
+    res2 = make_mock_controller_result("video_id_02", True, gen_p2)
 
     with patch("modules.pipeline.load_all_creators", return_value=sample_creators), \
          patch("modules.pipeline.process_video", side_effect=[mock_video_metadata_1, mock_video_metadata_2]), \
          patch("modules.pipeline.process_thumbnail", side_effect=[RuntimeError("404 Thumbnail not found"), mock_thumbnail_data_2]), \
          patch("modules.pipeline.process_qwen_prompt", return_value=mock_prompt_package_2), \
-         patch("modules.pipeline.generate_thumbnail_via_gemini_web", return_value=(True, gen_p2, "OK")):
+         patch("modules.pipeline.run_controlled_generation", return_value=res2):
 
         summary = run_pipeline(csv_path="dummy.csv", package_dir=tmp_path, generated_dir=tmp_path)
 
@@ -240,12 +277,12 @@ def test_run_pipeline_m3_failure_isolation(
         assert summary.successful_creators == 1
         assert summary.failed_creators == 1
 
-        res1, res2 = summary.results
-        assert res1.is_success is False
-        assert res1.failed_stage == "M3"
-        assert "404" in res1.error_message
+        r1, r2 = summary.results
+        assert r1.is_success is False
+        assert r1.failed_stage == "M3"
+        assert "404" in r1.error_message
 
-        assert res2.is_success is True
+        assert r2.is_success is True
 
 
 def test_run_pipeline_qwen_failure_isolation(
@@ -270,12 +307,13 @@ def test_run_pipeline_qwen_failure_isolation(
         error_message="Ollama inference timeout",
     )
     gen_p2 = tmp_path / "gen2.png"
+    res2 = make_mock_controller_result("video_id_02", True, gen_p2)
 
     with patch("modules.pipeline.load_all_creators", return_value=sample_creators), \
          patch("modules.pipeline.process_video", side_effect=[mock_video_metadata_1, mock_video_metadata_2]), \
          patch("modules.pipeline.process_thumbnail", side_effect=[mock_thumbnail_data_1, mock_thumbnail_data_2]), \
          patch("modules.pipeline.process_qwen_prompt", side_effect=[error_pkg, mock_prompt_package_2]), \
-         patch("modules.pipeline.generate_thumbnail_via_gemini_web", return_value=(True, gen_p2, "OK")):
+         patch("modules.pipeline.run_controlled_generation", return_value=res2):
 
         summary = run_pipeline(csv_path="dummy.csv", package_dir=tmp_path, generated_dir=tmp_path)
 
@@ -283,12 +321,12 @@ def test_run_pipeline_qwen_failure_isolation(
         assert summary.successful_creators == 1
         assert summary.failed_creators == 1
 
-        res1, res2 = summary.results
-        assert res1.is_success is False
-        assert res1.failed_stage == "Qwen"
-        assert "Ollama inference timeout" in res1.error_message
+        r1, r2 = summary.results
+        assert r1.is_success is False
+        assert r1.failed_stage == "Qwen"
+        assert "Ollama inference timeout" in r1.error_message
 
-        assert res2.is_success is True
+        assert r2.is_success is True
 
 
 def test_run_pipeline_video_id_filter(
@@ -300,12 +338,13 @@ def test_run_pipeline_video_id_filter(
 ):
     """Verify video_id_filter selects only the requested video ID."""
     gen_p2 = tmp_path / "gen2.png"
+    res2 = make_mock_controller_result("video_id_02", True, gen_p2)
 
     with patch("modules.pipeline.load_all_creators", return_value=sample_creators), \
          patch("modules.pipeline.process_video", return_value=mock_video_metadata_2), \
          patch("modules.pipeline.process_thumbnail", return_value=mock_thumbnail_data_2), \
          patch("modules.pipeline.process_qwen_prompt", return_value=mock_prompt_package_2), \
-         patch("modules.pipeline.generate_thumbnail_via_gemini_web", return_value=(True, gen_p2, "OK")):
+         patch("modules.pipeline.run_controlled_generation", return_value=res2):
 
         summary = run_pipeline(
             csv_path="dummy.csv",
@@ -325,7 +364,7 @@ def test_run_pipeline_dry_run(sample_creators: list[Creator], tmp_path: Path):
          patch("modules.pipeline.process_video") as mock_m2, \
          patch("modules.pipeline.process_thumbnail") as mock_m3, \
          patch("modules.pipeline.process_qwen_prompt") as mock_qwen, \
-         patch("modules.pipeline.generate_thumbnail_via_gemini_web") as mock_gemini:
+         patch("modules.pipeline.run_controlled_generation") as mock_ctrl:
 
         summary = run_pipeline(csv_path="dummy.csv", dry_run=True, package_dir=tmp_path, generated_dir=tmp_path)
 
@@ -334,7 +373,7 @@ def test_run_pipeline_dry_run(sample_creators: list[Creator], tmp_path: Path):
         mock_m2.assert_not_called()
         mock_m3.assert_not_called()
         mock_qwen.assert_not_called()
-        mock_gemini.assert_not_called()
+        mock_ctrl.assert_not_called()
 
 
 def test_run_pipeline_gemini_cache_and_force(
@@ -351,14 +390,14 @@ def test_run_pipeline_gemini_cache_and_force(
     # Create valid image
     img = Image.new("RGB", (1280, 720), color=(100, 100, 100))
     img.save(cached_img, format="PNG")
+    res1 = make_mock_controller_result("video_id_01", True, cached_img)
 
-    # 1. Non-force run -> should hit cache without calling generate_thumbnail_via_gemini_web
+    # 1. Non-force run -> run_controlled_generation handles caching
     with patch("modules.pipeline.load_all_creators", return_value=[sample_creators[0]]), \
          patch("modules.pipeline.process_video", return_value=mock_video_metadata_1), \
          patch("modules.pipeline.process_thumbnail", return_value=mock_thumbnail_data_1), \
          patch("modules.pipeline.process_qwen_prompt", return_value=mock_prompt_package_1), \
-         patch("modules.pipeline.validate_downloaded_image", return_value=(True, "OK")), \
-         patch("modules.pipeline.generate_thumbnail_via_gemini_web") as mock_gemini:
+         patch("modules.pipeline.run_controlled_generation", return_value=res1) as mock_ctrl:
 
         summary = run_pipeline(
             csv_path="dummy.csv",
@@ -369,14 +408,15 @@ def test_run_pipeline_gemini_cache_and_force(
 
         assert summary.successful_creators == 1
         assert summary.results[0].gemini_status is True
-        mock_gemini.assert_not_called()
+        mock_ctrl.assert_called_once()
+        assert mock_ctrl.call_args.kwargs["force_refresh"] is False
 
-    # 2. Force run -> must call generate_thumbnail_via_gemini_web even if image exists
+    # 2. Force run -> must pass force_refresh=True to run_controlled_generation
     with patch("modules.pipeline.load_all_creators", return_value=[sample_creators[0]]), \
          patch("modules.pipeline.process_video", return_value=mock_video_metadata_1), \
          patch("modules.pipeline.process_thumbnail", return_value=mock_thumbnail_data_1), \
          patch("modules.pipeline.process_qwen_prompt", return_value=mock_prompt_package_1), \
-         patch("modules.pipeline.generate_thumbnail_via_gemini_web", return_value=(True, cached_img, "Regenerated")) as mock_gemini:
+         patch("modules.pipeline.run_controlled_generation", return_value=res1) as mock_ctrl:
 
         summary = run_pipeline(
             csv_path="dummy.csv",
@@ -387,7 +427,8 @@ def test_run_pipeline_gemini_cache_and_force(
 
         assert summary.successful_creators == 1
         assert summary.results[0].gemini_status is True
-        mock_gemini.assert_called_once()
+        mock_ctrl.assert_called_once()
+        assert mock_ctrl.call_args.kwargs["force_refresh"] is True
 
 
 # ---------------------------------------------------------------------------
@@ -491,118 +532,43 @@ def test_cli_run_dry_run(sample_creators: list[Creator], capsys):
 
 
 # ---------------------------------------------------------------------------
-# Pipeline Integration with Gemini Retry Tests
+# Pipeline Integration with Phase 5 Controller
 # ---------------------------------------------------------------------------
 
 
-def test_run_pipeline_gemini_retry_does_not_repeat_qwen(
+def test_run_pipeline_controller_integration(
     sample_creators: list[Creator],
     mock_video_metadata_1: VideoMetadata,
     mock_prompt_package_1: GeminiPromptPackage,
     tmp_path: Path,
 ):
-    """Verify Qwen prompt generation is NOT repeated when Gemini retries generation."""
+    """Verify pipeline integrates with Phase 5 controller and populates VideoResult with controller_result."""
     gen_p1 = tmp_path / "gen1.png"
     thumb_p1 = tmp_path / "thumb1.jpg"
     thumb_p1.write_bytes(b"fake_thumbnail_data")
     mock_thumb_1 = ThumbnailData(metadata=mock_video_metadata_1, thumbnail_path=str(thumb_p1))
-
-    # Persist prompt package in tmp_path
-    pkg_p1 = tmp_path / "video_id_01.json"
-    pkg_p1.write_text(mock_prompt_package_1.model_dump_json(), encoding="utf-8")
+    ctrl_res = make_mock_controller_result("video_id_01", True, gen_p1)
 
     with patch("modules.pipeline.load_all_creators", return_value=[sample_creators[0]]), \
-         patch("modules.pipeline.process_video", return_value=mock_video_metadata_1) as mock_m2, \
-         patch("modules.pipeline.process_thumbnail", return_value=mock_thumb_1) as mock_m3, \
-         patch("modules.pipeline.process_qwen_prompt", return_value=mock_prompt_package_1) as mock_qwen, \
-         patch("modules.gemini_browser_automation._run_gemini_generation_attempt") as mock_gemini_attempt:
-
-        # Simulate attempt 1 timeout, attempt 2 success
-        mock_gemini_attempt.side_effect = [
-            (False, None, "Image generation timed out after 240s", True),
-            (True, gen_p1, "Downloaded via Gemini download control", False),
-        ]
+         patch("modules.pipeline.process_video", return_value=mock_video_metadata_1), \
+         patch("modules.pipeline.process_thumbnail", return_value=mock_thumb_1), \
+         patch("modules.pipeline.process_qwen_prompt", return_value=mock_prompt_package_1), \
+         patch("modules.pipeline.run_controlled_generation", return_value=ctrl_res) as mock_ctrl:
 
         summary = run_pipeline(
             csv_path="dummy.csv",
             package_dir=tmp_path,
             generated_dir=tmp_path,
-            max_retries=1,
+            max_attempts=3,
         )
 
         assert summary.total_creators == 1
         assert summary.successful_creators == 1
-        assert summary.failed_creators == 0
         assert summary.results[0].is_success is True
+        assert summary.results[0].controller_result is not None
+        assert summary.results[0].controller_result.final_status == "ACCEPT"
+        mock_ctrl.assert_called_once()
+        assert mock_ctrl.call_args.kwargs["max_attempts"] == 3
 
-        # Verify M2, M3, and Qwen were called only ONCE
-        mock_m2.assert_called_once()
-        mock_m3.assert_called_once()
-        mock_qwen.assert_called_once()
-
-        # Verify Gemini attempt was called TWICE
-        assert mock_gemini_attempt.call_count == 2
-        # Verify prompt text passed to Gemini in both attempts was from the same prompt package
-        for call_args in mock_gemini_attempt.call_args_list:
-            assert call_args.kwargs["prompt_text"] == mock_prompt_package_1.gemini_prompt
-
-
-def test_run_pipeline_gemini_exhausted_retries_isolates_and_continues(
-    sample_creators: list[Creator],
-    mock_video_metadata_1: VideoMetadata,
-    mock_video_metadata_2: VideoMetadata,
-    mock_prompt_package_1: GeminiPromptPackage,
-    mock_prompt_package_2: GeminiPromptPackage,
-    tmp_path: Path,
-):
-    """Verify video 1 exhausting all retries does not stop video 2 from succeeding."""
-    gen_p2 = tmp_path / "gen2.png"
-
-    thumb_p1 = tmp_path / "thumb1.jpg"
-    thumb_p1.write_bytes(b"fake_thumb_1")
-    mock_thumb_1 = ThumbnailData(metadata=mock_video_metadata_1, thumbnail_path=str(thumb_p1))
-    pkg_p1 = tmp_path / "video_id_01.json"
-    pkg_p1.write_text(mock_prompt_package_1.model_dump_json(), encoding="utf-8")
-
-    thumb_p2 = tmp_path / "thumb2.jpg"
-    thumb_p2.write_bytes(b"fake_thumb_2")
-    mock_thumb_2 = ThumbnailData(metadata=mock_video_metadata_2, thumbnail_path=str(thumb_p2))
-    pkg_p2 = tmp_path / "video_id_02.json"
-    pkg_p2.write_text(mock_prompt_package_2.model_dump_json(), encoding="utf-8")
-
-    with patch("modules.pipeline.load_all_creators", return_value=sample_creators), \
-         patch("modules.pipeline.process_video", side_effect=[mock_video_metadata_1, mock_video_metadata_2]), \
-         patch("modules.pipeline.process_thumbnail", side_effect=[mock_thumb_1, mock_thumb_2]), \
-         patch("modules.pipeline.process_qwen_prompt", side_effect=[mock_prompt_package_1, mock_prompt_package_2]), \
-         patch("modules.gemini_browser_automation._run_gemini_generation_attempt") as mock_gemini_attempt:
-
-        # Video 1: attempt 1 fails, attempt 2 fails (2 attempts total)
-        # Video 2: attempt 1 succeeds (1 attempt total)
-        mock_gemini_attempt.side_effect = [
-            (False, None, "Image generation timed out after 240s", True),
-            (False, None, "Image generation timed out after 240s", True),
-            (True, gen_p2, "OK", False),
-        ]
-
-        summary = run_pipeline(
-            csv_path="dummy.csv",
-            package_dir=tmp_path,
-            generated_dir=tmp_path,
-            max_retries=1,
-        )
-
-        assert summary.total_creators == 2
-        assert summary.successful_creators == 1
-        assert summary.failed_creators == 1
-
-        res1, res2 = summary.results
-        assert res1.is_success is False
-        assert res1.failed_stage == "Gemini"
-        assert "timed out" in res1.error_message
-
-        assert res2.is_success is True
-        assert res2.gemini_status is True
-
-        assert mock_gemini_attempt.call_count == 3
 
 

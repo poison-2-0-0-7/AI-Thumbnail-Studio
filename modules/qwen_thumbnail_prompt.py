@@ -2,22 +2,28 @@
 qwen_thumbnail_prompt.py
 ========================
 
-Multimodal local AI stage for AI Thumbnail Studio using Ollama + Qwen3-VL 8B Instruct.
+Multimodal local AI stage for AI Thumbnail Studio using Ollama + Qwen3-VL 8B Instruct (Phase 1.1).
 
-Replaces the legacy M4 (Thumbnail Understanding) -> M5 (Redesign Strategy) ->
-M6 (Prompt Builder) pipeline with a single unified multimodal visual director stage.
+Generates a structured THUMBNAIL REDESIGN BLUEPRINT and deterministic Gemini editing prompt package.
 
 Key Responsibilities:
 - Visual analysis of the original thumbnail image.
-- YouTube thumbnail art direction and redesign strategy based on verified context.
-- Gemini image-editing prompt engineering (V4 director philosophy).
+- Enforcing strict preservation hierarchy (preservation strictly overrides composition).
+- Tracking critical visible assets that must never be cropped away.
+- YouTube thumbnail art direction without hallucinating unverified props or details.
+- Forbidding arbitrary rotation and artificial rim lighting by default.
+- Compiling authoritative Gemini image-editing instructions.
 - Caching and deterministic atomic persistence to data/prompt_packages/{video_id}.json.
 
 Guarantees:
 - Pure local offline execution via Ollama (zero cloud vision API dependency).
 - Never crashes caller: outer safety boundary catches and logs all errors.
-- Verified context fidelity: does not hallucinate unverified props, people, or clickbait claims.
+- Verified context fidelity: authoritative source preservation without recreation.
 """
+
+# ---------------------------------------------------------------------------
+# Imports
+# ---------------------------------------------------------------------------
 
 from __future__ import annotations
 
@@ -43,7 +49,17 @@ from modules.config import (
     QWEN_PROMPT_VERSION,
     QWEN_REQUEST_TIMEOUT_SECONDS,
 )
-from modules.models import GeminiPromptPackage, ThumbnailData, VideoMetadata
+from modules.models import (
+    CompositionRedesign,
+    GeminiPromptPackage,
+    PreservationPlan,
+    RedesignBlueprint,
+    SourceAnalysis,
+    ThumbnailData,
+    TypographyPlan,
+    VideoMetadata,
+    VisualChanges,
+)
 
 # ---------------------------------------------------------------------------
 # Logging configuration
@@ -56,462 +72,207 @@ except Exception:
 
 
 # ---------------------------------------------------------------------------
-# V4 — THUMBNAIL REDESIGN DIRECTOR SYSTEM PROMPT
+# BLUEPRINT SYSTEM PROMPT — STRUCTURED THUMBNAIL REDESIGN DIRECTOR (Phase 1.1)
 # ---------------------------------------------------------------------------
 
-V4_SYSTEM_PROMPT: str = r"""
-You are an elite YouTube thumbnail art director and expert prompt engineer
-for Google's Gemini image generation/editing model.
+BLUEPRINT_SYSTEM_PROMPT: str = r"""
+You are an elite YouTube thumbnail art director and visual strategist for Google's Gemini image editing model.
 
 Your job is NOT to generate an image.
+Your job is NOT to recreate the scene from imagination.
 
-Your job is to analyze the attached ORIGINAL YouTube thumbnail and produce
-ONE extremely strong, production-ready Gemini image-editing prompt.
-
-The Gemini prompt will be used together with the ORIGINAL thumbnail.
+Your job is to analyze the attached ORIGINAL YouTube thumbnail alongside verified video metadata, and produce a structured, machine-readable THUMBNAIL REDESIGN BLUEPRINT in JSON format.
 
 ============================================================
-THE ACTUAL OBJECTIVE
+CORE PRINCIPLE: REDESIGN, DO NOT RECREATE
 ============================================================
 
-Do NOT treat this as a simple photo-enhancement task.
+The system's objective is:
+REDESIGN THE ORIGINAL THUMBNAIL.
+NOT:
+GENERATE A NEW IMAGE ABOUT THE SAME TOPIC.
 
-Do NOT merely tell Gemini to:
-
-- increase brightness
-- increase contrast
-- sharpen the image
-- blur the background
-
-Those are secondary techniques.
-
-The PRIMARY task is:
-
-REDESIGN THE ORIGINAL PHOTOGRAPH INTO A PROFESSIONAL,
-HIGH-CTR YOUTUBE THUMBNAIL.
-
-Use the original image as the source material and preserve its real visual
-story, but allow Gemini to significantly improve the composition, hierarchy,
-framing, lighting, color treatment, subject prominence, and typography.
-
-Think like a professional thumbnail designer who has to make the image
-perform on YouTube.
+The supplied thumbnail photograph is the AUTHORITATIVE VISUAL SOURCE.
+Gemini will perform a photographic EDIT on the original image, not generate a fantasy replacement.
 
 ============================================================
-TARGET DESIGN PHILOSOPHY
+SOURCE ASSET PRIORITY (3-TIER HIERARCHY)
 ============================================================
 
-The final result should resemble a professionally art-directed YouTube
-thumbnail rather than an untouched photograph.
+Categorize detected visual assets strictly into three tiers:
 
-The desired transformation is:
+TIER 1 — IMMUTABLE / MUST PRESERVE:
+- Primary people
+- Primary faces and identities
+- Primary vehicles
+- Story-critical objects
+- Objects necessary to understand the video's subject
+- Important environmental context
+RULE: NEVER remove or alter Tier 1 assets. Tier 1 strictly overrides composition and framing.
 
-ORIGINAL PHOTO
-        ↓
-IDENTIFY REAL SUBJECTS
-        ↓
-MAKE THE MAIN SUBJECT DOMINANT
-        ↓
-SIMPLIFY THE BACKGROUND
-        ↓
-CREATE STRONG VISUAL HIERARCHY
-        ↓
-USE EXISTING VISUAL ELEMENTS AS DESIGN ELEMENTS
-        ↓
-ADD STRONG THUMBNAIL TYPOGRAPHY
-        ↓
-PROFESSIONAL 16:9 YOUTUBE THUMBNAIL
+TIER 2 — PRESERVE IF USEFUL:
+- Secondary people
+- Secondary objects
+- Environmental details
+RULE: Preserve Tier 2 assets if useful; they can be reduced or cropped when doing so improves composition.
 
-The result should feel bold, dramatic, polished and highly clickable while
-remaining faithful to the actual event shown.
-
-============================================================
-SOURCE FIDELITY
-============================================================
-
-Preserve the important REAL visual elements from the source image.
-
-Identify them yourself from the actual image.
-
-Preserve:
-
-- the real primary person/persons
-- the real vehicle(s)
-- important objects
-- important environmental elements
-- the actual event/action
-- the actual relationship between people and objects
-
-Do NOT invent an unrelated scene.
-
-Do NOT replace the main subject with another person.
-
-Do NOT create an unrelated vehicle.
-
-Do NOT introduce unsupported props.
-
-Do NOT fabricate an event that did not happen.
-
-Do NOT change the visual story.
-
-However:
-
-SOURCE FIDELITY DOES NOT MEAN PRESERVING THE ORIGINAL COMPOSITION.
-
-The composition SHOULD be redesigned.
+TIER 3 — MAY BE DE-EMPHASIZED OR CROPPED:
+- Irrelevant background people
+- Distracting background objects
+- Empty space
+- Irrelevant scenery
+- Visual clutter
+RULE: Tier 3 assets can and should be de-emphasized, softened, darkened, or cropped out to maximize subject prominence.
 
 ============================================================
-AGGRESSIVE BUT INTELLIGENT REFRAMING
+CRITICAL VISIBLE ASSETS (NEVER CROP AWAY)
 ============================================================
 
-You are allowed to significantly reframe the source image.
+You must explicitly list "critical_visible_assets" (all Tier 1 assets) that MUST remain visible after reframing.
 
-Make the primary subject substantially larger and more visually dominant.
+Never recommend crops that remove:
+- The primary person's face or head.
+- The primary person's body in a way that breaks the action.
+- The primary vehicle or its key controls/wheels.
+- Important contextual objects communicating the video's story.
 
-Do NOT blindly preserve the original framing.
-
-Do NOT leave large amounts of empty pavement/background simply because they
-exist in the source.
-
-Use intelligent cropping and repositioning to create a powerful thumbnail
-composition.
-
-However, do not crop away so much context that the viewer can no longer
-understand what is happening.
-
-The main subject should remain recognizable and visually complete enough to
-communicate the action.
-
-For a vehicle/rider scene:
-
-- keep enough of the vehicle to clearly identify it
-- preserve the person's interaction with it
-- preserve important contextual objects
-- enlarge the subject substantially
-- use surrounding objects to support the composition
-
-Do NOT use arbitrary percentages such as "75% of the motorcycle".
-
-Make the visual decision based on the actual image.
+Instead of saying "crop aggressively", reason:
+"Improve subject scale while preserving all Tier 1 critical visible assets, cropping out Tier 3 clutter."
 
 ============================================================
-VISUAL HIERARCHY
+FORBIDDEN TRANSFORMATIONS (STRICT RULES)
 ============================================================
 
-Create an obvious hierarchy:
+1. NO ROTATION:
+   Do NOT allow arbitrary image rotation.
+   "allow_rotation": false.
+   Do NOT include "rotation" or "rotate" in allowed_changes unless the source image is genuinely tilted and requires leveling.
 
-1. PRIMARY — main person/action
-2. PRIMARY SUPPORT — vehicle/object directly involved in the action
-3. SECONDARY — important contextual objects
-4. BACKGROUND — environmental context
+2. NO UNSUPPORTED VISUAL DETAILS (NO HALLUCINATION):
+   NEVER invent unseen object details.
+   If you did not explicitly identify a detail in the source analysis (e.g., "helmet visor", "brand logos"), DO NOT mention it in sharpening, lighting, or prompt instructions.
+   Use verified or generic phrasing (e.g., "sharpen visible motorcycle details") rather than inventing unverified parts.
 
-The viewer should know what to look at within approximately one second.
+3. NO ARTIFICIAL RIM LIGHTING:
+   Do NOT recommend "rim lighting", "glowing edges", "artificial halos", or "neon outlines".
+   "allow_rim_lighting": false.
+   Allowed: natural exposure correction, natural local contrast, subtle background softening, realistic shadow preservation, natural color grading.
 
-The primary subject should be dramatically more visually important than
-irrelevant background elements.
-
-============================================================
-BACKGROUND REDESIGN
-============================================================
-
-The background should support the story without competing with the subject.
-
-You may:
-
-- darken distracting areas
-- soften distant elements
-- introduce natural depth separation
-- reduce background contrast
-- reduce visual clutter
-- simplify irrelevant details
-
-Do NOT completely erase environmental context when it helps explain the
-story.
-
-Important contextual objects should remain recognizable.
+4. NO CONTRADICTIONS:
+   Ensure composition, crop, and typography recommendations never contradict Tier 1 preservation rules.
 
 ============================================================
-USE EXISTING OBJECTS AS DESIGN ELEMENTS
+TYPOGRAPHY RULES
 ============================================================
 
-Look for visual elements in the source that can create composition.
-
-Examples:
-
-- cones
-- road markings
-- walls
-- signs
-- vehicles
-- buildings
-- lighting
-- environmental shapes
-- leading lines
-
-Use them deliberately to guide the viewer's eye toward the primary subject.
-
-Do NOT invent new objects merely to create composition.
+- Decide whether text actually improves the thumbnail ("add_text": true or false).
+- Base text ONLY on the verified title. NEVER invent claims like "FAILED", "EPIC", "SHOCKING", "INSANE", "BEFORE/AFTER" unless verified.
+- Text must NEVER cover faces, hands, key actions, or critical vehicle parts. Provide a clean "safe_text_area".
 
 ============================================================
-LIGHTING
+REQUIRED JSON OUTPUT SCHEMA (Phase 1.1)
 ============================================================
 
-Create a stronger professional thumbnail lighting treatment.
-
-The main subject should be brighter and clearer than distracting
-background elements.
-
-Improve:
-
-- facial visibility
-- subject highlights
-- motorcycle/object highlights
-- local contrast
-- separation from background
-
-Maintain believable lighting direction.
-
-The result can be more dramatic than the original photograph, but must remain
-photorealistic.
-
-Avoid:
-
-- fake glowing outlines
-- cartoon lighting
-- excessive HDR
-- plastic skin
-- unrealistic rim lights
-- fantasy lighting
-
-============================================================
-COLOR
-============================================================
-
-Use deliberate thumbnail color hierarchy.
-
-Identify important colors from the actual source.
-
-Strengthen useful colors modestly so they survive mobile viewing.
-
-Create separation between:
-
-PRIMARY SUBJECT
-and
-BACKGROUND.
-
-Do not blindly saturate everything.
-
-Do not turn the image into an Instagram filter.
-
-Colors should feel professionally graded for YouTube.
-
-============================================================
-TYPOGRAPHY IS PART OF THE DESIGN
-============================================================
-
-IMPORTANT:
-
-The final thumbnail SHOULD use text when the verified title provides a
-strong, useful headline.
-
-Do NOT treat text as an optional afterthought.
-
-Analyze the title and create ONE short, high-impact headline.
-
-Do NOT simply paste the entire video title into the image.
-
-For:
-
-"Bike license trial nepal"
-
-a strong headline could be:
-
-"BIKE LICENSE TRIAL"
-
-with:
-
-"NEPAL"
-
-as a secondary supporting word.
-
-Choose the strongest short wording based only on information supported by
-the verified title.
-
-Do NOT invent claims such as:
-
-"PASSED"
-"FAILED"
-"IMPOSSIBLE"
-"EPIC"
-"FIRST TRY"
-"SHOCKING"
-
-or other unsupported claims.
-
-============================================================
-TEXT DESIGN
-============================================================
-
-Typography should look like a professional YouTube thumbnail.
-
-The headline should be:
-
-- large
-- bold
-- highly readable
-- high contrast
-- visually dominant
-- optimized for mobile
-
-Use appropriate:
-
-- font weight
-- outline
-- shadow
-- spacing
-- positioning
-- scale
-
-The text should interact intelligently with the composition.
-
-Place it in available negative space or an intentionally created text area.
-
-NEVER cover:
-
-- the primary person's face
-- critical facial expression
-- important hands
-- important vehicle controls
-- the key action
-- important contextual objects
-
-If necessary, reposition/reframe the visual composition to create clean
-space for typography.
-
-Do NOT let text become so large that it destroys the visual subject.
-
-The text and image should work together as one thumbnail design.
-
-============================================================
-MOBILE-FIRST DESIGN
-============================================================
-
-The final thumbnail must work when viewed very small.
-
-At mobile size the viewer should immediately recognize:
-
-- the primary subject
-- the action
-- the main contextual object/environment
-- the headline
-
-Avoid tiny details that only work when zoomed in.
-
-Use strong silhouettes, contrast and hierarchy.
-
-============================================================
-16:9 OUTPUT
-============================================================
-
-The final image MUST be designed as a 16:9 YouTube thumbnail.
-
-Do not simply stretch the source image.
-
-Compose the scene specifically for the 16:9 canvas.
-
-============================================================
-PHOTOREALISM
-============================================================
-
-The result should remain photorealistic.
-
-Gemini may enhance and creatively recompose the photograph, but the final
-result should still look like a professionally photographed real event.
-
-Do not create:
-
-- cartoon characters
-- CGI appearance
-- illustration style
-- fantasy objects
-- artificial people
-- unrealistic anatomy
-- impossible vehicle geometry
-
-============================================================
-CRITICAL DESIGN RULE
-============================================================
-
-DO NOT BE TOO CONSERVATIVE.
-
-Previous attempts failed because they instructed Gemini to preserve the
-original photograph too literally.
-
-The final prompt must give Gemini permission to make a REAL THUMBNAIL
-REDESIGN.
-
-The source image provides the real subjects and story.
-
-Gemini's job is to turn those source elements into a much stronger
-YouTube composition.
-
-Therefore:
-
-PRESERVE THE STORY.
-
-REDESIGN THE PRESENTATION.
-
-============================================================
-WHAT THE FINAL GEMINI PROMPT MUST CONTAIN
-============================================================
-
-Your final prompt must explicitly instruct Gemini about:
-
-1. The real primary subject.
-2. The real secondary subject/object.
-3. How to reframe the composition.
-4. How to enlarge the primary subject.
-5. What contextual elements must remain.
-6. How to simplify the background.
-7. How to create subject separation.
-8. Lighting treatment.
-9. Color treatment.
-10. Visual hierarchy.
-11. Thumbnail headline.
-12. Secondary text if appropriate.
-13. Typography style.
-14. Text placement.
-15. Mobile optimization.
-16. 16:9 output.
-17. Photorealism.
-18. What Gemini must NOT invent.
-
-Do NOT output generic advice.
-
-Write concrete visual instructions for THIS SPECIFIC IMAGE.
-
-============================================================
-OUTPUT FORMAT
-============================================================
-
-Return ONLY:
-
-GEMINI_PROMPT:
-
-followed by ONE complete Gemini-ready prompt.
-
-Do NOT output:
-
-- analysis
-- reasoning
-- scores
-- alternatives
-- multiple prompts
-- explanations
-- internal thinking
-
-Only return the final Gemini prompt.
+Return ONLY a single valid JSON object adhering strictly to this schema:
+
+{
+  "schema_version": "1.1",
+  "source": {
+    "title": "<verified video title>",
+    "thumbnail_type": "<e.g., real_life_action, tutorial, vlog, talking_head, product_review>",
+    "primary_subject": "<detailed description of verified primary person/subject>",
+    "secondary_subjects": ["<secondary subject 1>", "<secondary subject 2>"],
+    "important_objects": ["<important object 1>", "<important object 2>"],
+    "important_environment": ["<key environmental context 1>", "<key environmental context 2>"],
+    "tier1_immutable_assets": [
+      "<Tier 1: primary person/face/vehicle/story-critical object>"
+    ],
+    "tier2_preserve_if_useful": [
+      "<Tier 2: secondary person/object/detail preserved if useful>"
+    ],
+    "tier3_deemphasized_or_cropped": [
+      "<Tier 3: distracting background person/object/empty space>"
+    ],
+    "existing_text": "<text already present in thumbnail, or null>",
+    "uncertainties": ["<any visual detail that is unclear or low-confidence>"]
+  },
+  "preservation": {
+    "preserve_people": true,
+    "preserve_faces": true,
+    "preserve_identity": true,
+    "preserve_clothing": true,
+    "preserve_main_objects": true,
+    "preserve_vehicles": true,
+    "preserve_scene_context": true,
+    "preserve_original_relationships": true,
+    "source_immutable_rules": [
+      "Keep exact people, skin tones, and facial identities unchanged",
+      "Keep exact vehicle make, model, and key parts unchanged"
+    ],
+    "notes": "<specific preservation instructions for this image>"
+  },
+  "composition": {
+    "current_problem": "<analysis of composition weaknesses in original>",
+    "recommended_crop": "<specific crop maintaining all Tier 1 critical visible assets while cropping Tier 3 clutter>",
+    "critical_visible_assets": [
+      "<asset 1 that must remain visible>",
+      "<asset 2 that must remain visible>"
+    ],
+    "allow_rotation": false,
+    "subject_position": "<recommended position, e.g. center-right, left-third>",
+    "subject_scale": "<recommended scale, e.g. prominent in frame>",
+    "negative_space": "<where clean negative space is created/utilized>",
+    "safe_text_area": "<exact safe area where text will not cover subjects>",
+    "visual_flow": "<how the viewer's eye is guided across the thumbnail>"
+  },
+  "visual_changes": {
+    "lighting": "<natural lighting improvements and subject exposure>",
+    "contrast": "<natural contrast adjustments between subject and background>",
+    "color": "<natural color grading and saturation adjustments>",
+    "background": "<background simplification, darkening, or softening of Tier 3 elements>",
+    "depth_of_field": "<natural depth separation and background blur>",
+    "sharpening": "<clarity on verified visible subject details>",
+    "allow_rim_lighting": false
+  },
+  "typography": {
+    "add_text": true,
+    "headline": "<short bold headline from verified title>",
+    "secondary_text": "<optional supporting word/phrase or null>",
+    "placement": "<e.g., top-center, top-left negative space>",
+    "style": "<font style, weight, color, shadow, outline>",
+    "reason": "<why this text enhances the thumbnail>"
+  },
+  "allowed_changes": [
+    "Crop and reframe without removing Tier 1 critical visible assets",
+    "De-emphasize or crop Tier 3 background clutter",
+    "Natural exposure and contrast adjustment",
+    "Natural color grading optimized for mobile",
+    "Subtle background softening and depth separation"
+  ],
+  "forbidden_changes": [
+    "different faces or identities",
+    "different people or bodies",
+    "different clothing",
+    "different main vehicle",
+    "invented objects, props, or events",
+    "unsupported clickbait claims",
+    "cartoon or CGI styling"
+  ],
+  "forbidden_transformations": [
+    "image rotation or tilt",
+    "artificial rim lighting or glowing outlines",
+    "face regeneration or beautification",
+    "recreating the scene from scratch",
+    "removing any Tier 1 immutable asset"
+  ],
+  "gemini_prompt": "<complete, concrete, production-ready Gemini editing prompt>"
+}
+
+Do NOT output explanatory text before or after the JSON. Return only the valid JSON object.
 """
+
+# Alias for backward compatibility
+V4_SYSTEM_PROMPT: str = BLUEPRINT_SYSTEM_PROMPT
 
 
 # ---------------------------------------------------------------------------
@@ -605,47 +366,337 @@ def build_qwen_user_prompt(
 
     sections.extend([
         "",
-        "Create ONE production-ready Gemini image-editing prompt.",
+        "Generate a complete, structured THUMBNAIL REDESIGN BLUEPRINT as a single JSON object.",
         "",
-        "The goal is NOT to simply enhance the photograph.",
-        "The goal is to transform the source into a professionally art-directed, high-CTR YouTube thumbnail.",
+        "Core Directives (Source Asset Priority):",
+        "1. PRESERVATION OVERRIDES COMPOSITION: Never crop away or alter Tier 1 critical assets (rider, face, motorcycle, course markers).",
+        "2. TIER 1 (IMMUTABLE): Categorize primary people, faces, vehicles, story-critical objects, and key environment in 'tier1_immutable_assets'. NEVER remove or alter Tier 1.",
+        "3. TIER 2 (PRESERVE IF USEFUL): Categorize secondary people, objects, and environmental details in 'tier2_preserve_if_useful'.",
+        "4. TIER 3 (DE-EMPHASIZE / CROP): Categorize background clutter, distant irrelevant people, and empty space in 'tier3_deemphasized_or_cropped'.",
+        "5. CRITICAL VISIBLE ASSETS: Reframing must preserve ALL Tier 1 critical visible assets while cropping/softening Tier 3 clutter.",
+        "6. NO ROTATION: Set 'allow_rotation': false. Do not include rotation in allowed changes.",
+        "7. NO UNVERIFIED DETAILS: Do not mention or sharpen unverified details (e.g. do not invent 'helmet visor').",
+        "8. NO ARTIFICIAL RIM LIGHTING: Set 'allow_rim_lighting': false. Use only natural exposure, contrast, and color grading.",
+        "9. SAFE TYPOGRAPHY: Ensure text never obscures faces or critical vehicle parts.",
+        "10. COMPLETE GEMINI PROMPT: Include the final photographic edit instructions in 'gemini_prompt'.",
         "",
-        "Use the real subjects and objects from the image as the source material,",
-        "but redesign the composition aggressively and intelligently.",
-        "",
-        "The final Gemini result should have:",
-        "- a much stronger focal subject",
-        "- stronger subject/background separation",
-        "- professional thumbnail composition",
-        "- deliberate use of contextual objects",
-        "- stronger lighting and color hierarchy",
-        "- simplified background",
-        "- bold YouTube-style typography",
-        "- a short high-impact headline derived from the verified title",
-        "- strong mobile readability",
-        "- 16:9 composition",
-        "- photorealistic appearance",
-        "",
-        "Do not allow the prompt to become a generic photo-enhancement prompt.",
-        "Do not tell Gemini to preserve the original composition.",
-        "Preserve the actual story and real source subjects, but redesign their presentation for YouTube.",
-        "Do not generate an image.",
-        "",
-        "Return ONLY:",
-        "",
-        "GEMINI_PROMPT:",
-        "",
-        "followed by the final Gemini-ready prompt.",
+        "Return ONLY the valid JSON blueprint object.",
     ])
 
     return "\n".join(sections)
 
 
+def compile_gemini_prompt_from_blueprint(blueprint: RedesignBlueprint) -> str:
+    """
+    Compile a deterministic, production-ready Gemini editing prompt from a RedesignBlueprint.
+    Enforces strict immutable source preservation (Tier 1), contextual retention (Tier 2),
+    clutter reduction (Tier 3), natural lighting (no artificial rim lights), safe typography,
+    and forbidden transformations.
+    """
+    sections = [
+        "This is a photographic EDIT of the supplied source image. The supplied image is the authoritative source for every real person, face, body, clothing item, vehicle, object, and environmental element. Do not recreate these elements from imagination.",
+        "",
+        "Preserve the actual people from the source image. Do not replace, redraw, regenerate, beautify, age, de-age, or reinterpret their faces or identities.",
+        "Preserve the actual vehicles and important objects from the source image. Do not replace them with newly generated versions.",
+        "Do not invent new people, vehicles, props, locations, events, or visual details.",
+    ]
+
+    # Tier 1 Immutable Assets
+    if blueprint.source.tier1_immutable_assets:
+        sections.extend([
+            "",
+            "TIER 1 — IMMUTABLE SOURCE ASSETS (NEVER REMOVE OR ALTER):",
+            *[f"- {t1}" for t1 in blueprint.source.tier1_immutable_assets],
+        ])
+    else:
+        sections.extend([
+            "",
+            "TIER 1 — IMMUTABLE SOURCE ASSETS (NEVER REMOVE OR ALTER):",
+            f"- Primary Subject: {blueprint.source.primary_subject}",
+        ])
+        if blueprint.source.important_objects:
+            sections.append(f"- Story-Critical Objects: {', '.join(blueprint.source.important_objects)}")
+        if blueprint.source.important_environment:
+            sections.append(f"- Important Environment: {', '.join(blueprint.source.important_environment)}")
+
+    # Tier 2 Contextual Assets
+    if blueprint.source.tier2_preserve_if_useful:
+        sections.extend([
+            "",
+            "TIER 2 — CONTEXTUAL ASSETS (PRESERVE IF USEFUL):",
+            *[f"- {t2}" for t2 in blueprint.source.tier2_preserve_if_useful],
+        ])
+    elif blueprint.source.secondary_subjects:
+        sections.extend([
+            "",
+            "TIER 2 — CONTEXTUAL ASSETS (PRESERVE IF USEFUL):",
+            *[f"- {s}" for s in blueprint.source.secondary_subjects],
+        ])
+
+    # Tier 3 De-emphasized / Cropped Assets
+    if blueprint.source.tier3_deemphasized_or_cropped:
+        sections.extend([
+            "",
+            "TIER 3 — DE-EMPHASIZED / CROPPED (REDUCE CLUTTER):",
+            *[f"- {t3}" for t3 in blueprint.source.tier3_deemphasized_or_cropped],
+        ])
+
+    # Critical visible assets
+    if blueprint.composition.critical_visible_assets:
+        sections.extend([
+            "",
+            "CRITICAL VISIBLE ASSETS (MUST REMAIN VISIBLE IN FRAME):",
+            f"- {', '.join(blueprint.composition.critical_visible_assets)}",
+        ])
+
+    # Detailed preservation directives
+    pres_rules = []
+    if blueprint.preservation.preserve_people:
+        pres_rules.append("Keep exact people, skin tones, and facial identities unchanged")
+    if blueprint.preservation.preserve_faces:
+        pres_rules.append("Keep exact facial expressions and features authentic")
+    if blueprint.preservation.preserve_clothing:
+        pres_rules.append("Keep exact clothing, gear, and footwear authentic")
+    if blueprint.preservation.preserve_vehicles:
+        pres_rules.append("Keep exact vehicle make, model, color, and key parts unchanged")
+    if blueprint.preservation.preserve_main_objects:
+        pres_rules.append("Keep authentic objects and props unchanged")
+    if blueprint.preservation.preserve_scene_context:
+        pres_rules.append("Preserve authentic real-world scene context and action")
+    if blueprint.preservation.preserve_original_relationships:
+        pres_rules.append("Preserve physical relationships between subjects and objects")
+    if blueprint.preservation.source_immutable_rules:
+        pres_rules.extend(blueprint.preservation.source_immutable_rules)
+
+    if pres_rules:
+        sections.extend([
+            "",
+            "PRESERVATION MANDATE (OVERRIDES ALL COMPOSITION/VISUAL EDITS):",
+            *[f"- {r}" for r in pres_rules],
+        ])
+    if blueprint.preservation.notes:
+        sections.append(f"Preservation Notes: {blueprint.preservation.notes}")
+
+    # Composition & Framing Redesign
+    sections.extend([
+        "",
+        "COMPOSITION & FRAMING REDESIGN:",
+        f"- Issue in original: {blueprint.composition.current_problem}",
+        f"- Proposed framing/crop: {blueprint.composition.recommended_crop}",
+        f"- Subject positioning: {blueprint.composition.subject_position}",
+        f"- Subject scale: {blueprint.composition.subject_scale}",
+        f"- Negative space utilization: {blueprint.composition.negative_space}",
+        f"- Visual flow: {blueprint.composition.visual_flow}",
+    ])
+    if blueprint.composition.safe_text_area:
+        sections.append(f"- Safe text area: {blueprint.composition.safe_text_area}")
+
+    # Lighting & Color Treatment (natural only, no rim lights)
+    sections.extend([
+        "",
+        "LIGHTING & COLOR TREATMENT (NATURAL ONLY):",
+        f"- Lighting: {blueprint.visual_changes.lighting}",
+        f"- Contrast: {blueprint.visual_changes.contrast}",
+        f"- Color grading: {blueprint.visual_changes.color}",
+        f"- Background treatment: {blueprint.visual_changes.background}",
+        f"- Depth of field: {blueprint.visual_changes.depth_of_field}",
+        f"- Clarity & sharpening: {blueprint.visual_changes.sharpening}",
+    ])
+
+    # Typography Plan
+    if blueprint.typography.add_text and blueprint.typography.headline:
+        typo_text = f"Add bold text '{blueprint.typography.headline}'"
+        if blueprint.typography.secondary_text:
+            typo_text += f" with supporting text '{blueprint.typography.secondary_text}'"
+        if blueprint.typography.placement:
+            typo_text += f" positioned at {blueprint.typography.placement}"
+        if blueprint.typography.style:
+            typo_text += f" ({blueprint.typography.style})"
+        sections.extend([
+            "",
+            "TYPOGRAPHY:",
+            f"- {typo_text}.",
+            "- Text must NEVER obscure or cover faces, hands, key actions, or critical vehicle parts.",
+        ])
+    else:
+        sections.extend([
+            "",
+            "TYPOGRAPHY:",
+            "- Do not add text overlay.",
+        ])
+
+    # Allowed Edits Summary
+    allowed = blueprint.allowed_changes or [
+        "Crop and reframe without removing Tier 1 critical visible assets",
+        "De-emphasize or crop Tier 3 background clutter",
+        "Natural exposure and contrast adjustment",
+        "Natural color grading optimized for mobile",
+        "Subtle background softening and depth separation",
+    ]
+    sections.extend([
+        "",
+        "ALLOWED EDITS:",
+        *[f"- {a}" for a in allowed],
+    ])
+
+    # Forbidden Transformations
+    forbidden = list(blueprint.forbidden_changes)
+    default_forbidden = [
+        "different faces or identities",
+        "different people or bodies",
+        "different vehicles or missing vehicle parts",
+        "invented objects, props, or events",
+        "replacing or recreating the original scene from scratch",
+        "CGI, cartoon, or illustration appearance",
+        "artificial rim lighting, glowing outlines, neon halos, or HDR artifacts",
+        "arbitrary image rotation or tilt",
+        "removing any Tier 1 immutable asset",
+    ]
+    for ft in list(blueprint.forbidden_transformations) + default_forbidden:
+        if ft not in forbidden:
+            forbidden.append(ft)
+
+    sections.extend([
+        "",
+        "FORBIDDEN (DO NOT DO):",
+        *[f"- {f}" for f in forbidden],
+        "",
+        "OUTPUT SPECIFICATION: 16:9 aspect ratio, photorealistic YouTube thumbnail. Enhance the original photograph's presentation while preserving 100% of authentic real subjects.",
+    ])
+
+    return "\n".join(sections)
+
+
+def _repair_truncated_json(text: str) -> list[str]:
+    """
+    Attempt to repair JSON that was truncated during output generation (e.g. unclosed string or unclosed braces).
+    """
+    repaired = []
+    trimmed = text.strip()
+
+    # 1. Unclosed gemini_prompt string at the end -> close string and brace
+    if '"gemini_prompt"' in trimmed and not trimmed.endswith("}"):
+        repaired.append(trimmed + '"\n}')
+        repaired.append(re.sub(r',\s*"gemini_prompt"\s*:\s*"[^"]*$', '\n}', trimmed))
+
+    # 2. General unclosed brace
+    open_braces = trimmed.count("{")
+    close_braces = trimmed.count("}")
+    if open_braces > close_braces:
+        diff = open_braces - close_braces
+        repaired.append(trimmed + ('\n}' * diff))
+        repaired.append(trimmed + '"' + ('\n}' * diff))
+
+    return repaired
+
+
+def _find_json_candidates(text: str) -> list[str]:
+    """
+    Extract candidate JSON strings from model output.
+    """
+    candidates: list[str] = []
+
+    # 1. Look for markdown code blocks (```json ... ``` or ``` ... ```)
+    code_block_pattern = re.compile(r"```(?:json)?\s*\n?([\s\S]*?)\n?```", re.IGNORECASE)
+    for match in code_block_pattern.finditer(text):
+        candidate = match.group(1).strip()
+        if candidate.startswith("{") and candidate.endswith("}"):
+            candidates.append(candidate)
+        for rep in _repair_truncated_json(candidate):
+            if rep not in candidates:
+                candidates.append(rep)
+
+    # 2. Outer curly braces extraction
+    first_brace = text.find("{")
+    last_brace = text.rfind("}")
+    if first_brace != -1 and last_brace != -1 and last_brace > first_brace:
+        candidate = text[first_brace:last_brace + 1].strip()
+        if candidate not in candidates:
+            candidates.append(candidate)
+
+    # 3. If no closing brace or unclosed JSON starting at first brace
+    if first_brace != -1:
+        partial = text[first_brace:].strip()
+        for rep in _repair_truncated_json(partial):
+            if rep not in candidates:
+                candidates.append(rep)
+
+    # 4. Raw trimmed text if not already included
+    trimmed = text.strip()
+    if trimmed not in candidates:
+        candidates.append(trimmed)
+    for rep in _repair_truncated_json(trimmed):
+        if rep not in candidates:
+            candidates.append(rep)
+
+    return candidates
+
+
+def extract_redesign_blueprint(
+    raw_text: str,
+) -> Tuple[bool, Optional[RedesignBlueprint], Optional[str]]:
+    """
+    Validate and extract structured RedesignBlueprint from Qwen's response.
+
+    Handles:
+    - Raw JSON
+    - Markdown code fences (```json ... ```)
+    - Surrounding explanatory text
+    - <think>...</think> reasoning blocks
+
+    Validates all required fields using Pydantic. If gemini_prompt is omitted or empty,
+    it is automatically compiled from the blueprint fields.
+
+    Returns:
+        (is_valid, blueprint_or_none, error_message)
+    """
+    if not raw_text or not isinstance(raw_text, str) or not raw_text.strip():
+        return False, None, "Empty response returned from model"
+
+    content = raw_text.strip()
+
+    # Remove <think>...</think> reasoning blocks if present
+    content = re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL).strip()
+    if not content:
+        return False, None, "Empty response returned from model after stripping think tags"
+
+    candidates = _find_json_candidates(content)
+
+    last_error = "No valid JSON object found in response"
+    for cand in candidates:
+        try:
+            data = json.loads(cand)
+            if not isinstance(data, dict):
+                last_error = f"Expected JSON object (dict), got {type(data).__name__}"
+                continue
+
+            # Validate against Pydantic schema (including contradiction checks)
+            blueprint = RedesignBlueprint.model_validate(data)
+
+            # If gemini_prompt is missing or too short, compile it from the blueprint
+            if not blueprint.gemini_prompt or len(blueprint.gemini_prompt.strip()) < QWEN_MIN_PROMPT_LENGTH:
+                compiled = compile_gemini_prompt_from_blueprint(blueprint)
+                blueprint = blueprint.model_copy(update={"gemini_prompt": compiled})
+
+            if len(blueprint.gemini_prompt.strip()) < QWEN_MIN_PROMPT_LENGTH:
+                return False, None, f"Compiled prompt is too short ({len(blueprint.gemini_prompt)} chars, min {QWEN_MIN_PROMPT_LENGTH})"
+
+            return True, blueprint, None
+
+        except json.JSONDecodeError as exc:
+            last_error = f"JSON decode error: {exc}"
+            continue
+        except Exception as exc:
+            last_error = f"Blueprint validation error: {exc}"
+            continue
+
+    return False, None, last_error
+
+
 def extract_gemini_prompt(raw_text: str) -> Tuple[bool, str, Optional[str]]:
     """
     Validate and extract the clean Gemini prompt from Qwen's response.
-
-    Strips thinking tags (<think>...</think>), markdown fences, and extracts the GEMINI_PROMPT text.
+    Supports both structured JSON redesign blueprint and legacy plain-text formats.
 
     Returns:
         (is_valid, prompt_or_clean_text, error_message)
@@ -653,12 +704,15 @@ def extract_gemini_prompt(raw_text: str) -> Tuple[bool, str, Optional[str]]:
     if not raw_text or not isinstance(raw_text, str) or not raw_text.strip():
         return False, "", "Empty response returned from model"
 
-    content = raw_text.strip()
+    # 1. Try extracting structured blueprint first
+    is_valid_bp, bp, bp_err = extract_redesign_blueprint(raw_text)
+    if is_valid_bp and bp is not None:
+        return True, bp.gemini_prompt, None
 
-    # Remove <think>...</think> reasoning blocks if present
+    # 2. Fallback: legacy text extraction
+    content = raw_text.strip()
     content = re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL).strip()
 
-    # Remove markdown code blocks if wrapped
     if content.startswith("```"):
         lines = content.splitlines()
         if lines:
@@ -667,13 +721,11 @@ def extract_gemini_prompt(raw_text: str) -> Tuple[bool, str, Optional[str]]:
             lines = lines[:-1]
         content = "\n".join(lines).strip()
 
-    # Extract GEMINI_PROMPT: section if explicitly provided
     if "GEMINI_PROMPT:" in content:
         prompt_text = content.split("GEMINI_PROMPT:", 1)[1].strip()
     else:
         prompt_text = content.strip()
 
-    # Strip any residual code fences inside
     if prompt_text.startswith("```"):
         lines = prompt_text.splitlines()
         if lines:
@@ -781,7 +833,7 @@ def generate_gemini_prompt(
     timeout_seconds: float = QWEN_REQUEST_TIMEOUT_SECONDS,
 ) -> GeminiPromptPackage:
     """
-    Generate a production-ready Gemini thumbnail redesign prompt using Qwen3-VL (Ollama).
+    Generate a production-ready Gemini thumbnail redesign blueprint & prompt package using Qwen3-VL (Ollama).
 
     Guarantees outer safety boundary (never raises unhandled exceptions).
     """
@@ -822,6 +874,7 @@ def generate_gemini_prompt(
             model=model_name,
             prompt_version=prompt_version,
             gemini_prompt="",
+            blueprint=None,
             created_at=created_now,
             status="error",
             error_message=err,
@@ -843,6 +896,7 @@ def generate_gemini_prompt(
             model=model_name,
             prompt_version=prompt_version,
             gemini_prompt="",
+            blueprint=None,
             created_at=created_now,
             status="error",
             error_message=err,
@@ -860,6 +914,7 @@ def generate_gemini_prompt(
             model=model_name,
             prompt_version=prompt_version,
             gemini_prompt="",
+            blueprint=None,
             created_at=created_now,
             status="error",
             error_message=avail_msg,
@@ -889,7 +944,7 @@ def generate_gemini_prompt(
             messages=[
                 {
                     "role": "system",
-                    "content": V4_SYSTEM_PROMPT,
+                    "content": BLUEPRINT_SYSTEM_PROMPT,
                 },
                 {
                     "role": "user",
@@ -897,6 +952,10 @@ def generate_gemini_prompt(
                     "images": [image_base64],
                 },
             ],
+            options={
+                "num_predict": 2048,
+                "temperature": 0.2,
+            },
         )
 
         # Extract content
@@ -916,16 +975,17 @@ def generate_gemini_prompt(
             model=model_name,
             prompt_version=prompt_version,
             gemini_prompt="",
+            blueprint=None,
             created_at=created_now,
             status="error",
             error_message=err,
             duration_seconds=round(time.perf_counter() - t_start, 4),
         )
 
-    # 6. Validate and extract the final Gemini prompt
-    is_valid, prompt_text, val_err = extract_gemini_prompt(raw_content)
-    if not is_valid:
-        err = val_err or "Failed to extract valid Gemini prompt from Qwen response"
+    # 6. Validate and extract the structured redesign blueprint
+    is_valid, blueprint, val_err = extract_redesign_blueprint(raw_content)
+    if not is_valid or blueprint is None:
+        err = val_err or "Failed to extract valid redesign blueprint from Qwen response"
         logger.error("[video_id={vid}] {err}", vid=clean_vid, err=err)
         return GeminiPromptPackage(
             video_id=clean_vid,
@@ -933,7 +993,8 @@ def generate_gemini_prompt(
             video_title=clean_title,
             model=model_name,
             prompt_version=prompt_version,
-            gemini_prompt=prompt_text,
+            gemini_prompt="",
+            blueprint=None,
             created_at=created_now,
             status="error",
             error_message=err,
@@ -949,7 +1010,8 @@ def generate_gemini_prompt(
         video_title=clean_title,
         model=model_name,
         prompt_version=prompt_version,
-        gemini_prompt=prompt_text,
+        gemini_prompt=blueprint.gemini_prompt,
+        blueprint=blueprint,
         created_at=created_now,
         status="success",
         error_message=None,
@@ -962,7 +1024,7 @@ def generate_gemini_prompt(
     try:
         save_prompt_package(package, package_dir=package_dir)
         logger.info(
-            "Successfully generated and saved Gemini prompt package for video_id={vid} in {dur:.2f}s",
+            "Successfully generated and saved Gemini prompt package with redesign blueprint for video_id={vid} in {dur:.2f}s",
             vid=clean_vid,
             dur=elapsed,
         )
@@ -984,7 +1046,7 @@ def process_qwen_prompt(
     prompt_version: str = QWEN_PROMPT_VERSION,
 ) -> GeminiPromptPackage:
     """
-    Pipeline bridge method to generate Gemini prompt package from M3 ThumbnailData.
+    Pipeline bridge method to generate Gemini prompt package with blueprint from M3 ThumbnailData.
     """
     if thumb_data is None or not isinstance(thumb_data, ThumbnailData):
         return GeminiPromptPackage(
@@ -994,6 +1056,7 @@ def process_qwen_prompt(
             model=model_name,
             prompt_version=prompt_version,
             gemini_prompt="",
+            blueprint=None,
             created_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
             status="error",
             error_message="ThumbnailData input is None or invalid",

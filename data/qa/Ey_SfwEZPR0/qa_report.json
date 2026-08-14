@@ -1,0 +1,194 @@
+{
+  "schema_version": "1.0",
+  "video_id": "Ey_SfwEZPR0",
+  "source_thumbnail_path": "D:\\Afsar\\app development\\AI Thumbnail Studio\\data\\thumbnails\\Ey_SfwEZPR0.jpg",
+  "generated_thumbnail_path": "D:\\Afsar\\app development\\AI Thumbnail Studio\\data\\generated_thumbnails\\Ey_SfwEZPR0.png",
+  "blueprint_version": "v5",
+  "created_at": "2026-08-14T00:16:51.480090+00:00",
+  "overall_status": "REVIEW",
+  "scores": {
+    "technical_score": 100.0,
+    "asset_fidelity_score": 84.3,
+    "identity_score": 68.0,
+    "story_preservation_score": 84.3,
+    "typography_score": 100.0,
+    "composition_score": 100.0,
+    "hallucination_risk": "low",
+    "overall_score": 74.0
+  },
+  "checks": {
+    "technical_validation": {
+      "check_name": "technical_validation",
+      "status": "pass",
+      "score": 100.0,
+      "confidence": 1.0,
+      "reason": "Valid PNG image (2752x1536, aspect ratio 1.79)",
+      "details": {
+        "width": 2752,
+        "height": 1536,
+        "aspect_ratio": 1.7917,
+        "format": "PNG",
+        "mode": "RGBA",
+        "file_size": 7226487,
+        "std_dev": 74.7
+      }
+    },
+    "typography_ocr": {
+      "check_name": "typography_ocr",
+      "status": "pass",
+      "score": 100.0,
+      "confidence": 0.85,
+      "reason": "Expected headline text detected with high confidence: 'BIKElicenSE TRIAL'",
+      "details": {
+        "detected_text": "BIKElicenSE TRIAL",
+        "expected_text": "Bike License Trial",
+        "similarity": 0.97,
+        "text_boxes_count": 1
+      }
+    },
+    "composition_layout": {
+      "check_name": "composition_layout",
+      "status": "pass",
+      "score": 100.0,
+      "confidence": 0.9,
+      "reason": "Primary subject occupies balanced 25.6% of frame area",
+      "details": {
+        "aspect_ratio": 1.7917,
+        "subject_coverage": 0.256,
+        "notes": [
+          "Primary subject occupies balanced 25.6% of frame area"
+        ]
+      }
+    }
+  },
+  "tier1_assets": [
+    {
+      "asset_id": "person_001",
+      "type": "person",
+      "tier": 1,
+      "description": "Woman's face and upper body",
+      "present": true,
+      "category_confidence": 0.7844,
+      "similarity": null,
+      "source_fidelity_score": 0.85,
+      "confidence": 0.85,
+      "fidelity_confidence": 0.85,
+      "status": "pass",
+      "reason": "Primary person detected (confidence 0.78, source fidelity 85%)",
+      "details": {}
+    },
+    {
+      "asset_id": "vehicle_001",
+      "type": "vehicle",
+      "tier": 1,
+      "description": "Black motorcycle including handlebars, front wheel, and engine area",
+      "present": true,
+      "category_confidence": 0.7599,
+      "similarity": null,
+      "source_fidelity_score": 0.83,
+      "confidence": 0.85,
+      "fidelity_confidence": 0.85,
+      "status": "pass",
+      "reason": "Vehicle (motorcycle) verified (confidence 0.76, source fidelity 83%)",
+      "details": {}
+    },
+    {
+      "asset_id": "object_001",
+      "type": "object",
+      "tier": 1,
+      "description": "Orange traffic cones marking the course path",
+      "present": true,
+      "category_confidence": 0.85,
+      "similarity": null,
+      "source_fidelity_score": 0.9,
+      "confidence": 0.85,
+      "fidelity_confidence": 0.85,
+      "status": "pass",
+      "reason": "Orange traffic cones localized on course (43 regions, source color verified)",
+      "details": {}
+    },
+    {
+      "asset_id": "environment_001",
+      "type": "environment",
+      "tier": 1,
+      "description": "Yellow painted circular line on ground",
+      "present": true,
+      "category_confidence": 0.85,
+      "similarity": null,
+      "source_fidelity_score": 0.9,
+      "confidence": 0.85,
+      "fidelity_confidence": 0.85,
+      "status": "pass",
+      "reason": "Yellow course line markings detected on pavement (47 segments)",
+      "details": {}
+    },
+    {
+      "asset_id": "face_001",
+      "type": "face",
+      "tier": 1,
+      "description": "Primary Subject Face",
+      "present": true,
+      "category_confidence": 0.7617,
+      "similarity": 0.4724,
+      "source_fidelity_score": 0.68,
+      "confidence": 0.6,
+      "fidelity_confidence": 0.6,
+      "status": "review",
+      "reason": "Borderline facial similarity (0.47); source face was low-resolution (24x27 px), limiting identity certainty",
+      "details": {}
+    },
+    {
+      "asset_id": "interaction_001",
+      "type": "interaction",
+      "tier": 1,
+      "description": "Rider, motorcycle, and control interaction region",
+      "present": true,
+      "category_confidence": 0.9,
+      "similarity": null,
+      "source_fidelity_score": 0.9,
+      "confidence": 0.85,
+      "fidelity_confidence": 0.85,
+      "status": "pass",
+      "reason": "Rider and vehicle physical interaction and riding posture preserved",
+      "details": {}
+    }
+  ],
+  "tier2_assets": [
+    {
+      "asset_id": "person_002",
+      "type": "person",
+      "tier": 2,
+      "description": "Distant person in white clothing (minimal visual impact)",
+      "present": true,
+      "category_confidence": 0.7844,
+      "similarity": null,
+      "source_fidelity_score": 0.7,
+      "confidence": 0.85,
+      "fidelity_confidence": 0.85,
+      "status": "pass",
+      "reason": "Primary person detected (confidence 0.78, source fidelity 70%)",
+      "details": {}
+    },
+    {
+      "asset_id": "environment_002",
+      "type": "environment",
+      "tier": 2,
+      "description": "Stone wall and greenery background context",
+      "present": true,
+      "category_confidence": null,
+      "similarity": null,
+      "source_fidelity_score": 0.85,
+      "confidence": 0.85,
+      "fidelity_confidence": 0.85,
+      "status": "pass",
+      "reason": "Background environment context preserved",
+      "details": {}
+    }
+  ],
+  "warnings": [
+    "Tier 1 asset needs review: face_001 (Borderline facial similarity (0.47); source face was low-resolution (24x27 px), limiting identity certainty)"
+  ],
+  "failures": [],
+  "recommendations": [],
+  "visualization_path": "D:\\Afsar\\app development\\AI Thumbnail Studio\\data\\qa\\Ey_SfwEZPR0\\qa_visualization.png"
+}

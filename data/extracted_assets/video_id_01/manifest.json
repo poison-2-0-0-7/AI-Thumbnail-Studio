@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "video_id": "video_id_01",
+  "source_thumbnail_path": "C:\\Users\\iafsa\\AppData\\Local\\Temp\\pytest-of-iafsa\\pytest-615\\test_run_pipeline_gemini_exhau0\\thumb1.jpg",
+  "source_thumbnail_hash": "2b77fdc6f9989d157a5fa3413f2b440b1e0f8a7d2ba7cec34507a954b58f88c7",
+  "created_at": "2026-08-13T23:19:44.687534+00:00",
+  "tier1_target_count": 0,
+  "tier2_target_count": 0,
+  "extracted_count": 0,
+  "failed_count": 0,
+  "unresolved_count": 0,
+  "assets": []
+}

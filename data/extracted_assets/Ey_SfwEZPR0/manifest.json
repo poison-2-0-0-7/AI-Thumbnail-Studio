@@ -1,0 +1,275 @@
+{
+  "schema_version": "1.0",
+  "video_id": "Ey_SfwEZPR0",
+  "source_thumbnail_path": "data\\thumbnails\\Ey_SfwEZPR0.jpg",
+  "source_thumbnail_hash": "5f3cb77e0b5b9ac436b4c65f032fc45690311e693bf55a03965a35ab539ec3a0",
+  "source_resolution": [
+    640,
+    480
+  ],
+  "created_at": "2026-08-13T23:25:58.658311+00:00",
+  "tier1_target_count": 6,
+  "tier2_target_count": 2,
+  "extracted_count": 8,
+  "failed_count": 0,
+  "unresolved_count": 0,
+  "debug_image_path": "D:\\Afsar\\app development\\AI Thumbnail Studio\\data\\extracted_assets\\Ey_SfwEZPR0\\debug\\extraction_debug.png",
+  "assets": [
+    {
+      "asset_id": "person_001",
+      "type": "person",
+      "tier": 1,
+      "description": "Woman's face and upper body",
+      "status": "extracted",
+      "method": "segmentation",
+      "path": "D:\\Afsar\\app development\\AI Thumbnail Studio\\data\\extracted_assets\\Ey_SfwEZPR0\\tier1\\person_001.png",
+      "bbox": [
+        105.01,
+        99.05,
+        191.49,
+        310.62
+      ],
+      "confidence": 0.6414,
+      "dimensions": [
+        86,
+        212
+      ],
+      "source_dimensions": [
+        640,
+        480
+      ],
+      "asset_dimensions": [
+        86,
+        212
+      ],
+      "has_alpha": true,
+      "fallback_used": false,
+      "notes": "GrabCut RGBA transparent segmentation at 100% native source scale",
+      "reason": null
+    },
+    {
+      "asset_id": "vehicle_001",
+      "type": "vehicle",
+      "tier": 1,
+      "description": "Black motorcycle including handlebars, front wheel, and engine area",
+      "status": "extracted",
+      "method": "crop",
+      "path": "D:\\Afsar\\app development\\AI Thumbnail Studio\\data\\extracted_assets\\Ey_SfwEZPR0\\tier1\\vehicle_001.png",
+      "bbox": [
+        42.78,
+        176.78,
+        253.76,
+        430.26
+      ],
+      "confidence": 0.8192,
+      "dimensions": [
+        211,
+        253
+      ],
+      "source_dimensions": [
+        640,
+        480
+      ],
+      "asset_dimensions": [
+        211,
+        253
+      ],
+      "has_alpha": false,
+      "fallback_used": false,
+      "notes": "Lossless source region crop extracted via crop",
+      "reason": null
+    },
+    {
+      "asset_id": "object_001",
+      "type": "object",
+      "tier": 1,
+      "description": "Orange traffic cones marking the course path",
+      "status": "extracted",
+      "method": "orange_color_region_crop",
+      "path": "D:\\Afsar\\app development\\AI Thumbnail Studio\\data\\extracted_assets\\Ey_SfwEZPR0\\tier1\\object_001.png",
+      "bbox": [
+        10.73,
+        108.06,
+        593.52,
+        389.29
+      ],
+      "confidence": 0.9,
+      "dimensions": [
+        583,
+        281
+      ],
+      "source_dimensions": [
+        640,
+        480
+      ],
+      "asset_dimensions": [
+        583,
+        281
+      ],
+      "has_alpha": false,
+      "fallback_used": false,
+      "notes": "Lossless source region crop extracted via orange_color_region_crop",
+      "reason": null
+    },
+    {
+      "asset_id": "environment_001",
+      "type": "environment",
+      "tier": 1,
+      "description": "Yellow painted circular line on ground",
+      "status": "extracted",
+      "method": "yellow_marking_region_crop",
+      "path": "D:\\Afsar\\app development\\AI Thumbnail Studio\\data\\extracted_assets\\Ey_SfwEZPR0\\tier1\\environment_001.png",
+      "bbox": [
+        129.95,
+        19.97,
+        640.0,
+        405.73
+      ],
+      "confidence": 0.88,
+      "dimensions": [
+        510,
+        386
+      ],
+      "source_dimensions": [
+        640,
+        480
+      ],
+      "asset_dimensions": [
+        510,
+        386
+      ],
+      "has_alpha": false,
+      "fallback_used": false,
+      "notes": "Lossless source region crop extracted via yellow_marking_region_crop",
+      "reason": null
+    },
+    {
+      "asset_id": "face_001",
+      "type": "face",
+      "tier": 1,
+      "description": "Primary Subject Face",
+      "status": "extracted",
+      "method": "crop",
+      "path": "D:\\Afsar\\app development\\AI Thumbnail Studio\\data\\extracted_assets\\Ey_SfwEZPR0\\tier1\\face_001.png",
+      "bbox": [
+        143.37,
+        127.32,
+        177.06,
+        166.19
+      ],
+      "confidence": 0.7727,
+      "dimensions": [
+        34,
+        39
+      ],
+      "source_dimensions": [
+        640,
+        480
+      ],
+      "asset_dimensions": [
+        34,
+        39
+      ],
+      "has_alpha": false,
+      "fallback_used": false,
+      "notes": "Lossless source region crop extracted via crop",
+      "reason": null
+    },
+    {
+      "asset_id": "person_002",
+      "type": "person",
+      "tier": 2,
+      "description": "Distant person in white clothing (minimal visual impact)",
+      "status": "extracted",
+      "method": "segmentation",
+      "path": "D:\\Afsar\\app development\\AI Thumbnail Studio\\data\\extracted_assets\\Ey_SfwEZPR0\\tier2\\person_002.png",
+      "bbox": [
+        344.34,
+        58.78,
+        372.62,
+        112.52
+      ],
+      "confidence": 0.5556,
+      "dimensions": [
+        29,
+        54
+      ],
+      "source_dimensions": [
+        640,
+        480
+      ],
+      "asset_dimensions": [
+        29,
+        54
+      ],
+      "has_alpha": true,
+      "fallback_used": false,
+      "notes": "GrabCut RGBA transparent segmentation at 100% native source scale",
+      "reason": null
+    },
+    {
+      "asset_id": "environment_002",
+      "type": "environment",
+      "tier": 2,
+      "description": "Stone wall and greenery background context",
+      "status": "extracted",
+      "method": "source_region_crop",
+      "path": "D:\\Afsar\\app development\\AI Thumbnail Studio\\data\\extracted_assets\\Ey_SfwEZPR0\\tier2\\environment_002.png",
+      "bbox": [
+        0.0,
+        0.0,
+        640.0,
+        192.0
+      ],
+      "confidence": 0.7,
+      "dimensions": [
+        640,
+        192
+      ],
+      "source_dimensions": [
+        640,
+        480
+      ],
+      "asset_dimensions": [
+        640,
+        192
+      ],
+      "has_alpha": false,
+      "fallback_used": false,
+      "notes": "Lossless source region crop extracted via source_region_crop",
+      "reason": null
+    },
+    {
+      "asset_id": "interaction_001",
+      "type": "interaction",
+      "tier": 1,
+      "description": "Rider, motorcycle, and control interaction region",
+      "status": "extracted",
+      "method": "interaction_region_crop",
+      "path": "D:\\Afsar\\app development\\AI Thumbnail Studio\\data\\extracted_assets\\Ey_SfwEZPR0\\crops\\interaction_001.png",
+      "bbox": [
+        34.34,
+        85.8,
+        262.2,
+        443.51
+      ],
+      "confidence": 0.92,
+      "dimensions": [
+        228,
+        358
+      ],
+      "source_dimensions": [
+        640,
+        480
+      ],
+      "asset_dimensions": [
+        228,
+        358
+      ],
+      "has_alpha": false,
+      "fallback_used": false,
+      "notes": "Preserves unified rider pose, handlebar grip, vehicle controls, and physical interaction.",
+      "reason": null
+    }
+  ]
+}

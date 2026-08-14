@@ -16,6 +16,7 @@ This module has zero internal dependencies on other project modules.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 
@@ -123,8 +124,8 @@ THUMBNAIL_PERMANENT_HTTP_ERRORS: frozenset[int] = frozenset({403, 404, 410})
 #: Target local Ollama multimodal vision model.
 QWEN_MODEL_NAME: str = "qwen3-vl:8b-instruct"
 
-#: Prompt engineering strategy version.
-QWEN_PROMPT_VERSION: str = "v4"
+#: Prompt engineering strategy version (v5 structured redesign blueprint).
+QWEN_PROMPT_VERSION: str = "v5"
 
 #: Ollama server API base URL.
 OLLAMA_HOST: str = "http://localhost:11434"
@@ -175,4 +176,55 @@ GEMINI_RETRY_DELAY_SECONDS: float = 3.0
 
 #: Whether to automatically minimize the Chrome browser window on Windows during automation.
 GEMINI_MINIMIZE_WINDOW: bool = True
+
+
+# ---------------------------------------------------------------------------
+# Phase 2 — Real Source Asset Extraction & Preservation Configuration
+# ---------------------------------------------------------------------------
+
+#: Directory where extracted source assets and manifests are stored.
+DEFAULT_EXTRACTED_ASSETS_DIR: Path = PROJECT_ROOT / "data" / "extracted_assets"
+
+#: Default local YOLO detector checkpoint path.
+DEFAULT_YOLO_MODEL_PATH: Path = PROJECT_ROOT / "yolov8n.pt"
+
+#: Log file used by Phase 2 Source Asset Extraction.
+ASSET_EXTRACTION_LOG_PATH: Path = LOG_DIR / "asset_extraction.log"
+
+#: Minimum bounding box dimension in pixels for an extracted asset.
+MIN_ASSET_DIMENSION_PX: int = 15
+
+#: Minimum detection confidence threshold.
+DETECTION_CONFIDENCE_THRESHOLD: float = 0.25
+
+
+# ---------------------------------------------------------------------------
+# Phase 4 — Post-Generation Thumbnail Quality & Fidelity QA Configuration
+# ---------------------------------------------------------------------------
+
+#: Directory where QA reports and visualizations are stored.
+DEFAULT_QA_DIR: Path = PROJECT_ROOT / "data" / "qa"
+
+#: Log file used by Phase 4 QA Checker.
+QA_LOG_PATH: Path = LOG_DIR / "thumbnail_qa.log"
+
+#: Minimum overall score for PASS status (0-100 scale).
+QA_PASS_SCORE_THRESHOLD: float = 75.0
+
+#: Minimum overall score for REVIEW status (below which is FAIL).
+QA_REVIEW_SCORE_THRESHOLD: float = 55.0
+
+
+# ---------------------------------------------------------------------------
+# Phase 5 — Intelligent QA-Driven Generation Controller Configuration
+# ---------------------------------------------------------------------------
+
+#: Maximum number of generation attempts allowed before stopping.
+DEFAULT_MAX_GENERATION_ATTEMPTS: int = int(os.getenv("TAI_MAX_GENERATION_ATTEMPTS", "3"))
+
+#: Log file used by Phase 5 Generation Controller.
+CONTROLLER_LOG_PATH: Path = LOG_DIR / "generation_controller.log"
+
+
+
 

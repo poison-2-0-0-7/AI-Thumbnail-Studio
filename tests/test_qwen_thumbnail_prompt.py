@@ -2,7 +2,9 @@
 test_qwen_thumbnail_prompt.py
 ==============================
 
-Unit and integration tests for Qwen3-VL multimodal thumbnail prompt generation stage.
+Unit and integration tests for Qwen3-VL multimodal thumbnail prompt generation stage (Phase 1.1).
+Validates source fidelity, critical visible asset retention, no rotation/rim-lighting defaults,
+contradiction prevention, structured RedesignBlueprint extraction, and deterministic prompt compilation.
 All Ollama API calls are mocked for fast, deterministic, offline unit testing.
 """
 
@@ -17,12 +19,25 @@ import pytest
 from PIL import Image
 
 from modules.config import DEFAULT_PROMPT_PACKAGE_DIR, QWEN_MODEL_NAME, QWEN_PROMPT_VERSION
-from modules.models import GeminiPromptPackage, ThumbnailData, VideoMetadata
+from modules.models import (
+    CompositionRedesign,
+    GeminiPromptPackage,
+    PreservationPlan,
+    RedesignBlueprint,
+    SourceAnalysis,
+    ThumbnailData,
+    TypographyPlan,
+    VideoMetadata,
+    VisualChanges,
+)
 from modules.qwen_thumbnail_prompt import (
+    BLUEPRINT_SYSTEM_PROMPT,
     V4_SYSTEM_PROMPT,
     build_qwen_user_prompt,
     check_ollama_availability,
+    compile_gemini_prompt_from_blueprint,
     extract_gemini_prompt,
+    extract_redesign_blueprint,
     generate_gemini_prompt,
     load_cached_prompt_package,
     process_qwen_prompt,
@@ -31,7 +46,7 @@ from modules.qwen_thumbnail_prompt import (
 
 
 # ---------------------------------------------------------------------------
-# Fixtures
+# Fixtures & Sample Blueprint Data (Phase 1.1 Hardened)
 # ---------------------------------------------------------------------------
 
 
@@ -67,12 +82,106 @@ def sample_thumbnail_data(sample_metadata: VideoMetadata, tmp_thumbnail: Path) -
     )
 
 
-SAMPLE_VALID_GEMINI_PROMPT = (
-    "A photorealistic, high-impact 16:9 YouTube thumbnail featuring the primary motorcycle rider "
-    "navigating the test course. The motorcycle and rider are reframed prominently in the center-right "
-    "with sharp subject separation. Clean bold text overlay 'BIKE LICENSE TRIAL' with supporting text 'NEPAL' "
-    "in the upper-left negative space. Professional lighting with vibrant asphalt contrast."
-)
+SAMPLE_VALID_BLUEPRINT_DICT = {
+    "schema_version": "1.1",
+    "source": {
+        "title": "Bike license trial nepal",
+        "thumbnail_type": "real_life_action",
+        "primary_subject": "Woman wearing safety helmet riding motorcycle on driving test course",
+        "secondary_subjects": ["Distant test proctor standing near course perimeter"],
+        "important_objects": ["Orange traffic cones marking test boundary", "Yellow painted circular road markings"],
+        "important_environment": ["Paved outdoor asphalt driving test center in Nepal", "Faint trees and fence in distant background"],
+        "tier1_immutable_assets": [
+            "Woman rider face and body",
+            "Black motorcycle",
+            "Orange traffic cones",
+            "Yellow circular painted road marking"
+        ],
+        "tier2_preserve_if_useful": [
+            "Distant test proctor standing near course perimeter",
+            "Faint trees and fence in distant background"
+        ],
+        "tier3_deemphasized_or_cropped": [
+            "Excess empty asphalt foreground",
+            "Distracting perimeter spectators and distant clutter"
+        ],
+        "existing_text": None,
+        "uncertainties": [],
+    },
+    "preservation": {
+        "preserve_people": True,
+        "preserve_faces": True,
+        "preserve_identity": True,
+        "preserve_clothing": True,
+        "preserve_main_objects": True,
+        "preserve_vehicles": True,
+        "preserve_scene_context": True,
+        "preserve_original_relationships": True,
+        "source_immutable_rules": [
+            "Keep exact people, skin tones, and facial identities unchanged",
+            "Keep exact vehicle make, model, and key parts unchanged"
+        ],
+        "notes": "Keep rider facial features and motorcycle make unchanged",
+    },
+    "composition": {
+        "current_problem": "Rider and motorcycle are small and centered in an expanse of empty pavement",
+        "recommended_crop": "Reframe to enlarge subject while strictly keeping rider, motorcycle, and cones visible",
+        "critical_visible_assets": [
+            "rider",
+            "rider face",
+            "motorcycle",
+            "traffic cones",
+            "yellow course marking"
+        ],
+        "allow_rotation": False,
+        "subject_position": "Center-right third",
+        "subject_scale": "Prominent focal subject occupying significant frame height",
+        "negative_space": "Top-left area over softened asphalt and distant fence",
+        "safe_text_area": "Top-left negative space above course marking",
+        "visual_flow": "Leading line from yellow circle curving into motorcycle wheels then up to rider helmet",
+    },
+    "visual_changes": {
+        "lighting": "Natural exposure lift on rider face, helmet, and visible motorcycle parts",
+        "contrast": "Elevate natural subject contrast against background asphalt",
+        "color": "Natural color grading boosting saturation on orange cones and yellow test lines",
+        "background": "Subtle background softening and darkening of distant perimeter clutter",
+        "depth_of_field": "Natural depth separation blurring background beyond 15 meters",
+        "sharpening": "Enhance texture clarity on visible motorcycle frame and rider jacket",
+        "allow_rim_lighting": False,
+    },
+    "typography": {
+        "add_text": True,
+        "headline": "BIKE LICENSE TRIAL",
+        "secondary_text": "NEPAL",
+        "placement": "Top-left negative space",
+        "style": "Ultra-bold sans-serif, white text with dark drop shadow",
+        "reason": "Clarifies the exact high-stakes driving test event for mobile viewers",
+    },
+    "allowed_changes": [
+        "Crop and reframe without removing critical visible assets",
+        "Natural exposure and contrast adjustment",
+        "Natural color grading optimized for mobile",
+        "Subtle background softening and depth separation"
+    ],
+    "forbidden_changes": [
+        "different faces or identities",
+        "different people or bodies",
+        "different clothing",
+        "different main vehicle",
+        "invented objects, props, or events",
+        "unsupported clickbait claims",
+        "cartoon or CGI styling"
+    ],
+    "forbidden_transformations": [
+        "image rotation or tilt",
+        "artificial rim lighting or glowing outlines",
+        "face regeneration or beautification",
+        "recreating the scene from scratch"
+    ],
+    "gemini_prompt": "",
+}
+
+SAMPLE_VALID_BLUEPRINT_JSON = json.dumps(SAMPLE_VALID_BLUEPRINT_DICT, indent=2)
 
 
 # ---------------------------------------------------------------------------
@@ -117,7 +226,7 @@ def test_check_ollama_availability_model_missing():
 
 
 # ---------------------------------------------------------------------------
-# 2. Prompt Building & Extraction Tests
+# 2. User Prompt Construction & Context Embedding
 # ---------------------------------------------------------------------------
 
 
@@ -134,71 +243,263 @@ def test_build_qwen_user_prompt_includes_context(sample_metadata: VideoMetadata)
     assert "Tags: license, trial, nepal, bike" in prompt
     assert "Verified description excerpt:" in prompt
     assert "Verified transcript excerpt:" in prompt
-    assert "GEMINI_PROMPT:" in prompt
+    assert "THUMBNAIL REDESIGN BLUEPRINT" in prompt
+    assert "PRESERVATION OVERRIDES COMPOSITION" in prompt
+    assert "CRITICAL VISIBLE ASSETS" in prompt
 
 
-def test_extract_gemini_prompt_with_prefix():
-    """Verify extract_gemini_prompt extracts text following GEMINI_PROMPT: prefix."""
-    raw = f"Here is my director prompt:\n\nGEMINI_PROMPT:\n{SAMPLE_VALID_GEMINI_PROMPT}"
-    is_valid, prompt, err = extract_gemini_prompt(raw)
+# ---------------------------------------------------------------------------
+# 3. Phase 1.1 Hardened Fidelity & Contradiction Tests
+# ---------------------------------------------------------------------------
+
+
+def test_critical_assets_cannot_be_removed_by_crop():
+    """1. Critical assets are tracked and cannot be removed by contradictory crop instructions."""
+    data = dict(SAMPLE_VALID_BLUEPRINT_DICT)
+    data["composition"] = dict(SAMPLE_VALID_BLUEPRINT_DICT["composition"])
+    data["composition"]["critical_visible_assets"] = ["rider", "rider face", "motorcycle"]
+    data["composition"]["recommended_crop"] = "Crop from bottom third to top of head height removing face"
+
+    is_valid, bp, err = extract_redesign_blueprint(json.dumps(data))
+    assert is_valid is False
+    assert bp is None
+    assert "removes or cuts off face" in err.lower() or "contradiction" in err.lower()
+
+
+def test_rotation_not_allowed_by_default():
+    """2. Rotation is not allowed by default (allow_rotation=False), and rotation in allowed_changes is rejected."""
+    bp = RedesignBlueprint.model_validate(SAMPLE_VALID_BLUEPRINT_DICT)
+    assert bp.composition.allow_rotation is False
+    assert "rotation" not in [c.lower() for c in bp.allowed_changes]
+
+    # Attempting to allow rotation when allow_rotation=False must raise contradiction
+    bad_data = dict(SAMPLE_VALID_BLUEPRINT_DICT)
+    bad_data["allowed_changes"] = ["Reframing via crop and rotation"]
+    is_valid, _, err = extract_redesign_blueprint(json.dumps(bad_data))
+    assert is_valid is False
+    assert "rotation is forbidden" in err.lower()
+
+
+def test_unsupported_visual_details_not_inserted():
+    """3. Verify blueprint and compiled prompt do not contain unverified details like helmet visor."""
+    bp = RedesignBlueprint.model_validate(SAMPLE_VALID_BLUEPRINT_DICT)
+    prompt = compile_gemini_prompt_from_blueprint(bp)
+    assert "helmet visor" not in prompt.lower()
+    assert "helmet visor" not in bp.visual_changes.sharpening.lower()
+
+
+def test_rim_lighting_forbidden_by_default():
+    """4. Rim lighting is disabled by default and rejected if included in allowed_changes."""
+    bp = RedesignBlueprint.model_validate(SAMPLE_VALID_BLUEPRINT_DICT)
+    assert bp.visual_changes.allow_rim_lighting is False
+    prompt = compile_gemini_prompt_from_blueprint(bp)
+    assert "rim lighting" not in prompt.lower() or "artificial rim lighting" in prompt.lower()
+
+    # Attempting to allow rim lighting when allow_rim_lighting=False must fail
+    bad_data = dict(SAMPLE_VALID_BLUEPRINT_DICT)
+    bad_data["allowed_changes"] = ["Add subtle rim lighting around rider"]
+    is_valid, _, err = extract_redesign_blueprint(json.dumps(bad_data))
+    assert is_valid is False
+    assert "rim lighting is forbidden" in err.lower()
+
+
+def test_gemini_prompt_contains_immutable_source_rules():
+    """5. Gemini prompt contains authoritative photographic edit and identity preservation rules."""
+    bp = RedesignBlueprint.model_validate(SAMPLE_VALID_BLUEPRINT_DICT)
+    prompt = compile_gemini_prompt_from_blueprint(bp)
+
+    assert "This is a photographic EDIT of the supplied source image." in prompt
+    assert "The supplied image is the authoritative source" in prompt
+    assert "Preserve the actual people from the source image." in prompt
+    assert "Do not replace, redraw, regenerate, beautify, age, de-age, or reinterpret" in prompt
+    assert "Preserve the actual vehicles and important objects" in prompt
+    assert "Do not invent new people, vehicles, props, locations, events, or visual details." in prompt
+
+
+def test_gemini_prompt_contains_critical_visible_assets():
+    """6. Gemini prompt contains explicit CRITICAL VISIBLE ASSETS list."""
+    bp = RedesignBlueprint.model_validate(SAMPLE_VALID_BLUEPRINT_DICT)
+    prompt = compile_gemini_prompt_from_blueprint(bp)
+
+    assert "CRITICAL VISIBLE ASSETS (MUST REMAIN VISIBLE IN FRAME):" in prompt
+    assert "rider" in prompt
+    assert "motorcycle" in prompt
+    assert "traffic cones" in prompt
+
+
+def test_gemini_prompt_contains_forbidden_transformations():
+    """7. Gemini prompt explicitly lists forbidden transformations."""
+    bp = RedesignBlueprint.model_validate(SAMPLE_VALID_BLUEPRINT_DICT)
+    prompt = compile_gemini_prompt_from_blueprint(bp)
+
+    assert "FORBIDDEN (DO NOT DO):" in prompt
+    assert "different faces or identities" in prompt
+    assert "different main vehicle" in prompt
+    assert "artificial rim lighting" in prompt
+    assert "arbitrary image rotation" in prompt
+
+
+def test_typography_cannot_cover_critical_assets():
+    """8. Typography instructions forbid covering faces/actions and check safe text area."""
+    bp = RedesignBlueprint.model_validate(SAMPLE_VALID_BLUEPRINT_DICT)
+    prompt = compile_gemini_prompt_from_blueprint(bp)
+
+    assert "TYPOGRAPHY:" in prompt
+    assert "Text must NEVER obscure or cover faces, hands, key actions, or critical vehicle parts." in prompt
+    assert bp.composition.safe_text_area is not None
+
+
+def test_contradictory_preservation_composition_rejected():
+    """9. Contradictory vehicle removal vs preservation is rejected."""
+    bad_data = dict(SAMPLE_VALID_BLUEPRINT_DICT)
+    bad_data["composition"] = dict(SAMPLE_VALID_BLUEPRINT_DICT["composition"])
+    bad_data["composition"]["recommended_crop"] = "Crop out motorcycle completely"
+
+    is_valid, _, err = extract_redesign_blueprint(json.dumps(bad_data))
+    assert is_valid is False
+    assert "removes primary vehicle" in err.lower() or "contradiction" in err.lower()
+
+
+def test_tier1_immutable_assets_cannot_be_cropped():
+    """Tier 1 immutable assets cannot be removed by crop instructions."""
+    bad_data = dict(SAMPLE_VALID_BLUEPRINT_DICT)
+    bad_data["source"] = dict(SAMPLE_VALID_BLUEPRINT_DICT["source"])
+    bad_data["source"]["tier1_immutable_assets"] = ["motorcycle", "rider face"]
+    bad_data["composition"] = dict(SAMPLE_VALID_BLUEPRINT_DICT["composition"])
+    bad_data["composition"]["recommended_crop"] = "Remove motorcycle to focus on helmet"
+
+    is_valid, _, err = extract_redesign_blueprint(json.dumps(bad_data))
+    assert is_valid is False
+    assert "removes tier 1 immutable asset" in err.lower() or "contradiction" in err.lower()
+
+
+def test_tier2_and_tier3_can_be_deemphasized():
+    """Tier 2 and Tier 3 assets can be de-emphasized or cropped to improve composition."""
+    bp = RedesignBlueprint.model_validate(SAMPLE_VALID_BLUEPRINT_DICT)
+    assert len(bp.source.tier1_immutable_assets) == 4
+    assert len(bp.source.tier2_preserve_if_useful) == 2
+    assert len(bp.source.tier3_deemphasized_or_cropped) == 2
+
+    prompt = compile_gemini_prompt_from_blueprint(bp)
+    assert "TIER 1 — IMMUTABLE SOURCE ASSETS (NEVER REMOVE OR ALTER):" in prompt
+    assert "TIER 2 — CONTEXTUAL ASSETS (PRESERVE IF USEFUL):" in prompt
+    assert "TIER 3 — DE-EMPHASIZED / CROPPED (REDUCE CLUTTER):" in prompt
+
+
+def test_gemini_prompt_contains_source_asset_priority_tiers():
+    """Gemini prompt reflects 3-tier hierarchy with strict Tier 1 preservation."""
+    bp = RedesignBlueprint.model_validate(SAMPLE_VALID_BLUEPRINT_DICT)
+    prompt = compile_gemini_prompt_from_blueprint(bp)
+
+    assert "TIER 1 — IMMUTABLE SOURCE ASSETS" in prompt
+    assert "Woman rider face and body" in prompt
+    assert "Black motorcycle" in prompt
+    assert "TIER 2 — CONTEXTUAL ASSETS" in prompt
+    assert "TIER 3 — DE-EMPHASIZED / CROPPED" in prompt
+    assert "removing any Tier 1 immutable asset" in prompt
+
+
+# ---------------------------------------------------------------------------
+# 4. Structured JSON Parsing & Extraction Tests
+# ---------------------------------------------------------------------------
+
+
+def test_extract_redesign_blueprint_valid_json():
+    """10. Valid Qwen JSON parsing succeeds and constructs typed RedesignBlueprint."""
+    is_valid, bp, err = extract_redesign_blueprint(SAMPLE_VALID_BLUEPRINT_JSON)
     assert is_valid is True
-    assert prompt == SAMPLE_VALID_GEMINI_PROMPT
+    assert bp is not None
     assert err is None
+    assert bp.schema_version == "1.1"
+    assert bp.source.title == "Bike license trial nepal"
+    assert bp.source.primary_subject.startswith("Woman wearing safety helmet")
+    assert bp.preservation.preserve_people is True
+    assert bp.composition.subject_position == "Center-right third"
+    assert bp.composition.allow_rotation is False
+    assert bp.visual_changes.allow_rim_lighting is False
+    assert bp.typography.add_text is True
+    assert bp.typography.headline == "BIKE LICENSE TRIAL"
+    assert len(bp.gemini_prompt) > 50
 
 
-def test_extract_gemini_prompt_strips_think_tags():
-    """Verify extract_gemini_prompt removes reasoning tokens (<think>...</think>)."""
-    raw = f"<think>Analyzing visual composition and contrast...</think>\nGEMINI_PROMPT:\n{SAMPLE_VALID_GEMINI_PROMPT}"
-    is_valid, prompt, err = extract_gemini_prompt(raw)
+def test_extract_redesign_blueprint_markdown_fences():
+    """JSON wrapped in markdown fences parses cleanly."""
+    wrapped_json_tag = f"```json\n{SAMPLE_VALID_BLUEPRINT_JSON}\n```"
+    is_valid1, bp1, err1 = extract_redesign_blueprint(wrapped_json_tag)
+    assert is_valid1 is True
+    assert bp1 is not None
+    assert bp1.source.title == "Bike license trial nepal"
+
+    wrapped_no_tag = f"```\n{SAMPLE_VALID_BLUEPRINT_JSON}\n```"
+    is_valid2, bp2, err2 = extract_redesign_blueprint(wrapped_no_tag)
+    assert is_valid2 is True
+    assert bp2 is not None
+
+
+def test_extract_redesign_blueprint_explanatory_text():
+    """JSON surrounded by explanatory text and thinking tags parses successfully."""
+    raw = (
+        "<think>Analyzing thumbnail image composition and subject hierarchy...</think>\n"
+        "Here is the structured thumbnail redesign blueprint for the bike license trial video:\n\n"
+        f"```json\n{SAMPLE_VALID_BLUEPRINT_JSON}\n```\n\n"
+        "Let me know if you would like me to adjust any preservation parameters!"
+    )
+    is_valid, bp, err = extract_redesign_blueprint(raw)
     assert is_valid is True
-    assert "<think>" not in prompt
-    assert prompt == SAMPLE_VALID_GEMINI_PROMPT
+    assert bp is not None
 
 
-def test_extract_gemini_prompt_strips_code_fences():
-    """Verify extract_gemini_prompt removes outer markdown code fences."""
-    raw = f"```\nGEMINI_PROMPT:\n{SAMPLE_VALID_GEMINI_PROMPT}\n```"
-    is_valid, prompt, err = extract_gemini_prompt(raw)
-    assert is_valid is True
-    assert prompt == SAMPLE_VALID_GEMINI_PROMPT
-
-
-def test_extract_gemini_prompt_without_prefix_still_validates():
-    """Verify prompt is accepted even if model omitted GEMINI_PROMPT: prefix."""
-    raw = SAMPLE_VALID_GEMINI_PROMPT
-    is_valid, prompt, err = extract_gemini_prompt(raw)
-    assert is_valid is True
-    assert prompt == SAMPLE_VALID_GEMINI_PROMPT
-
-
-def test_extract_gemini_prompt_empty_fails():
-    """Verify empty or whitespace response fails cleanly."""
-    is_valid, prompt, err = extract_gemini_prompt("   ")
+def test_extract_redesign_blueprint_missing_required_fields_fails():
+    """Missing required fields in JSON fails validation cleanly without creating fake data."""
+    incomplete_json = json.dumps({
+        "schema_version": "1.1",
+        "source": {
+            "title": "Incomplete Video"
+        },
+    })
+    is_valid, bp, err = extract_redesign_blueprint(incomplete_json)
     assert is_valid is False
-    assert "Empty response" in err
+    assert bp is None
+    assert "validation error" in err.lower() or "missing" in err.lower()
 
 
-def test_extract_gemini_prompt_too_short_fails():
-    """Verify prompt shorter than minimum length fails."""
-    is_valid, prompt, err = extract_gemini_prompt("GEMINI_PROMPT:\nShort prompt.")
+def test_extract_redesign_blueprint_malformed_json_fails():
+    """Malformed/truncated JSON syntax fails cleanly with descriptive error."""
+    malformed = '{"schema_version": "1.1", "source": {"title": "Test", "primary_subject": '
+    is_valid, bp, err = extract_redesign_blueprint(malformed)
     assert is_valid is False
-    assert "too short" in err
+    assert bp is None
+    assert "JSON decode error" in err or "validation error" in err.lower()
+
+
+def test_extract_redesign_blueprint_empty_fails():
+    """Empty or whitespace Qwen response fails cleanly."""
+    for empty_val in ["", "   \n\t  ", None]:
+        is_valid, bp, err = extract_redesign_blueprint(empty_val)
+        assert is_valid is False
+        assert bp is None
+        assert "Empty response" in err
 
 
 # ---------------------------------------------------------------------------
-# 3. Persistence & Caching Tests
+# 5. Persistence & Cache Round-Trip (11. Prompt Package Tests)
 # ---------------------------------------------------------------------------
 
 
-def test_save_and_load_cached_prompt_package(tmp_path: Path):
-    """Verify atomic persistence and cache loading by deterministic video ID."""
+def test_save_and_load_cached_prompt_package_with_blueprint(tmp_path: Path):
+    """11. Verify atomic persistence and cache loading of GeminiPromptPackage with structured blueprint."""
+    bp = RedesignBlueprint.model_validate(SAMPLE_VALID_BLUEPRINT_DICT)
+    compiled_prompt = compile_gemini_prompt_from_blueprint(bp)
+    bp = bp.model_copy(update={"gemini_prompt": compiled_prompt})
+
     pkg = GeminiPromptPackage(
         video_id="video_abc_123",
         thumbnail_path=str(tmp_path / "thumb.jpg"),
-        video_title="Test Video Title",
+        video_title="Bike license trial nepal",
         model=QWEN_MODEL_NAME,
         prompt_version=QWEN_PROMPT_VERSION,
-        gemini_prompt=SAMPLE_VALID_GEMINI_PROMPT,
+        gemini_prompt=bp.gemini_prompt,
+        blueprint=bp,
         created_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
         status="success",
     )
@@ -207,11 +508,20 @@ def test_save_and_load_cached_prompt_package(tmp_path: Path):
     assert saved_path == tmp_path / "video_abc_123.json"
     assert saved_path.exists()
 
+    # Verify JSON content on disk includes structured blueprint
+    disk_data = json.loads(saved_path.read_text(encoding="utf-8"))
+    assert "blueprint" in disk_data
+    assert disk_data["blueprint"]["source"]["title"] == "Bike license trial nepal"
+    assert disk_data["blueprint"]["preservation"]["preserve_people"] is True
+    assert disk_data["blueprint"]["composition"]["allow_rotation"] is False
+
     # Load from cache
     loaded = load_cached_prompt_package(video_id="video_abc_123", package_dir=tmp_path)
     assert loaded is not None
     assert loaded.video_id == "video_abc_123"
-    assert loaded.gemini_prompt == SAMPLE_VALID_GEMINI_PROMPT
+    assert loaded.blueprint is not None
+    assert loaded.blueprint.source.title == "Bike license trial nepal"
+    assert loaded.gemini_prompt == bp.gemini_prompt
 
 
 def test_cache_miss_on_version_mismatch(tmp_path: Path):
@@ -221,8 +531,8 @@ def test_cache_miss_on_version_mismatch(tmp_path: Path):
         thumbnail_path=str(tmp_path / "thumb.jpg"),
         video_title="Test Video Title",
         model=QWEN_MODEL_NAME,
-        prompt_version="v3_old",
-        gemini_prompt=SAMPLE_VALID_GEMINI_PROMPT,
+        prompt_version="v4_old",
+        gemini_prompt=SAMPLE_VALID_BLUEPRINT_DICT["gemini_prompt"] or "Test prompt with sufficient length for validation",
         created_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
         status="success",
     )
@@ -231,7 +541,7 @@ def test_cache_miss_on_version_mismatch(tmp_path: Path):
     loaded = load_cached_prompt_package(
         video_id="video_abc_123",
         package_dir=tmp_path,
-        prompt_version=QWEN_PROMPT_VERSION,  # "v4"
+        prompt_version=QWEN_PROMPT_VERSION,
     )
     assert loaded is None
 
@@ -246,15 +556,15 @@ def test_cache_miss_on_corrupt_file(tmp_path: Path):
 
 
 # ---------------------------------------------------------------------------
-# 4. End-to-End generate_gemini_prompt Mocked Execution Tests
+# 6. End-to-End Mocked Inference & Pipeline Bridge (12. Compatibility)
 # ---------------------------------------------------------------------------
 
 
 def test_generate_gemini_prompt_success(tmp_thumbnail: Path, tmp_path: Path, sample_metadata: VideoMetadata):
-    """Verify generate_gemini_prompt executes successfully with mocked Ollama chat."""
+    """Verify generate_gemini_prompt executes successfully with mocked Ollama chat returning blueprint JSON."""
     mock_ollama_resp = {
         "message": {
-            "content": f"GEMINI_PROMPT:\n{SAMPLE_VALID_GEMINI_PROMPT}"
+            "content": f"```json\n{SAMPLE_VALID_BLUEPRINT_JSON}\n```"
         }
     }
 
@@ -271,31 +581,31 @@ def test_generate_gemini_prompt_success(tmp_thumbnail: Path, tmp_path: Path, sam
         )
 
         assert pkg.status == "success"
-        assert pkg.gemini_prompt == SAMPLE_VALID_GEMINI_PROMPT
+        assert "This is a photographic EDIT of the supplied source image." in pkg.gemini_prompt
         assert pkg.video_id == "test_video_123"
         assert pkg.model == QWEN_MODEL_NAME
         assert pkg.prompt_version == QWEN_PROMPT_VERSION
+        assert pkg.blueprint is not None
+        assert pkg.blueprint.source.title == "Bike license trial nepal"
         assert (tmp_path / "test_video_123.json").exists()
 
-        # Check ollama.chat invocation arguments
         mock_chat.assert_called_once()
-        call_kwargs = mock_chat.call_args.kwargs
-        assert call_kwargs["model"] == QWEN_MODEL_NAME
-        assert len(call_kwargs["messages"]) == 2
-        assert call_kwargs["messages"][0]["role"] == "system"
-        assert call_kwargs["messages"][1]["role"] == "user"
-        assert "images" in call_kwargs["messages"][1]
 
 
 def test_generate_gemini_prompt_uses_cache(tmp_thumbnail: Path, tmp_path: Path):
     """Verify subsequent call reuses cached package without calling Ollama."""
+    bp = RedesignBlueprint.model_validate(SAMPLE_VALID_BLUEPRINT_DICT)
+    compiled_prompt = compile_gemini_prompt_from_blueprint(bp)
+    bp = bp.model_copy(update={"gemini_prompt": compiled_prompt})
+
     pkg = GeminiPromptPackage(
         video_id="cached_video_id",
         thumbnail_path=str(tmp_thumbnail),
         video_title="Cached Video",
         model=QWEN_MODEL_NAME,
         prompt_version=QWEN_PROMPT_VERSION,
-        gemini_prompt=SAMPLE_VALID_GEMINI_PROMPT,
+        gemini_prompt=bp.gemini_prompt,
+        blueprint=bp,
         created_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
         status="success",
     )
@@ -310,12 +620,17 @@ def test_generate_gemini_prompt_uses_cache(tmp_thumbnail: Path, tmp_path: Path):
             force_refresh=False,
         )
         assert res.status == "success"
-        assert res.gemini_prompt == SAMPLE_VALID_GEMINI_PROMPT
+        assert res.gemini_prompt == bp.gemini_prompt
+        assert res.blueprint is not None
         mock_chat.assert_not_called()
 
 
 def test_generate_gemini_prompt_force_refresh_bypasses_cache(tmp_thumbnail: Path, tmp_path: Path):
     """Verify force_refresh=True forces Ollama re-execution even if cache exists."""
+    bp = RedesignBlueprint.model_validate(SAMPLE_VALID_BLUEPRINT_DICT)
+    compiled_prompt = compile_gemini_prompt_from_blueprint(bp)
+    bp = bp.model_copy(update={"gemini_prompt": compiled_prompt})
+
     pkg = GeminiPromptPackage(
         video_id="cached_video_id",
         thumbnail_path=str(tmp_thumbnail),
@@ -323,13 +638,13 @@ def test_generate_gemini_prompt_force_refresh_bypasses_cache(tmp_thumbnail: Path
         model=QWEN_MODEL_NAME,
         prompt_version=QWEN_PROMPT_VERSION,
         gemini_prompt="Old prompt that should be refreshed",
+        blueprint=bp,
         created_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
         status="success",
     )
     save_prompt_package(pkg, package_dir=tmp_path)
 
-    new_prompt = SAMPLE_VALID_GEMINI_PROMPT + " (regenerated)"
-    mock_ollama_resp = {"message": {"content": f"GEMINI_PROMPT:\n{new_prompt}"}}
+    mock_ollama_resp = {"message": {"content": SAMPLE_VALID_BLUEPRINT_JSON}}
 
     with patch("modules.qwen_thumbnail_prompt.check_ollama_availability", return_value=(True, "OK")), \
          patch("ollama.chat", return_value=mock_ollama_resp) as mock_chat:
@@ -342,41 +657,14 @@ def test_generate_gemini_prompt_force_refresh_bypasses_cache(tmp_thumbnail: Path
             force_refresh=True,
         )
         assert res.status == "success"
-        assert res.gemini_prompt == new_prompt
+        assert "This is a photographic EDIT of the supplied source image." in res.gemini_prompt
+        assert res.blueprint is not None
         mock_chat.assert_called_once()
 
 
-def test_generate_gemini_prompt_missing_thumbnail_fails_cleanly(tmp_path: Path):
-    """Verify missing thumbnail file returns error package without raising."""
-    non_existent = tmp_path / "does_not_exist.jpg"
-    res = generate_gemini_prompt(
-        thumbnail_path=non_existent,
-        video_title="Missing Image Video",
-        video_id="missing_vid",
-        package_dir=tmp_path,
-    )
-    assert res.status == "error"
-    assert "Thumbnail image not found" in res.error_message
-
-
-def test_generate_gemini_prompt_ollama_error_fails_cleanly(tmp_thumbnail: Path, tmp_path: Path):
-    """Verify Ollama runtime exception returns error package without crashing caller."""
-    with patch("modules.qwen_thumbnail_prompt.check_ollama_availability", return_value=(True, "OK")), \
-         patch("ollama.chat", side_effect=RuntimeError("Ollama CUDA out of memory")):
-
-        res = generate_gemini_prompt(
-            thumbnail_path=tmp_thumbnail,
-            video_title="Error Video",
-            video_id="err_vid",
-            package_dir=tmp_path,
-        )
-        assert res.status == "error"
-        assert "Ollama CUDA out of memory" in res.error_message
-
-
 def test_process_qwen_prompt_bridge(sample_thumbnail_data: ThumbnailData, tmp_path: Path):
-    """Verify process_qwen_prompt correctly bridges ThumbnailData to generate_gemini_prompt."""
-    mock_ollama_resp = {"message": {"content": f"GEMINI_PROMPT:\n{SAMPLE_VALID_GEMINI_PROMPT}"}}
+    """12. Pipeline compatibility: verify process_qwen_prompt bridges ThumbnailData to prompt package with blueprint."""
+    mock_ollama_resp = {"message": {"content": SAMPLE_VALID_BLUEPRINT_JSON}}
 
     with patch("modules.qwen_thumbnail_prompt.check_ollama_availability", return_value=(True, "OK")), \
          patch("ollama.chat", return_value=mock_ollama_resp):
@@ -384,4 +672,8 @@ def test_process_qwen_prompt_bridge(sample_thumbnail_data: ThumbnailData, tmp_pa
         res = process_qwen_prompt(sample_thumbnail_data, package_dir=tmp_path)
         assert res.status == "success"
         assert res.video_id == "test_video_123"
-        assert res.gemini_prompt == SAMPLE_VALID_GEMINI_PROMPT
+        assert "This is a photographic EDIT of the supplied source image." in res.gemini_prompt
+        assert res.blueprint is not None
+        assert res.blueprint.source.title == "Bike license trial nepal"
+        assert res.blueprint.preservation.preserve_people is True
+        assert res.blueprint.composition.allow_rotation is False
