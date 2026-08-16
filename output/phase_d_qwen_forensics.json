@@ -1,0 +1,95 @@
+{
+  "video_id": "Ey_SfwEZPR0",
+  "model_name": "qwen3-vl:8b-instruct",
+  "prompt_version": "v5",
+  "total_stage_time_seconds": 100.3063,
+  "wall_inference_seconds": 100.1176,
+  "ollama_internal": {
+    "total_duration_s": 100.1128,
+    "load_duration_s": 11.2477,
+    "prompt_eval_duration_s": 5.9083,
+    "eval_duration_s": 82.8057,
+    "prompt_eval_tokens": 5545,
+    "eval_tokens": 1108,
+    "prompt_tokens_per_second": 938.5,
+    "generation_tokens_per_second": 13.38
+  },
+  "input_sizing": {
+    "video_title_chars": 24,
+    "description_chars": 0,
+    "description_excerpt_chars": 0,
+    "transcript_chars": 0,
+    "transcript_excerpt_chars": 0,
+    "system_prompt_chars": 17587,
+    "user_prompt_chars": 2744,
+    "schema_chars": 13228,
+    "raw_image": {
+      "dimensions": "640x480",
+      "format": "JPEG",
+      "file_size_bytes": 40709
+    },
+    "processed_image": {
+      "dimensions": "640x480",
+      "format": "JPEG",
+      "quality": 85,
+      "bytes": 59224,
+      "base64_chars": 78968
+    },
+    "total_request_chars": 99299
+  },
+  "output_sizing": {
+    "num_predict_limit": 3072,
+    "actual_generated_tokens": 1108,
+    "response_chars": 5176,
+    "response_generation_seconds": 82.8057,
+    "schema_valid": true
+  },
+  "gpu_metrics": {
+    "before": {
+      "gpu_name": "NVIDIA GeForce RTX 4060 Laptop GPU",
+      "memory_total_mb": 8188.0,
+      "memory_used_mb": 872.0,
+      "memory_free_mb": 7085.0,
+      "gpu_util_pct": 6.0,
+      "mem_util_pct": 1.0,
+      "temperature_c": 57.0
+    },
+    "after": {
+      "gpu_name": "NVIDIA GeForce RTX 4060 Laptop GPU",
+      "memory_total_mb": 8188.0,
+      "memory_used_mb": 7771.0,
+      "memory_free_mb": 186.0,
+      "gpu_util_pct": 42.0,
+      "mem_util_pct": 40.0,
+      "temperature_c": 67.0
+    },
+    "ollama_ps_before": [],
+    "ollama_ps_after": [
+      {
+        "name": "qwen3-vl:8b-instruct",
+        "size_vram": 5465681427,
+        "size": 8095782663,
+        "processor": "N/A"
+      }
+    ]
+  },
+  "detailed_timings_ms": {
+    "1_metadata_loading_ms": 0.31240000043908367,
+    "2_caption_transcript_preprocessing_ms": 0.00199999976757681,
+    "3_asset_metadata_prep_ms": 0.12309999965509633,
+    "4_image_loading_disk_ms": 5.370200000470504,
+    "5_image_resizing_ms": 1.8275000002176967,
+    "6_image_encoding_base64_ms": 12.1579999995447,
+    "image_prep_total_ms": 19.3557000002329,
+    "7_prompt_construction_ms": 0.009100000170292333,
+    "8_ollama_availability_check_ms": 7.723600000645092,
+    "9_request_payload_assembly_ms": 7.685900000069523,
+    "10_wall_inference_time_ms": 100117.62249999992,
+    "10_wall_inference_time_s": 100.11762249999992,
+    "11_telemetry_extraction_ms": 0.010299999303242657,
+    "12_response_parsing_and_validation_ms": 4.074700000273879,
+    "13_prompt_compilation_ms": 0.0351999997292296,
+    "14_atomic_persistence_ms": 4.175099999883969,
+    "total_stage_seconds": 100.30632590000005
+  }
+}

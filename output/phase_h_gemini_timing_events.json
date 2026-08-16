@@ -1,0 +1,206 @@
+[
+  {
+    "event": "session_start",
+    "timestamp": "2026-08-16T09:57:14.571384+00:00",
+    "perf_sec": 9349.285731,
+    "elapsed_sec": 0.0,
+    "elapsed_ms": 0.0
+  },
+  {
+    "event": "browser_launch_start",
+    "timestamp": "2026-08-16T09:57:14.917190+00:00",
+    "perf_sec": 9349.631536,
+    "elapsed_sec": 0.3458,
+    "elapsed_ms": 345.81
+  },
+  {
+    "event": "browser_process_launched",
+    "timestamp": "2026-08-16T09:57:15.247647+00:00",
+    "perf_sec": 9349.961993,
+    "elapsed_sec": 0.6763,
+    "elapsed_ms": 676.26,
+    "channel": "chrome"
+  },
+  {
+    "event": "persistent_profile_connected",
+    "timestamp": "2026-08-16T09:57:15.571030+00:00",
+    "perf_sec": 9350.285375,
+    "elapsed_sec": 0.9996,
+    "elapsed_ms": 999.64
+  },
+  {
+    "event": "browser_ready",
+    "timestamp": "2026-08-16T09:57:15.571078+00:00",
+    "perf_sec": 9350.285426,
+    "elapsed_sec": 0.9997,
+    "elapsed_ms": 999.7
+  },
+  {
+    "event": "navigation_start",
+    "timestamp": "2026-08-16T09:57:15.571292+00:00",
+    "perf_sec": 9350.285641,
+    "elapsed_sec": 0.9999,
+    "elapsed_ms": 999.91
+  },
+  {
+    "event": "gemini_url_loaded",
+    "timestamp": "2026-08-16T09:57:23.243389+00:00",
+    "perf_sec": 9357.957735,
+    "elapsed_sec": 8.672,
+    "elapsed_ms": 8672.01
+  },
+  {
+    "event": "page_usable",
+    "timestamp": "2026-08-16T09:57:26.243814+00:00",
+    "perf_sec": 9360.958159,
+    "elapsed_sec": 11.6724,
+    "elapsed_ms": 11672.43
+  },
+  {
+    "event": "auth_confirmed",
+    "timestamp": "2026-08-16T09:57:26.373477+00:00",
+    "perf_sec": 9361.087826,
+    "elapsed_sec": 11.8021,
+    "elapsed_ms": 11802.1
+  },
+  {
+    "event": "thread_creation_start",
+    "timestamp": "2026-08-16T09:57:26.373487+00:00",
+    "perf_sec": 9361.087836,
+    "elapsed_sec": 11.8021,
+    "elapsed_ms": 11802.11
+  },
+  {
+    "event": "thread_ready",
+    "timestamp": "2026-08-16T09:57:26.373489+00:00",
+    "perf_sec": 9361.087838,
+    "elapsed_sec": 11.8021,
+    "elapsed_ms": 11802.11
+  },
+  {
+    "event": "image_upload_start",
+    "timestamp": "2026-08-16T09:57:26.373971+00:00",
+    "perf_sec": 9361.088319,
+    "elapsed_sec": 11.8026,
+    "elapsed_ms": 11802.59,
+    "upload_count": 1,
+    "upload_size_bytes": 40709
+  },
+  {
+    "event": "prompt_received",
+    "timestamp": "2026-08-16T09:57:54.739137+00:00",
+    "perf_sec": 9389.453484,
+    "elapsed_sec": 40.1678,
+    "elapsed_ms": 40167.75,
+    "prompt_chars": 3624
+  },
+  {
+    "event": "prompt_insertion_start",
+    "timestamp": "2026-08-16T09:57:54.743867+00:00",
+    "perf_sec": 9389.458215,
+    "elapsed_sec": 40.1725,
+    "elapsed_ms": 40172.49
+  },
+  {
+    "event": "prompt_insertion_complete",
+    "timestamp": "2026-08-16T09:57:59.366177+00:00",
+    "perf_sec": 9394.080524,
+    "elapsed_sec": 44.7948,
+    "elapsed_ms": 44794.79
+  },
+  {
+    "event": "submission_start",
+    "timestamp": "2026-08-16T09:58:00.366678+00:00",
+    "perf_sec": 9395.081023,
+    "elapsed_sec": 45.7953,
+    "elapsed_ms": 45795.29
+  },
+  {
+    "event": "send_clicked",
+    "timestamp": "2026-08-16T09:58:01.545056+00:00",
+    "perf_sec": 9396.259403,
+    "elapsed_sec": 46.9737,
+    "elapsed_ms": 46973.67
+  },
+  {
+    "event": "GENERATION_SUBMITTED_AT",
+    "timestamp": "2026-08-16T09:58:01.545075+00:00",
+    "perf_sec": 9396.259424,
+    "elapsed_sec": 46.9737,
+    "elapsed_ms": 46973.69
+  },
+  {
+    "event": "submission_confirmed",
+    "timestamp": "2026-08-16T09:58:04.545887+00:00",
+    "perf_sec": 9399.260232,
+    "elapsed_sec": 49.9745,
+    "elapsed_ms": 49974.5
+  },
+  {
+    "event": "FIRST_GENERATION_STATE_AT",
+    "timestamp": "2026-08-16T09:58:09.560567+00:00",
+    "perf_sec": 9404.274914,
+    "elapsed_sec": 54.9892,
+    "elapsed_ms": 54989.18,
+    "active_indicator": "button[aria-label*=\"Stop response\"]"
+  },
+  {
+    "event": "IMAGE_VISUALLY_APPEARED_AT",
+    "timestamp": "2026-08-16T10:01:18.826621+00:00",
+    "perf_sec": 9593.540969,
+    "elapsed_sec": 244.2552,
+    "elapsed_ms": 244255.24,
+    "src": "blob:https://gemini.google.com/0bc1c080-c2c2-47f8-9f6d-f5cf1cf0f496"
+  },
+  {
+    "event": "download_start",
+    "timestamp": "2026-08-16T10:04:05.628040+00:00",
+    "perf_sec": 9760.342388,
+    "elapsed_sec": 411.0567,
+    "elapsed_ms": 411056.66
+  },
+  {
+    "event": "artifact_validation_complete",
+    "timestamp": "2026-08-16T10:04:33.956977+00:00",
+    "perf_sec": 9788.671326,
+    "elapsed_sec": 439.3856,
+    "elapsed_ms": 439385.6,
+    "file_size": 749598,
+    "dimensions": "886x495"
+  },
+  {
+    "event": "thread_cleanup_start",
+    "timestamp": "2026-08-16T10:04:33.957269+00:00",
+    "perf_sec": 9788.671618,
+    "elapsed_sec": 439.3859,
+    "elapsed_ms": 439385.89
+  },
+  {
+    "event": "thread_cleanup_complete",
+    "timestamp": "2026-08-16T10:05:06.551824+00:00",
+    "perf_sec": 9821.266172,
+    "elapsed_sec": 471.9804,
+    "elapsed_ms": 471980.44
+  },
+  {
+    "event": "browser_cleanup_start",
+    "timestamp": "2026-08-16T10:05:06.551891+00:00",
+    "perf_sec": 9821.26624,
+    "elapsed_sec": 471.9805,
+    "elapsed_ms": 471980.51
+  },
+  {
+    "event": "browser_cleanup_complete",
+    "timestamp": "2026-08-16T10:05:06.912301+00:00",
+    "perf_sec": 9821.626649,
+    "elapsed_sec": 472.3409,
+    "elapsed_ms": 472340.92
+  },
+  {
+    "event": "session_stop",
+    "timestamp": "2026-08-16T10:05:07.038859+00:00",
+    "perf_sec": 9821.753207,
+    "elapsed_sec": 472.4675,
+    "elapsed_ms": 472467.48
+  }
+]

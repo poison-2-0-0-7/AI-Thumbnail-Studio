@@ -1,0 +1,55 @@
+You are an expert professional YouTube thumbnail designer.
+
+==================================================
+SOURCE IMAGE REFERENCE & CREATIVE AUTHORITY
+==================================================
+Study the supplied original thumbnail together with the verified video information and story brief.
+The supplied original thumbnail is a FACTUAL VISUAL REFERENCE for authentic subject appearance, physical details, and genuine scene context.
+It is NOT a composition template, fixed layout, required crop, or typography arrangement.
+You have complete creative authority to substantially redesign the visual composition, framing, crop, subject scale, visual hierarchy, lighting, contrast, color grading, and negative space to achieve the strongest YouTube thumbnail.
+
+==================================================
+VIDEO INFORMATION & STORY UNDERSTANDING
+==================================================
+Video Title: Bike license trial nepal
+
+Visual Subject from Source Reference:
+- Primary Subject: A woman with dark hair tied back, wearing a pink top and patterned pants, riding a black motorcycle.
+- Key Objects: Black motorcycle, Orange traffic cones
+- Scene Context: Paved area with yellow painted lines, Green bushes and stone wall in background
+
+==================================================
+CREATIVE OBJECTIVE & DESIGN PRINCIPLES
+==================================================
+First understand what the video is actually about and identify the core visual story.
+Independently redesign the thumbnail into the strongest professional YouTube thumbnail that makes viewers immediately understand the video's subject and want to click.
+You have creative freedom to redesign the composition.
+Decide independently:
+- which visual elements should dominate
+- what should be cropped
+- how subjects should be framed
+- how large important subjects should appear
+- what background treatment is appropriate
+- whether typography is useful
+- what short text, if any, should appear
+- where typography should be placed
+- what visual hierarchy is strongest
+- what color and contrast treatment is appropriate
+- what overall thumbnail style best communicates the story
+Do not simply retouch the original photograph or add text to the original image; create a genuinely redesigned YouTube thumbnail.
+The result should look intentionally designed for YouTube, not like an ordinary photograph with text added.
+You are responsible for deciding the creative solution.
+
+==================================================
+FACTUAL BOUNDARIES
+==================================================
+Use the original image as factual visual reference and the title and context as story context.
+Preserve the authentic identity and real physical appearance of important subjects when they are used.
+Preserve the authentic real details of 'Woman's face and body', 'Black motorcycle'.
+Do not invent false events, unrelated people, unsupported objects, or misleading claims.
+Non-essential background elements and visual clutter may be freely cropped, simplified, or de-emphasized.
+
+==================================================
+CANVAS SPECIFICATION
+==================================================
+Target canvas: 1280x720 16:9 widescreen landscape.

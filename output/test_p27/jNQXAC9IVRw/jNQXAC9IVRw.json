@@ -1,0 +1,115 @@
+{
+  "video_id": "jNQXAC9IVRw",
+  "thumbnail_path": "D:\\Afsar\\app development\\AI Thumbnail Studio\\data\\thumbnails\\jNQXAC9IVRw.jpg",
+  "video_title": "Me at the zoo",
+  "model": "qwen3-vl:8b-instruct",
+  "prompt_version": "v5",
+  "gemini_prompt": "You are an expert professional YouTube thumbnail designer.\n\n==================================================\nSOURCE IMAGE REFERENCE & CREATIVE AUTHORITY\n==================================================\nStudy the supplied original thumbnail together with the verified video information and story brief.\nThe supplied original thumbnail is a FACTUAL VISUAL REFERENCE for authentic subject appearance, physical details, and genuine scene context.\nIt is NOT a composition template, fixed layout, required crop, or typography arrangement.\nYou have complete creative authority to substantially redesign the visual composition, framing, crop, subject scale, visual hierarchy, lighting, contrast, color grading, and negative space to achieve the strongest YouTube thumbnail.\n\n==================================================\nVIDEO INFORMATION & STORY UNDERSTANDING\n==================================================\nVideo Title: Me at the zoo\nChannel / Story Context: All right, so here we are, in front of the elephants the cool thing about these guys is that they have really... really really long trunks and that's cool (baaaaaaaaaaahhh!!) and that's pretty much all there is to say\n\nVisual Subject from Source Reference:\n- Primary Subject: A young man with short brown hair, wearing a red and gray jacket over a dark blue shirt, looking directly at the camera with a slight smile and gesturing with his right hand.\n- Scene Context: An elephant visible behind a metal fence in the background, Rocky enclosure wall on the left, Metal fence structure\n\n==================================================\nCREATIVE OBJECTIVE & DESIGN PRINCIPLES\n==================================================\nFirst understand what the video is actually about and identify the core visual story.\nIndependently redesign the thumbnail into the strongest professional YouTube thumbnail that makes viewers immediately understand the video's subject and want to click.\nYou have creative freedom to redesign the composition.\nDecide independently:\n- which visual elements should dominate\n- what should be cropped\n- how subjects should be framed\n- how large important subjects should appear\n- what background treatment is appropriate\n- whether typography is useful\n- what short text, if any, should appear\n- where typography should be placed\n- what visual hierarchy is strongest\n- what color and contrast treatment is appropriate\n- what overall thumbnail style best communicates the story\nDo not simply retouch the original photograph or add text to the original image; create a genuinely redesigned YouTube thumbnail.\nThe result should look intentionally designed for YouTube, not like an ordinary photograph with text added.\nYou are responsible for deciding the creative solution.\n\n==================================================\nFACTUAL BOUNDARIES\n==================================================\nUse the original image as factual visual reference and the title and context as story context.\nPreserve the authentic identity and real physical appearance of important subjects when they are used.\nPreserve the authentic real details of 'The young man's face and upper body', 'The elephant behind the fence'.\nDo not invent false events, unrelated people, unsupported objects, or misleading claims.\nNon-essential background elements and visual clutter may be freely cropped, simplified, or de-emphasized.\n\n==================================================\nCANVAS SPECIFICATION\n==================================================\nTarget canvas: 1280x720 16:9 widescreen landscape.",
+  "created_at": "2026-08-15T13:34:45.575647+00:00",
+  "blueprint": {
+    "schema_version": "1.3",
+    "source": {
+      "title": "Me at the zoo",
+      "thumbnail_type": "general",
+      "primary_subject": "A young man with short brown hair, wearing a red and gray jacket over a dark blue shirt, looking directly at the camera with a slight smile and gesturing with his right hand.",
+      "secondary_subjects": [],
+      "important_objects": [],
+      "important_environment": [
+        "An elephant visible behind a metal fence in the background",
+        "Rocky enclosure wall on the left",
+        "Metal fence structure"
+      ],
+      "existing_text": null,
+      "uncertainties": [],
+      "tier1_immutable_assets": [
+        "The young man's face and upper body",
+        "The elephant behind the fence"
+      ],
+      "tier2_preserve_if_useful": [],
+      "tier3_deemphasized_or_cropped": [
+        "Background trees and sky",
+        "Distant fence posts and metal structure"
+      ]
+    },
+    "story": null,
+    "creative_brief": null,
+    "preservation": {
+      "preserve_people": true,
+      "preserve_faces": true,
+      "preserve_identity": true,
+      "preserve_clothing": true,
+      "preserve_main_objects": true,
+      "preserve_vehicles": false,
+      "preserve_scene_context": true,
+      "preserve_original_relationships": true,
+      "source_immutable_rules": [
+        "Keep exact person identity, facial expression, and clothing unchanged",
+        "Keep exact elephant and fence structure unchanged"
+      ],
+      "notes": "The thumbnail is a real-life photograph. Do not alter or regenerate the person's face or the elephant. Preserve the authentic relationship between the person and the elephant in the background."
+    },
+    "composition": {
+      "current_problem": "The original thumbnail has a cluttered background with distracting elements. The subject is centered but the background elements reduce visual impact.",
+      "recommended_crop": "Crop to remove background clutter while preserving the subject and the elephant. Focus on the subject and the elephant, cropping out the top and bottom of the frame to remove empty sky and pavement.",
+      "critical_visible_assets": [],
+      "allow_rotation": false,
+      "subject_position": "Centered",
+      "subject_scale": "Prominent in frame",
+      "negative_space": "Top and bottom of the frame",
+      "safe_text_area": null,
+      "visual_flow": "The viewer's eye is drawn to the subject's face first, then to the elephant in the background.",
+      "hero_bbox": null,
+      "hero_asset_ids": []
+    },
+    "visual_changes": {
+      "lighting": "Natural lighting, no artificial adjustments",
+      "contrast": "Increase contrast slightly to make the subject stand out against the background",
+      "color": "Natural color grading, slightly increase saturation to enhance vibrancy",
+      "background": "Darken and soften the background to reduce distraction",
+      "depth_of_field": "Apply natural depth of field to blur the background slightly",
+      "sharpening": "Sharpen the subject's face and clothing details",
+      "allow_rim_lighting": false
+    },
+    "typography": {
+      "add_text": true,
+      "headline": "Me at the zoo",
+      "secondary_text": null,
+      "placement": "Top-center",
+      "style": "Bold white sans-serif font with black outline and subtle shadow",
+      "reason": "The text enhances the thumbnail by clearly stating the video's title without obscuring the subject's face."
+    },
+    "allowed_changes": [
+      "Crop and reframe without removing Tier 1 critical visible assets",
+      "De-emphasize or crop Tier 3 background clutter",
+      "Natural exposure and contrast adjustment",
+      "Natural color grading optimized for mobile",
+      "Subtle background softening and depth separation"
+    ],
+    "forbidden_changes": [
+      "different faces or identities",
+      "different people or bodies",
+      "different clothing",
+      "different main vehicle",
+      "invented objects, props, or events",
+      "unsupported clickbait claims",
+      "cartoon or CGI styling"
+    ],
+    "forbidden_transformations": [
+      "image rotation or tilt",
+      "artificial rim lighting or glowing outlines",
+      "face regeneration or beautification",
+      "recreating the scene from scratch",
+      "removing any Tier 1 immutable asset"
+    ],
+    "gemini_prompt": "You are an expert professional YouTube thumbnail designer.\n\n==================================================\nSOURCE IMAGE REFERENCE & CREATIVE AUTHORITY\n==================================================\nStudy the supplied original thumbnail together with the verified video information and story brief.\nThe supplied original thumbnail is a FACTUAL VISUAL REFERENCE for authentic subject appearance, physical details, and genuine scene context.\nIt is NOT a composition template, fixed layout, required crop, or typography arrangement.\nYou have complete creative authority to substantially redesign the visual composition, framing, crop, subject scale, visual hierarchy, lighting, contrast, color grading, and negative space to achieve the strongest YouTube thumbnail.\n\n==================================================\nVIDEO INFORMATION & STORY UNDERSTANDING\n==================================================\nVideo Title: Me at the zoo\nChannel / Story Context: All right, so here we are, in front of the elephants the cool thing about these guys is that they have really... really really long trunks and that's cool (baaaaaaaaaaahhh!!) and that's pretty much all there is to say\n\nVisual Subject from Source Reference:\n- Primary Subject: A young man with short brown hair, wearing a red and gray jacket over a dark blue shirt, looking directly at the camera with a slight smile and gesturing with his right hand.\n- Scene Context: An elephant visible behind a metal fence in the background, Rocky enclosure wall on the left, Metal fence structure\n\n==================================================\nCREATIVE OBJECTIVE & DESIGN PRINCIPLES\n==================================================\nFirst understand what the video is actually about and identify the core visual story.\nIndependently redesign the thumbnail into the strongest professional YouTube thumbnail that makes viewers immediately understand the video's subject and want to click.\nYou have creative freedom to redesign the composition.\nDecide independently:\n- which visual elements should dominate\n- what should be cropped\n- how subjects should be framed\n- how large important subjects should appear\n- what background treatment is appropriate\n- whether typography is useful\n- what short text, if any, should appear\n- where typography should be placed\n- what visual hierarchy is strongest\n- what color and contrast treatment is appropriate\n- what overall thumbnail style best communicates the story\nDo not simply retouch the original photograph or add text to the original image; create a genuinely redesigned YouTube thumbnail.\nThe result should look intentionally designed for YouTube, not like an ordinary photograph with text added.\nYou are responsible for deciding the creative solution.\n\n==================================================\nFACTUAL BOUNDARIES\n==================================================\nUse the original image as factual visual reference and the title and context as story context.\nPreserve the authentic identity and real physical appearance of important subjects when they are used.\nPreserve the authentic real details of 'The young man's face and upper body', 'The elephant behind the fence'.\nDo not invent false events, unrelated people, unsupported objects, or misleading claims.\nNon-essential background elements and visual clutter may be freely cropped, simplified, or de-emphasized.\n\n==================================================\nCANVAS SPECIFICATION\n==================================================\nTarget canvas: 1280x720 16:9 widescreen landscape."
+  },
+  "story": null,
+  "creative_brief": null,
+  "asset_manifest": null,
+  "status": "success",
+  "error_message": null,
+  "duration_seconds": 79.2279,
+  "video_description": "Microplastics are accumulating in human brains at an alarming rate\nhttps://www.youtube.com/watch?v=0PT5c1z3LL8\n\n“Nanoplastics and Human Health” with Matthew J Campen, PhD, MSPH\nhttps://www.youtube.com/watch?v=RRBN_4L09Mg\n\n00:00 Intro\n00:05 The cool thing\n00:17 End",
+  "has_transcript": true,
+  "raw_response": "{\n  \"source\": {\n    \"title\": \"Me at the zoo\",\n    \"primary_subject\": \"A young man with short brown hair, wearing a red and gray jacket over a dark blue shirt, looking directly at the camera with a slight smile and gesturing with his right hand.\",\n    \"secondary_subjects\": [],\n    \"important_objects\": [],\n    \"important_environment\": [\n      \"An elephant visible behind a metal fence in the background\",\n      \"Rocky enclosure wall on the left\",\n      \"Metal fence structure\"\n    ],\n    \"tier1_immutable_assets\": [\n      \"The young man's face and upper body\",\n      \"The elephant behind the fence\"\n    ],\n    \"tier2_preserve_if_useful\": [],\n    \"tier3_deemphasized_or_cropped\": [\n      \"Background trees and sky\",\n      \"Distant fence posts and metal structure\"\n    ]\n  },\n  \"preservation\": {\n    \"preserve_people\": true,\n    \"preserve_faces\": true,\n    \"preserve_identity\": true,\n    \"preserve_clothing\": true,\n    \"preserve_main_objects\": true,\n    \"preserve_vehicles\": false,\n    \"preserve_scene_context\": true,\n    \"preserve_original_relationships\": true,\n    \"source_immutable_rules\": [\n      \"Keep exact person identity, facial expression, and clothing unchanged\",\n      \"Keep exact elephant and fence structure unchanged\"\n    ],\n    \"notes\": \"The thumbnail is a real-life photograph. Do not alter or regenerate the person's face or the elephant. Preserve the authentic relationship between the person and the elephant in the background.\"\n  },\n  \"composition\": {\n    \"current_problem\": \"The original thumbnail has a cluttered background with distracting elements. The subject is centered but the background elements reduce visual impact.\",\n    \"recommended_crop\": \"Crop to remove background clutter while preserving the subject and the elephant. Focus on the subject and the elephant, cropping out the top and bottom of the frame to remove empty sky and pavement.\",\n    \"subject_position\": \"Centered\",\n    \"subject_scale\": \"Prominent in frame\",\n    \"negative_space\": \"Top and bottom of the frame\",\n    \"visual_flow\": \"The viewer's eye is drawn to the subject's face first, then to the elephant in the background.\"\n  },\n  \"visual_changes\": {\n    \"lighting\": \"Natural lighting, no artificial adjustments\",\n    \"contrast\": \"Increase contrast slightly to make the subject stand out against the background\",\n    \"color\": \"Natural color grading, slightly increase saturation to enhance vibrancy\",\n    \"background\": \"Darken and soften the background to reduce distraction\",\n    \"depth_of_field\": \"Apply natural depth of field to blur the background slightly\",\n    \"sharpening\": \"Sharpen the subject's face and clothing details\",\n    \"allow_rim_lighting\": false\n  },\n  \"typography\": {\n    \"add_text\": true,\n    \"headline\": \"Me at the zoo\",\n    \"secondary_text\": null,\n    \"placement\": \"Top-center\",\n    \"style\": \"Bold white sans-serif font with black outline and subtle shadow\",\n    \"reason\": \"The text enhances the thumbnail by clearly stating the video's title without obscuring the subject's face.\"\n  },\n  \"allowed_changes\": [\n    \"Crop and reframe without removing Tier 1 critical visible assets\",\n    \"De-emphasize or crop Tier 3 background clutter\",\n    \"Natural exposure and contrast adjustment\",\n    \"Natural color grading optimized for mobile\",\n    \"Subtle background softening and depth separation\"\n  ],\n  \"forbidden_changes\": [\n    \"different faces or identities\",\n    \"different people or bodies\",\n    \"different clothing\",\n    \"different main vehicle\",\n    \"invented objects, props, or events\",\n    \"unsupported clickbait claims\",\n    \"cartoon or CGI styling\"\n  ],\n  \"forbidden_transformations\": [\n    \"image rotation or tilt\",\n    \"artificial rim lighting or glowing outlines\",\n    \"face regeneration or beautification\",\n    \"recreating the scene from scratch\",\n    \"removing any Tier 1 immutable asset\"\n  ],\n  \"gemini_prompt\": \"Edit the thumbnail to crop and reframe the image, preserving the young man's face and the elephant behind the fence. Darken and soften the background to reduce distraction. Increase contrast slightly to make the subject stand out. Sharpen the subject's face and clothing details. Add the text 'Me at the zoo' in bold white sans-serif font with black outline and subtle shadow at the top-center. Do not rotate, add artificial lighting, or regenerate any elements. Keep the person's identity, facial expression, and clothing unchanged. Keep the elephant and fence structure unchanged.\"\n}"
+}

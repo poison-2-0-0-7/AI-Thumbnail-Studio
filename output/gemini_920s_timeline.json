@@ -1,0 +1,3527 @@
+{
+  "video_id": "Ey_SfwEZPR0",
+  "total_gemini_seconds": 920.1675,
+  "total_gemini_minutes": 15.34,
+  "total_wait_retry_seconds": 754.0187,
+  "gemini_attempts_count": 3,
+  "controller_attempts_count": 2,
+  "attempts_breakdown": [
+    {
+      "attempt_index": 1,
+      "type": "Controller Attempt 1 - Browser Attempt 1 (Initial)",
+      "start_offset_seconds": 116.78,
+      "end_offset_seconds": 412.37,
+      "duration_seconds": 295.59,
+      "result": "FAIL",
+      "failure_reason": "Image generation timed out after 240s",
+      "polling_duration_seconds": 240.43,
+      "polling_sleep_count": 78,
+      "upload_duration_seconds": 32.03,
+      "prompt_insertion_duration_seconds": 9.61,
+      "cleanup_duration_seconds": 0.77,
+      "server_state_at_timeout": "Actively generating (mat-progress-spinner & Stop button present in DOM)"
+    },
+    {
+      "attempt_index": 2,
+      "type": "Controller Attempt 1 - Browser Attempt 2 (Internal Retry 1)",
+      "start_offset_seconds": 415.37,
+      "end_offset_seconds": 706.29,
+      "duration_seconds": 290.91,
+      "result": "FAIL",
+      "failure_reason": "Image generation timed out after 240s",
+      "polling_duration_seconds": 242.65,
+      "polling_sleep_count": 79,
+      "upload_duration_seconds": 32.64,
+      "prompt_insertion_duration_seconds": 9.62,
+      "cleanup_duration_seconds": 0.52,
+      "server_state_at_timeout": "Actively generating (mat-progress-spinner & Stop button present in DOM)"
+    },
+    {
+      "attempt_index": 3,
+      "type": "Controller Attempt 2 - Browser Attempt 3 (Controller Regeneration)",
+      "start_offset_seconds": 706.31,
+      "end_offset_seconds": 1039.98,
+      "duration_seconds": 333.67,
+      "result": "SUCCESS",
+      "failure_reason": null,
+      "polling_duration_seconds": 234.04,
+      "polling_sleep_count": 78,
+      "upload_duration_seconds": 23.78,
+      "prompt_insertion_duration_seconds": 9.78,
+      "generation_time_actual_seconds": 234.0,
+      "download_duration_seconds": 21.85,
+      "thread_cleanup_duration_seconds": 32.54,
+      "cleanup_duration_seconds": 33.11,
+      "output_image": "2752x1536 PNG, 8,639,414 bytes"
+    }
+  ],
+  "exact_components_21": [
+    {
+      "item": 1,
+      "name": "Account selection",
+      "status": "EXECUTED",
+      "duration_seconds": 0.001,
+      "start_offset": 116.78,
+      "end_offset": 116.78
+    },
+    {
+      "item": 2,
+      "name": "Profile acquisition",
+      "status": "EXECUTED",
+      "duration_seconds": 0.05,
+      "start_offset": 116.78,
+      "end_offset": 116.83
+    },
+    {
+      "item": 3,
+      "name": "Chrome startup",
+      "status": "EXECUTED",
+      "duration_seconds": 7.45,
+      "start_offset": 116.83,
+      "end_offset": 124.28
+    },
+    {
+      "item": 4,
+      "name": "Playwright connection",
+      "status": "EXECUTED",
+      "duration_seconds": 0.12,
+      "start_offset": 116.83,
+      "end_offset": 116.95
+    },
+    {
+      "item": 5,
+      "name": "Gemini navigation",
+      "status": "EXECUTED",
+      "duration_seconds": 3.71,
+      "start_offset": 124.28,
+      "end_offset": 127.99
+    },
+    {
+      "item": 6,
+      "name": "Page readiness",
+      "status": "EXECUTED",
+      "duration_seconds": 3.0,
+      "start_offset": 127.99,
+      "end_offset": 130.99
+    },
+    {
+      "item": 7,
+      "name": "Thread creation",
+      "status": "EXECUTED",
+      "duration_seconds": 0.1,
+      "start_offset": 127.96,
+      "end_offset": 128.06
+    },
+    {
+      "item": 8,
+      "name": "Prompt insertion",
+      "status": "EXECUTED",
+      "duration_seconds": 6.61,
+      "start_offset": 160.09,
+      "end_offset": 166.7
+    },
+    {
+      "item": 9,
+      "name": "Prompt submission",
+      "status": "EXECUTED",
+      "duration_seconds": 3.0,
+      "start_offset": 166.7,
+      "end_offset": 169.7
+    },
+    {
+      "item": 10,
+      "name": "Generation attempt #1",
+      "status": "EXECUTED",
+      "duration_seconds": 295.59,
+      "start_offset": 116.78,
+      "end_offset": 412.37
+    },
+    {
+      "item": 11,
+      "name": "Generation polling for attempt #1",
+      "status": "EXECUTED",
+      "duration_seconds": 240.43,
+      "start_offset": 169.7,
+      "end_offset": 410.13
+    },
+    {
+      "item": 12,
+      "name": "Attempt #1 timeout/failure",
+      "status": "EXECUTED",
+      "duration_seconds": 0.05,
+      "start_offset": 410.13,
+      "end_offset": 410.18
+    },
+    {
+      "item": 13,
+      "name": "Retry/backoff after attempt #1",
+      "status": "EXECUTED",
+      "duration_seconds": 3.0,
+      "start_offset": 412.37,
+      "end_offset": 415.37
+    },
+    {
+      "item": 14,
+      "name": "Generation attempt #2",
+      "status": "EXECUTED",
+      "duration_seconds": 290.91,
+      "start_offset": 415.37,
+      "end_offset": 706.29
+    },
+    {
+      "item": 15,
+      "name": "Generation polling for attempt #2",
+      "status": "EXECUTED",
+      "duration_seconds": 242.65,
+      "start_offset": 462.04,
+      "end_offset": 704.69
+    },
+    {
+      "item": 16,
+      "name": "Attempt #2 timeout/failure",
+      "status": "EXECUTED",
+      "duration_seconds": 0.05,
+      "start_offset": 704.69,
+      "end_offset": 704.74
+    },
+    {
+      "item": 17,
+      "name": "Artifact detection",
+      "status": "EXECUTED",
+      "duration_seconds": 1.25,
+      "start_offset": 978.23,
+      "end_offset": 979.48
+    },
+    {
+      "item": 18,
+      "name": "Download",
+      "status": "EXECUTED",
+      "duration_seconds": 21.85,
+      "start_offset": 979.48,
+      "end_offset": 1001.33
+    },
+    {
+      "item": 19,
+      "name": "Download verification",
+      "status": "EXECUTED",
+      "duration_seconds": 0.01,
+      "start_offset": 1001.33,
+      "end_offset": 1001.34
+    },
+    {
+      "item": 20,
+      "name": "Thread cleanup",
+      "status": "EXECUTED",
+      "duration_seconds": 32.54,
+      "start_offset": 1007.16,
+      "end_offset": 1039.7
+    },
+    {
+      "item": 21,
+      "name": "Browser cleanup",
+      "status": "EXECUTED",
+      "duration_seconds": 0.89,
+      "start_offset": 1039.7,
+      "end_offset": 1040.59
+    }
+  ],
+  "wait_breakdown": [
+    {
+      "category": "Generation Polling Sleep (wait_for_generation_and_extract_image)",
+      "count": 235,
+      "total_seconds": 709.11,
+      "percentage_of_waits": 94.05
+    },
+    {
+      "category": "Asset Upload Inter-Step & Selector Probing Sleeps",
+      "count": 12,
+      "total_seconds": 18.01,
+      "percentage_of_waits": 2.39
+    },
+    {
+      "category": "Prompt Insertion Typing & Submission Delays",
+      "count": 9,
+      "total_seconds": 13.5,
+      "percentage_of_waits": 1.79
+    },
+    {
+      "category": "Post-Navigation DOM Settle Sleeps",
+      "count": 3,
+      "total_seconds": 9.0,
+      "percentage_of_waits": 1.19
+    },
+    {
+      "category": "Retry Delay Between Browser Attempts",
+      "count": 1,
+      "total_seconds": 3.0,
+      "percentage_of_waits": 0.4
+    },
+    {
+      "category": "Download Button Hover Sleep",
+      "count": 1,
+      "total_seconds": 1.0,
+      "percentage_of_waits": 0.13
+    },
+    {
+      "category": "Thread Cleanup UI Animation Sleep",
+      "count": 1,
+      "total_seconds": 0.5,
+      "percentage_of_waits": 0.07
+    },
+    {
+      "category": "Window Minimize Window API Delays",
+      "count": 3,
+      "total_seconds": 0.9,
+      "percentage_of_waits": 0.12
+    }
+  ],
+  "timeouts_configured_vs_actual": [
+    {
+      "name": "GEMINI_GENERATION_TIMEOUT_SECONDS",
+      "configured": 240.0,
+      "actual_triggered_attempts": 2,
+      "total_time_consumed": 483.08
+    },
+    {
+      "name": "expect_download (Download Event Timeout)",
+      "configured": 10.0,
+      "actual_triggered_attempts": 1,
+      "total_time_consumed": 10.0
+    },
+    {
+      "name": "GEMINI_LOGIN_TIMEOUT_SECONDS",
+      "configured": 300.0,
+      "actual_triggered_attempts": 0,
+      "total_time_consumed": 0.0
+    },
+    {
+      "name": "Navigation Timeout (page.goto)",
+      "configured": 60.0,
+      "actual_triggered_attempts": 0,
+      "total_time_consumed": 0.0
+    },
+    {
+      "name": "File Chooser Timeout",
+      "configured": 5.0,
+      "actual_triggered_attempts": 0,
+      "total_time_consumed": 0.0
+    }
+  ],
+  "detailed_events": [
+    {
+      "stage_name": "8 & 9. Qwen Prompt & Creative Brief Generation",
+      "category": "qwen",
+      "start_offset_seconds": 0.1361,
+      "duration_seconds": 88.251266,
+      "details": {}
+    },
+    {
+      "stage_name": "Qwen/Ollama Call #1 (generate_gemini_prompt)",
+      "category": "qwen_call",
+      "start_offset_seconds": 0.3596,
+      "duration_seconds": 88.014794,
+      "details": {
+        "model": "qwen3-vl:8b-instruct",
+        "caller": "qwen_thumbnail_prompt.py:generate_gemini_prompt"
+      }
+    },
+    {
+      "stage_name": "Z. Gemini Prompt Compilation",
+      "category": "qwen_substage",
+      "start_offset_seconds": 88.38,
+      "duration_seconds": 4.1e-05,
+      "details": {}
+    },
+    {
+      "stage_name": "Asset Debug Visualization Generation",
+      "category": "asset_substage",
+      "start_offset_seconds": 116.6394,
+      "duration_seconds": 0.036961,
+      "details": {}
+    },
+    {
+      "stage_name": "Profile Lock Release & Zombie Cleanup",
+      "category": "gemini_substage",
+      "start_offset_seconds": 116.7106,
+      "duration_seconds": 0.07259,
+      "details": {}
+    },
+    {
+      "stage_name": "Gemini Single Attempt Execution",
+      "category": "gemini_attempt",
+      "start_offset_seconds": 116.7839,
+      "duration_seconds": 295.588262,
+      "details": {}
+    },
+    {
+      "stage_name": "Profile Lock Release & Zombie Cleanup",
+      "category": "gemini_substage",
+      "start_offset_seconds": 117.1694,
+      "duration_seconds": 0.010446,
+      "details": {}
+    },
+    {
+      "stage_name": "Sleep (0.3s) in gemini_browser_automation.py:_run_gemini_generation_attempt:1044",
+      "category": "sleep",
+      "start_offset_seconds": 124.228,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 0.3,
+        "actual": 0.300756,
+        "caller": "gemini_browser_automation.py:_run_gemini_generation_attempt:1044"
+      }
+    },
+    {
+      "stage_name": "Browser Window Minimize",
+      "category": "gemini_substage",
+      "start_offset_seconds": 124.228,
+      "duration_seconds": 0.020956,
+      "details": {}
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:_run_gemini_generation_attempt:1055",
+      "category": "sleep",
+      "start_offset_seconds": 127.9429,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000279,
+        "caller": "gemini_browser_automation.py:_run_gemini_generation_attempt:1055"
+      }
+    },
+    {
+      "stage_name": "Browser Window Minimize",
+      "category": "gemini_substage",
+      "start_offset_seconds": 127.943,
+      "duration_seconds": 0.013973,
+      "details": {}
+    },
+    {
+      "stage_name": "14. Gemini Thread Creation & Auth Check",
+      "category": "gemini_substage",
+      "start_offset_seconds": 127.957,
+      "duration_seconds": 0.096411,
+      "details": {}
+    },
+    {
+      "stage_name": "Gemini Asset & Source Upload",
+      "category": "gemini_substage",
+      "start_offset_seconds": 128.0534,
+      "duration_seconds": 32.034582,
+      "details": {}
+    },
+    {
+      "stage_name": "Sleep (1.0s) in gemini_browser_automation.py:upload_source_and_assets:411",
+      "category": "sleep",
+      "start_offset_seconds": 130.7068,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 1.0,
+        "actual": 1.000556,
+        "caller": "gemini_browser_automation.py:upload_source_and_assets:411"
+      }
+    },
+    {
+      "stage_name": "Sleep (1.0s) in gemini_browser_automation.py:upload_source_and_assets:411",
+      "category": "sleep",
+      "start_offset_seconds": 134.5753,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 1.0,
+        "actual": 1.000614,
+        "caller": "gemini_browser_automation.py:upload_source_and_assets:411"
+      }
+    },
+    {
+      "stage_name": "Sleep (1.0s) in gemini_browser_automation.py:upload_source_and_assets:411",
+      "category": "sleep",
+      "start_offset_seconds": 137.6447,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 1.0,
+        "actual": 1.00051,
+        "caller": "gemini_browser_automation.py:upload_source_and_assets:411"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:upload_source_and_assets:448",
+      "category": "sleep",
+      "start_offset_seconds": 160.0876,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.00073,
+        "caller": "gemini_browser_automation.py:upload_source_and_assets:448"
+      }
+    },
+    {
+      "stage_name": "15. Gemini Prompt Insertion & Submission",
+      "category": "gemini_substage",
+      "start_offset_seconds": 160.088,
+      "duration_seconds": 9.614669,
+      "details": {}
+    },
+    {
+      "stage_name": "Sleep (0.5s) in gemini_browser_automation.py:insert_prompt_and_submit:496",
+      "category": "sleep",
+      "start_offset_seconds": 164.1682,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 0.5,
+        "actual": 0.50037,
+        "caller": "gemini_browser_automation.py:insert_prompt_and_submit:496"
+      }
+    },
+    {
+      "stage_name": "Sleep (1.0s) in gemini_browser_automation.py:insert_prompt_and_submit:500",
+      "category": "sleep",
+      "start_offset_seconds": 165.5895,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 1.0,
+        "actual": 1.000687,
+        "caller": "gemini_browser_automation.py:insert_prompt_and_submit:500"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:insert_prompt_and_submit:521",
+      "category": "sleep",
+      "start_offset_seconds": 169.7027,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000488,
+        "caller": "gemini_browser_automation.py:insert_prompt_and_submit:521"
+      }
+    },
+    {
+      "stage_name": "16, 17, 18. Gemini Image Generation, Detection & Download",
+      "category": "gemini_substage",
+      "start_offset_seconds": 169.7037,
+      "duration_seconds": 240.430624,
+      "details": {}
+    },
+    {
+      "stage_name": "Sleep (5.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:542",
+      "category": "sleep",
+      "start_offset_seconds": 174.7059,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 5.0,
+        "actual": 5.000661,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:542"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 177.8027,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000444,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 180.8486,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000582,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 183.8988,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000279,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 186.9509,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000554,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 190.0104,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000603,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 193.0703,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000378,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 196.1217,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000308,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 199.1672,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000584,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 202.2125,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000499,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 205.2692,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000448,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 208.3178,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000513,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 211.3736,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000325,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 214.4231,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000357,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 217.4844,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000574,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 220.5332,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000382,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 223.5816,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.00053,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 226.6278,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000179,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 229.6776,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000621,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 232.7215,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000592,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 235.7614,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.00033,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 238.8031,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000281,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 241.8638,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000267,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 244.9209,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000536,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 247.9669,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000674,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 251.0111,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000203,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 254.066,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000372,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 257.1163,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000618,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 260.168,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000131,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 263.2225,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.00026,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 266.2831,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.00058,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 269.3246,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000223,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 272.3901,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000151,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 275.5177,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000371,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 278.7514,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000658,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 281.8099,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000515,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 284.9086,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000184,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 287.9887,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000335,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 291.0658,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000355,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 294.1462,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000621,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 297.2305,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000583,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 300.335,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000348,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 303.429,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000731,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 306.4722,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000337,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 309.5175,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000626,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 312.5577,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000582,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 315.6073,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000361,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 318.7548,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.00097,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 321.8014,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000556,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 324.8437,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000641,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 327.8888,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000317,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 330.9366,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000194,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 333.9803,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000497,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 337.0233,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.00071,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 340.0702,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000711,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 343.1262,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000573,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 346.1745,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000821,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 349.2183,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000543,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 352.2633,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000182,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 355.3085,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000645,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 358.3703,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000401,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 361.4092,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.00052,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 364.4587,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000515,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 367.5084,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000313,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 370.5524,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000676,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 373.6095,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000703,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 376.6606,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000154,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 379.7076,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000509,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 382.7629,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000364,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 385.8195,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.00032,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 388.8637,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.0007,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 391.9013,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000386,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 394.9396,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000402,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 397.9741,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000268,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 401.005,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000242,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 404.0514,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000358,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 407.093,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000399,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 410.1343,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000493,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Gemini Session Reset",
+      "category": "gemini_substage",
+      "start_offset_seconds": 411.9766,
+      "duration_seconds": 0.376545,
+      "details": {}
+    },
+    {
+      "stage_name": "20. Browser Resource Cleanup",
+      "category": "gemini_substage",
+      "start_offset_seconds": 411.9766,
+      "duration_seconds": 0.376519,
+      "details": {}
+    },
+    {
+      "stage_name": "Profile Lock Release & Zombie Cleanup",
+      "category": "gemini_substage",
+      "start_offset_seconds": 412.341,
+      "duration_seconds": 0.011459,
+      "details": {}
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:generate_thumbnail_via_gemini_web:1261",
+      "category": "sleep",
+      "start_offset_seconds": 415.3748,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000499,
+        "caller": "gemini_browser_automation.py:generate_thumbnail_via_gemini_web:1261"
+      }
+    },
+    {
+      "stage_name": "Gemini Single Attempt Execution",
+      "category": "gemini_attempt",
+      "start_offset_seconds": 415.3749,
+      "duration_seconds": 290.910538,
+      "details": {}
+    },
+    {
+      "stage_name": "Profile Lock Release & Zombie Cleanup",
+      "category": "gemini_substage",
+      "start_offset_seconds": 415.375,
+      "duration_seconds": 0.011322,
+      "details": {}
+    },
+    {
+      "stage_name": "Sleep (0.3s) in gemini_browser_automation.py:_run_gemini_generation_attempt:1044",
+      "category": "sleep",
+      "start_offset_seconds": 416.2237,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 0.3,
+        "actual": 0.300342,
+        "caller": "gemini_browser_automation.py:_run_gemini_generation_attempt:1044"
+      }
+    },
+    {
+      "stage_name": "Browser Window Minimize",
+      "category": "gemini_substage",
+      "start_offset_seconds": 416.2237,
+      "duration_seconds": 0.016869,
+      "details": {}
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:_run_gemini_generation_attempt:1055",
+      "category": "sleep",
+      "start_offset_seconds": 419.682,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000557,
+        "caller": "gemini_browser_automation.py:_run_gemini_generation_attempt:1055"
+      }
+    },
+    {
+      "stage_name": "Browser Window Minimize",
+      "category": "gemini_substage",
+      "start_offset_seconds": 419.6821,
+      "duration_seconds": 0.011463,
+      "details": {}
+    },
+    {
+      "stage_name": "14. Gemini Thread Creation & Auth Check",
+      "category": "gemini_substage",
+      "start_offset_seconds": 419.6936,
+      "duration_seconds": 0.091667,
+      "details": {}
+    },
+    {
+      "stage_name": "Gemini Asset & Source Upload",
+      "category": "gemini_substage",
+      "start_offset_seconds": 419.7853,
+      "duration_seconds": 32.640315,
+      "details": {}
+    },
+    {
+      "stage_name": "Sleep (1.0s) in gemini_browser_automation.py:upload_source_and_assets:411",
+      "category": "sleep",
+      "start_offset_seconds": 423.9472,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 1.0,
+        "actual": 1.000356,
+        "caller": "gemini_browser_automation.py:upload_source_and_assets:411"
+      }
+    },
+    {
+      "stage_name": "Sleep (1.0s) in gemini_browser_automation.py:upload_source_and_assets:411",
+      "category": "sleep",
+      "start_offset_seconds": 427.9331,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 1.0,
+        "actual": 1.000737,
+        "caller": "gemini_browser_automation.py:upload_source_and_assets:411"
+      }
+    },
+    {
+      "stage_name": "Sleep (1.0s) in gemini_browser_automation.py:upload_source_and_assets:411",
+      "category": "sleep",
+      "start_offset_seconds": 430.9448,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 1.0,
+        "actual": 1.001071,
+        "caller": "gemini_browser_automation.py:upload_source_and_assets:411"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:upload_source_and_assets:448",
+      "category": "sleep",
+      "start_offset_seconds": 452.4244,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000742,
+        "caller": "gemini_browser_automation.py:upload_source_and_assets:448"
+      }
+    },
+    {
+      "stage_name": "15. Gemini Prompt Insertion & Submission",
+      "category": "gemini_substage",
+      "start_offset_seconds": 452.4256,
+      "duration_seconds": 9.616133,
+      "details": {}
+    },
+    {
+      "stage_name": "Sleep (0.5s) in gemini_browser_automation.py:insert_prompt_and_submit:496",
+      "category": "sleep",
+      "start_offset_seconds": 456.5146,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 0.5,
+        "actual": 0.500575,
+        "caller": "gemini_browser_automation.py:insert_prompt_and_submit:496"
+      }
+    },
+    {
+      "stage_name": "Sleep (1.0s) in gemini_browser_automation.py:insert_prompt_and_submit:500",
+      "category": "sleep",
+      "start_offset_seconds": 457.8956,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 1.0,
+        "actual": 1.000318,
+        "caller": "gemini_browser_automation.py:insert_prompt_and_submit:500"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:insert_prompt_and_submit:521",
+      "category": "sleep",
+      "start_offset_seconds": 462.0417,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000577,
+        "caller": "gemini_browser_automation.py:insert_prompt_and_submit:521"
+      }
+    },
+    {
+      "stage_name": "16, 17, 18. Gemini Image Generation, Detection & Download",
+      "category": "gemini_substage",
+      "start_offset_seconds": 462.0429,
+      "duration_seconds": 242.650101,
+      "details": {}
+    },
+    {
+      "stage_name": "Sleep (5.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:542",
+      "category": "sleep",
+      "start_offset_seconds": 467.0453,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 5.0,
+        "actual": 5.00081,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:542"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 470.1267,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000053,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 473.1675,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000235,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 476.2257,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000582,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 479.2634,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000304,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 482.3052,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000184,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 485.3461,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000198,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 488.3879,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000177,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 491.4316,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000385,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 494.4749,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000138,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 497.5227,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.00033,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 500.5742,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000403,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 503.6134,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.00046,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 506.6571,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000244,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 509.6967,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000415,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 512.7371,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.00003,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 515.7813,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000349,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 518.8307,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000181,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 521.8758,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000035,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 524.9168,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000139,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 527.9542,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000461,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 531.0008,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000404,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 534.0451,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000199,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 537.0929,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000516,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 540.1337,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000432,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 543.175,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.00065,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 546.2117,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000302,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 549.2644,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000292,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 552.326,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000753,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 555.3642,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000369,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 558.4132,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000202,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 561.4577,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000542,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 564.511,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000209,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 567.567,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000197,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 570.61,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000593,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 573.6592,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000491,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 576.6979,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000278,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 579.7381,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000326,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 582.7918,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.00044,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 585.8384,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000897,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 588.8861,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000607,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 591.9262,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000716,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 594.9715,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000438,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 598.0156,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000369,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 601.0508,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000881,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 604.0983,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.00057,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 607.1444,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000267,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 610.1907,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000219,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 613.2385,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000539,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 616.2827,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000611,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 619.3295,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.00042,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 622.3809,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000211,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 625.4275,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000145,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 628.4725,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000357,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 631.5132,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000436,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 634.5688,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.00039,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 637.6121,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.00066,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 640.6687,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000526,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 643.7198,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000571,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 646.7787,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000601,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 649.8258,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000644,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 652.8664,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000166,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 655.907,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000532,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 658.9431,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000577,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 661.9943,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000634,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 665.0422,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000303,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 668.0981,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.00074,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 671.173,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.00075,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 674.2134,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000428,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 677.2586,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000325,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 680.3111,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000347,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 683.3699,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000496,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 686.4107,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000364,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 689.4526,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000392,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 692.5006,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000496,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 695.542,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000556,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 698.5944,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000434,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 701.6391,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000492,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 704.693,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.00029,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Gemini Session Reset",
+      "category": "gemini_substage",
+      "start_offset_seconds": 706.0259,
+      "duration_seconds": 0.247003,
+      "details": {}
+    },
+    {
+      "stage_name": "20. Browser Resource Cleanup",
+      "category": "gemini_substage",
+      "start_offset_seconds": 706.0259,
+      "duration_seconds": 0.246981,
+      "details": {}
+    },
+    {
+      "stage_name": "Profile Lock Release & Zombie Cleanup",
+      "category": "gemini_substage",
+      "start_offset_seconds": 706.2615,
+      "duration_seconds": 0.010883,
+      "details": {}
+    },
+    {
+      "stage_name": "Profile Lock Release & Zombie Cleanup",
+      "category": "gemini_substage",
+      "start_offset_seconds": 706.2866,
+      "duration_seconds": 0.011962,
+      "details": {}
+    },
+    {
+      "stage_name": "Profile Lock Release & Zombie Cleanup",
+      "category": "gemini_substage",
+      "start_offset_seconds": 706.302,
+      "duration_seconds": 0.010965,
+      "details": {}
+    },
+    {
+      "stage_name": "Gemini Single Attempt Execution",
+      "category": "gemini_attempt",
+      "start_offset_seconds": 706.3133,
+      "duration_seconds": 333.668716,
+      "details": {}
+    },
+    {
+      "stage_name": "Profile Lock Release & Zombie Cleanup",
+      "category": "gemini_substage",
+      "start_offset_seconds": 706.3133,
+      "duration_seconds": 0.011587,
+      "details": {}
+    },
+    {
+      "stage_name": "Sleep (0.3s) in gemini_browser_automation.py:_run_gemini_generation_attempt:1044",
+      "category": "sleep",
+      "start_offset_seconds": 707.083,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 0.3,
+        "actual": 0.300177,
+        "caller": "gemini_browser_automation.py:_run_gemini_generation_attempt:1044"
+      }
+    },
+    {
+      "stage_name": "Browser Window Minimize",
+      "category": "gemini_substage",
+      "start_offset_seconds": 707.083,
+      "duration_seconds": 0.016559,
+      "details": {}
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:_run_gemini_generation_attempt:1055",
+      "category": "sleep",
+      "start_offset_seconds": 710.5204,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000121,
+        "caller": "gemini_browser_automation.py:_run_gemini_generation_attempt:1055"
+      }
+    },
+    {
+      "stage_name": "Browser Window Minimize",
+      "category": "gemini_substage",
+      "start_offset_seconds": 710.5205,
+      "duration_seconds": 0.012784,
+      "details": {}
+    },
+    {
+      "stage_name": "14. Gemini Thread Creation & Auth Check",
+      "category": "gemini_substage",
+      "start_offset_seconds": 710.5333,
+      "duration_seconds": 0.087793,
+      "details": {}
+    },
+    {
+      "stage_name": "Gemini Asset & Source Upload",
+      "category": "gemini_substage",
+      "start_offset_seconds": 710.6211,
+      "duration_seconds": 23.78279,
+      "details": {}
+    },
+    {
+      "stage_name": "Sleep (1.0s) in gemini_browser_automation.py:upload_source_and_assets:411",
+      "category": "sleep",
+      "start_offset_seconds": 713.1163,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 1.0,
+        "actual": 1.000706,
+        "caller": "gemini_browser_automation.py:upload_source_and_assets:411"
+      }
+    },
+    {
+      "stage_name": "Sleep (1.0s) in gemini_browser_automation.py:upload_source_and_assets:411",
+      "category": "sleep",
+      "start_offset_seconds": 717.0973,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 1.0,
+        "actual": 1.000294,
+        "caller": "gemini_browser_automation.py:upload_source_and_assets:411"
+      }
+    },
+    {
+      "stage_name": "Sleep (1.0s) in gemini_browser_automation.py:upload_source_and_assets:411",
+      "category": "sleep",
+      "start_offset_seconds": 720.14,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 1.0,
+        "actual": 1.000333,
+        "caller": "gemini_browser_automation.py:upload_source_and_assets:411"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:upload_source_and_assets:448",
+      "category": "sleep",
+      "start_offset_seconds": 734.4031,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000649,
+        "caller": "gemini_browser_automation.py:upload_source_and_assets:448"
+      }
+    },
+    {
+      "stage_name": "15. Gemini Prompt Insertion & Submission",
+      "category": "gemini_substage",
+      "start_offset_seconds": 734.4039,
+      "duration_seconds": 9.784664,
+      "details": {}
+    },
+    {
+      "stage_name": "Sleep (0.5s) in gemini_browser_automation.py:insert_prompt_and_submit:496",
+      "category": "sleep",
+      "start_offset_seconds": 736.6265,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 0.5,
+        "actual": 0.500506,
+        "caller": "gemini_browser_automation.py:insert_prompt_and_submit:496"
+      }
+    },
+    {
+      "stage_name": "Sleep (1.0s) in gemini_browser_automation.py:insert_prompt_and_submit:500",
+      "category": "sleep",
+      "start_offset_seconds": 737.993,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 1.0,
+        "actual": 1.000421,
+        "caller": "gemini_browser_automation.py:insert_prompt_and_submit:500"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:insert_prompt_and_submit:521",
+      "category": "sleep",
+      "start_offset_seconds": 744.1885,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.00025,
+        "caller": "gemini_browser_automation.py:insert_prompt_and_submit:521"
+      }
+    },
+    {
+      "stage_name": "16, 17, 18. Gemini Image Generation, Detection & Download",
+      "category": "gemini_substage",
+      "start_offset_seconds": 744.1901,
+      "duration_seconds": 262.967094,
+      "details": {}
+    },
+    {
+      "stage_name": "Sleep (5.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:542",
+      "category": "sleep",
+      "start_offset_seconds": 749.1923,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 5.0,
+        "actual": 5.000559,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:542"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 752.2626,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.00046,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 755.3031,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000645,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 758.367,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000658,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 761.408,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000535,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 764.4467,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000172,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 767.5064,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000616,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 770.5675,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000186,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 773.6166,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000462,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 776.6659,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000315,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 779.7104,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.0002,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 782.7521,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000785,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 785.8055,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000464,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 788.8598,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000333,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 791.9033,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000239,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 794.9621,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000147,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 798.017,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000673,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 801.0616,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000514,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 804.1071,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000318,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 807.1511,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000631,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 810.1974,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000659,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 813.2612,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000277,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 816.3155,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000551,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 819.3672,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000591,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 822.4342,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000546,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 825.7029,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000347,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 828.8279,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000266,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 832.0362,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000235,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 835.1755,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000489,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 838.2932,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.00027,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 841.4242,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000586,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 844.5632,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000265,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 847.7201,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000292,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 850.8394,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000452,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 854.018,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000538,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 857.1254,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000497,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 860.2397,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.00041,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 863.3797,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000436,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 866.4915,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.00053,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 869.6052,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000081,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 872.7225,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000511,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 875.8534,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000391,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 879.0135,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000501,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 882.1357,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.00053,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 885.2616,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000467,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 888.3758,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000635,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 891.5244,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000224,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 894.6393,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000413,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 897.7697,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000586,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 900.8894,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.0005,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 904.0162,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000152,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 907.1433,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000525,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 910.2518,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.00059,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 913.3721,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000534,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 916.4853,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000416,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 919.6015,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000678,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 922.7281,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000335,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 925.8852,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000553,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 929.0086,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000387,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 932.1183,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000544,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 935.2466,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000522,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 938.3599,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000464,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 941.4817,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000657,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 944.6074,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.00064,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 947.7223,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000346,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 950.8758,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000473,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 954.0018,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000534,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 957.1141,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.0003,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 960.2296,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000347,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 963.3571,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000321,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 966.5325,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000508,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 969.6374,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000463,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 972.7606,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000437,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 975.9086,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000529,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 979.0274,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000614,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 982.1949,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000474,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (3.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:599",
+      "category": "sleep",
+      "start_offset_seconds": 985.3081,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 3.0,
+        "actual": 3.000711,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:599"
+      }
+    },
+    {
+      "stage_name": "Sleep (1.0s) in gemini_browser_automation.py:wait_for_generation_and_extract_image:609",
+      "category": "sleep",
+      "start_offset_seconds": 988.9182,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 1.0,
+        "actual": 1.000781,
+        "caller": "gemini_browser_automation.py:wait_for_generation_and_extract_image:609"
+      }
+    },
+    {
+      "stage_name": "Gemini Download Image Validation",
+      "category": "gemini_substage",
+      "start_offset_seconds": 1007.15,
+      "duration_seconds": 0.00656,
+      "details": {}
+    },
+    {
+      "stage_name": "19. Gemini Thread Cleanup",
+      "category": "gemini_substage",
+      "start_offset_seconds": 1007.158,
+      "duration_seconds": 32.538217,
+      "details": {}
+    },
+    {
+      "stage_name": "Sleep (0.5s) in gemini_browser_automation.py:cleanup_gemini_thread_ui:803",
+      "category": "sleep",
+      "start_offset_seconds": 1009.667,
+      "duration_seconds": 0.0,
+      "details": {
+        "requested": 0.5,
+        "actual": 0.500175,
+        "caller": "gemini_browser_automation.py:cleanup_gemini_thread_ui:803"
+      }
+    },
+    {
+      "stage_name": "Gemini Session Reset",
+      "category": "gemini_substage",
+      "start_offset_seconds": 1039.6966,
+      "duration_seconds": 0.272742,
+      "details": {}
+    },
+    {
+      "stage_name": "20. Browser Resource Cleanup",
+      "category": "gemini_substage",
+      "start_offset_seconds": 1039.6967,
+      "duration_seconds": 0.272722,
+      "details": {}
+    },
+    {
+      "stage_name": "Profile Lock Release & Zombie Cleanup",
+      "category": "gemini_substage",
+      "start_offset_seconds": 1039.9574,
+      "duration_seconds": 0.011411,
+      "details": {}
+    },
+    {
+      "stage_name": "Profile Lock Release & Zombie Cleanup",
+      "category": "gemini_substage",
+      "start_offset_seconds": 1039.9827,
+      "duration_seconds": 0.012037,
+      "details": {}
+    },
+    {
+      "stage_name": "QA Visualization Image Generation",
+      "category": "qa_substage",
+      "start_offset_seconds": 1049.4792,
+      "duration_seconds": 0.080581,
+      "details": {}
+    }
+  ]
+}

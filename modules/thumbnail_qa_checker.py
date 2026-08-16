@@ -45,6 +45,7 @@ import numpy as np
 from loguru import logger
 from PIL import Image
 
+from modules.canvas_contract import is_16_9_landscape, validate_canvas_contract
 from modules.config import (
     DEFAULT_EXTRACTED_ASSETS_DIR,
     DEFAULT_GENERATED_THUMBNAIL_DIR,
@@ -136,8 +137,7 @@ def validate_generated_image_technical(
                     "width": width, "height": height, "format": img_format
                 }
 
-            aspect_ratio = round(width / height, 4)
-            is_valid_ratio = 1.50 <= aspect_ratio <= 2.00
+            is_valid_canvas, aspect_ratio, _, canvas_msg = validate_canvas_contract(pil_img)
 
             # Check if image is blank (stddev check)
             img_np = np.array(pil_img)
@@ -147,10 +147,19 @@ def validate_generated_image_technical(
                     "std_dev": std_dev
                 }
 
-            tech_score = 100.0 if is_valid_ratio else 75.0
+            if not is_valid_canvas:
+                return False, 0.0, f"Canvas contract violation: {canvas_msg}", {
+                    "width": width,
+                    "height": height,
+                    "aspect_ratio": aspect_ratio,
+                    "format": img_format,
+                    "mode": mode,
+                    "file_size": file_size,
+                    "std_dev": round(std_dev, 2),
+                }
+
+            tech_score = 100.0
             reason = f"Valid {img_format} image ({width}x{height}, aspect ratio {aspect_ratio:.2f})"
-            if not is_valid_ratio:
-                reason += f" (Note: aspect ratio {aspect_ratio:.2f} deviates slightly from 16:9)"
 
             return True, tech_score, reason, {
                 "width": width,
@@ -738,8 +747,8 @@ def evaluate_composition_and_layout(
 
     # 1. Aspect Ratio check
     aspect_ratio = tech_details.get("aspect_ratio", 1.7778)
-    if not (1.60 <= aspect_ratio <= 1.90):
-        score -= 15.0
+    if not is_16_9_landscape(w, h):
+        score -= 25.0
         notes.append(f"Aspect ratio {aspect_ratio:.2f} differs from ideal 16:9 (1.78)")
 
     # 2. Subject scale check

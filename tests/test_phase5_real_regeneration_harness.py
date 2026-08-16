@@ -124,12 +124,26 @@ def test_create_attempt1_controlled_failure_package(sample_prompt_package: Gemin
     assert pkg1.blueprint.typography.headline == "BIKE LICENSE TRIAL"
 
 
-def test_dry_run_mode(capsys):
+def test_dry_run_mode(sample_prompt_package: GeminiPromptPackage, tmp_path: Path, capsys):
     """Verify dry_run executes two simulated attempts without network calls."""
+    pkg_dir = tmp_path / "prompt_packages"
+    pkg_dir.mkdir(parents=True, exist_ok=True)
+    base_pkg_path = pkg_dir / "Ey_SfwEZPR0.json"
+    base_pkg_path.write_text(sample_prompt_package.model_dump_json(), encoding="utf-8")
+
+    thumb_dir = tmp_path / "thumbnails"
+    thumb_dir.mkdir(parents=True, exist_ok=True)
+    src_thumb = thumb_dir / "Ey_SfwEZPR0.jpg"
+    src_thumb.write_bytes(b"fake_thumbnail_image")
+
     success, res = run_real_regeneration_proof(
         video_id="Ey_SfwEZPR0",
         confirm_real_gemini=False,
         dry_run=True,
+        prompt_package_dir=pkg_dir,
+        thumbnails_dir=thumb_dir,
+        generated_dir=tmp_path / "gen",
+        qa_dir=tmp_path / "qa",
     )
     assert success is True
     assert res is not None

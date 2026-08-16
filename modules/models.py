@@ -16,7 +16,7 @@ This module has zero internal dependencies and can be imported safely anywhere i
 from __future__ import annotations
 
 from enum import Enum
-from typing import Any, Dict, List, Literal, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Tuple, Union
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -188,6 +188,164 @@ class SourceAnalysis(BaseModel):
         return list(v) if isinstance(v, (list, tuple, set)) else [str(v)]
 
 
+class StoryUnderstanding(BaseModel):
+    """
+    Structured factual and narrative understanding of the video's story (Phase 21).
+    Distinguishes the video's underlying story, hook, and context from raw visual pixels.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    video_story: str = Field(..., description="What is actually happening in the video")
+    core_topic: str = Field(..., description="What the video is fundamentally about")
+    core_hook: str = Field(..., description="The most compelling reason a viewer might click")
+    viewer_curiosity: str = Field(..., description="Unanswered question or curiosity the video creates")
+    emotional_driver: Optional[str] = Field(default=None, description="Emotional drivers (e.g. curiosity, surprise, shock, achievement)")
+    primary_story_subject: str = Field(..., description="The person, object, or event that carries the story")
+    important_story_elements: list[str] = Field(default_factory=list, description="Elements necessary to communicate the story")
+    supporting_context: list[str] = Field(default_factory=list, description="Helpful supporting context (non-hero)")
+    disposable_context: list[str] = Field(default_factory=list, description="Non-essential visual clutter or background that should not dominate")
+    transformation_or_comparison: Optional[str] = Field(default=None, description="Transformation or before/after comparison if genuinely present")
+    key_event: Optional[str] = Field(default=None, description="Specific story-defining event if genuinely present")
+    factual_claims: list[str] = Field(default_factory=list, description="Verified factual claims the thumbnail must not contradict")
+    factual_boundaries: list[str] = Field(default_factory=list, description="Inventions or false implications strictly forbidden")
+
+    @field_validator(
+        "important_story_elements",
+        "supporting_context",
+        "disposable_context",
+        "factual_claims",
+        "factual_boundaries",
+        mode="before",
+    )
+    @classmethod
+    def coerce_none_to_list(cls, v: object) -> list:
+        if v is None:
+            return []
+        return list(v) if isinstance(v, (list, tuple, set)) else [str(v)]
+
+
+class TextOpportunity(BaseModel):
+    """
+    Non-prescriptive text overlay opportunity analysis (Phase 22).
+    Evaluates whether text adds value and what concept it should convey without forcing rigid styling or placement.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    should_use_text: bool = False
+    text_idea: Optional[str] = Field(default=None, description="The concept or message the text should convey")
+    suggested_text: Optional[str] = Field(default=None, description="Optional brief wording suggestion derived strictly from verified context")
+    reason: Optional[str] = Field(default=None, description="Why text is or is not recommended")
+
+
+class CreativeBrief(BaseModel):
+    """
+    Structured General-Purpose Creative Brief for Gemini (Phase 22).
+    Role: UNDERSTAND -> INTERPRET -> INFORM.
+    Does NOT prescribe exact coordinates, crop rectangles, fonts, or rigid composition.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    # 1. Narrative & Story Understanding
+    story: str = Field(..., description="What is happening in the video")
+    core_topic: str = Field(..., description="What the video is fundamentally about")
+    core_hook: str = Field(..., description="The strongest viewer-facing hook")
+    viewer_curiosity: str = Field(..., description="What should make the viewer want to click")
+    emotional_driver: Optional[str] = Field(default=None, description="Emotional response that naturally fits the story")
+
+    # 2. Visual Hierarchy & Elements
+    hero_subject: str = Field(..., description="Person, object, or event that deserves visual priority")
+    supporting_story_elements: list[str] = Field(default_factory=list, description="Additional visual elements that help explain the story")
+    non_essential_elements: list[str] = Field(default_factory=list, description="Information that can be visually de-emphasized or removed")
+
+    # 3. Dynamic Narrative Structure
+    story_relationships: list[str] = Field(default_factory=list, description="Genuinely supported relationships (e.g. before->after, action->consequence, problem->solution)")
+    visual_opportunities: list[str] = Field(default_factory=list, description="Non-mandatory visual concepts/angles that could communicate the story")
+
+    # 4. Text Direction (Non-Prescriptive)
+    text_opportunity: Optional[TextOpportunity] = None
+
+    # 5. Factual Guardrails
+    factual_must_preserve: list[str] = Field(default_factory=list, description="Authentic elements that must remain truthful")
+    factual_prohibitions: list[str] = Field(default_factory=list, description="Inventions or misleading claims strictly forbidden")
+
+    @field_validator(
+        "supporting_story_elements",
+        "non_essential_elements",
+        "story_relationships",
+        "visual_opportunities",
+        "factual_must_preserve",
+        "factual_prohibitions",
+        mode="before",
+    )
+    @classmethod
+    def coerce_none_to_list(cls, v: object) -> list:
+        if v is None:
+            return []
+        return list(v) if isinstance(v, (list, tuple, set)) else [str(v)]
+
+    @classmethod
+    def from_story_and_source(
+        cls,
+        story: StoryUnderstanding,
+        source: Optional[SourceAnalysis] = None,
+        typography: Optional[TypographyPlan] = None,
+    ) -> CreativeBrief:
+        """Helper constructor synthesizing a CreativeBrief from existing StoryUnderstanding and SourceAnalysis."""
+        relationships: list[str] = []
+        if story.transformation_or_comparison:
+            relationships.append(f"transformation: {story.transformation_or_comparison}")
+        if story.key_event:
+            relationships.append(f"key_event: {story.key_event}")
+
+        text_opp = None
+        if typography and typography.add_text:
+            text_opp = TextOpportunity(
+                should_use_text=True,
+                text_idea=typography.reason or "Reinforce video hook",
+                suggested_text=typography.headline,
+                reason=typography.reason,
+            )
+        elif typography:
+            text_opp = TextOpportunity(
+                should_use_text=False,
+                reason="Original composition communicates hook cleanly without text clutter",
+            )
+
+        must_preserve = list(story.factual_claims)
+        if source and source.tier1_immutable_assets:
+            for t1 in source.tier1_immutable_assets:
+                if t1 not in must_preserve:
+                    must_preserve.append(t1)
+
+        non_essential = list(story.disposable_context)
+        if source and source.tier3_deemphasized_or_cropped:
+            for t3 in source.tier3_deemphasized_or_cropped:
+                if t3 not in non_essential:
+                    non_essential.append(t3)
+
+        return cls(
+            story=story.video_story,
+            core_topic=story.core_topic,
+            core_hook=story.core_hook,
+            viewer_curiosity=story.viewer_curiosity,
+            emotional_driver=story.emotional_driver,
+            hero_subject=story.primary_story_subject,
+            supporting_story_elements=story.important_story_elements or story.supporting_context,
+            non_essential_elements=non_essential,
+            story_relationships=relationships,
+            visual_opportunities=[
+                f"Emphasize '{story.primary_story_subject}' to immediately communicate '{story.core_topic}'",
+                "Ensure clean separation between hero subject and supporting background context",
+            ],
+            text_opportunity=text_opp,
+            factual_must_preserve=must_preserve,
+            factual_prohibitions=story.factual_boundaries,
+        )
+
+
 class PreservationPlan(BaseModel):
     """
     Elements that must be strictly preserved from the original photograph.
@@ -215,6 +373,37 @@ class PreservationPlan(BaseModel):
         return list(v) if isinstance(v, (list, tuple, set)) else [str(v)]
 
 
+class NormalizedBBox(BaseModel):
+    """
+    Normalized spatial bounding box [0.0, 1.0] for subject or hero asset location.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    x: float = Field(..., ge=0.0, le=1.0, description="Normalized left coordinate (0.0 to 1.0)")
+    y: float = Field(..., ge=0.0, le=1.0, description="Normalized top coordinate (0.0 to 1.0)")
+    width: float = Field(..., ge=0.0, le=1.0, description="Normalized width (0.0 to 1.0)")
+    height: float = Field(..., ge=0.0, le=1.0, description="Normalized height (0.0 to 1.0)")
+
+    @model_validator(mode="after")
+    def validate_bounds(self) -> NormalizedBBox:
+        if self.x + self.width > 1.001:
+            raise ValueError(f"x + width ({self.x + self.width:.3f}) exceeds 1.0")
+        if self.y + self.height > 1.001:
+            raise ValueError(f"y + height ({self.y + self.height:.3f}) exceeds 1.0")
+        if self.width <= 0.0 or self.height <= 0.0:
+            raise ValueError("Bounding box width and height must be positive")
+        return self
+
+    def to_pixel_coords(self, img_width: int, img_height: int) -> Tuple[int, int, int, int]:
+        """Convert normalized (x, y, width, height) to pixel (x1, y1, x2, y2)."""
+        x1 = max(0, int(round(self.x * img_width)))
+        y1 = max(0, int(round(self.y * img_height)))
+        x2 = min(img_width, int(round((self.x + self.width) * img_width)))
+        y2 = min(img_height, int(round((self.y + self.height) * img_height)))
+        return (x1, y1, x2, y2)
+
+
 class CompositionRedesign(BaseModel):
     """
     Framing, cropping, and visual hierarchy adjustments for YouTube 16:9.
@@ -233,13 +422,25 @@ class CompositionRedesign(BaseModel):
     negative_space: str
     safe_text_area: Optional[str] = None
     visual_flow: str
+    hero_bbox: Optional[NormalizedBBox] = None
+    hero_asset_ids: list[str] = Field(default_factory=list)
 
-    @field_validator("critical_visible_assets", mode="before")
+    @field_validator("critical_visible_assets", "hero_asset_ids", mode="before")
     @classmethod
     def coerce_none_to_list(cls, v: object) -> list:
         if v is None:
             return []
         return list(v) if isinstance(v, (list, tuple, set)) else [str(v)]
+
+    @field_validator("hero_bbox")
+    @classmethod
+    def validate_hero_bbox(cls, v: Optional[NormalizedBBox]) -> Optional[NormalizedBBox]:
+        if v is not None:
+            if v.width <= 0.0 or v.height <= 0.0:
+                raise ValueError("hero_bbox width and height must be positive")
+            if v.width * v.height < 0.005:
+                raise ValueError("hero_bbox area is too small (< 0.5% of canvas)")
+        return v
 
 
 class VisualChanges(BaseModel):
@@ -285,8 +486,10 @@ class RedesignBlueprint(BaseModel):
 
     model_config = ConfigDict(frozen=True, populate_by_name=True)
 
-    schema_version: str = "1.1"
+    schema_version: str = "1.3"
     source: SourceAnalysis
+    story: Optional[StoryUnderstanding] = None
+    creative_brief: Optional[CreativeBrief] = None
     preservation: PreservationPlan
     composition: CompositionRedesign
     visual_changes: VisualChanges
@@ -295,6 +498,14 @@ class RedesignBlueprint(BaseModel):
     forbidden_changes: list[str] = Field(default_factory=list)
     forbidden_transformations: list[str] = Field(default_factory=list)
     gemini_prompt: str = ""
+
+    @property
+    def effective_creative_brief(self) -> Optional[CreativeBrief]:
+        if self.creative_brief is not None:
+            return self.creative_brief
+        if self.story is not None:
+            return CreativeBrief.from_story_and_source(self.story, self.source, self.typography)
+        return None
 
     @field_validator("allowed_changes", "forbidden_changes", "forbidden_transformations", mode="before")
     @classmethod
@@ -307,8 +518,20 @@ class RedesignBlueprint(BaseModel):
     def validate_no_contradictions(self) -> RedesignBlueprint:
         """
         Validate that composition, visual changes, and allowed edits do not contradict strict preservation rules.
+        Enforces Phase 10 Tier-1 semantics: Tier-1 items cannot be simultaneously marked for removal or Tier-3.
         """
         crop_lower = self.composition.recommended_crop.lower()
+        removal_verbs = ("remove", "removing", "crop out", "cropping out", "cut off", "cutting off", "eliminate", "eliminating", "delete", "deleting")
+
+        # 0. Check Tier-1 vs Tier-3 mutual exclusivity
+        if self.source.tier1_immutable_assets and self.source.tier3_deemphasized_or_cropped:
+            t3_set = {t3.strip().lower() for t3 in self.source.tier3_deemphasized_or_cropped if t3}
+            for t1 in self.source.tier1_immutable_assets:
+                t1_clean = t1.strip().lower()
+                if t1_clean in t3_set:
+                    raise ValueError(
+                        f"Contradiction: Asset '{t1}' cannot be listed in both Tier-1 (immutable) and Tier-3 (de-emphasized/cropped)."
+                    )
 
         # 1. If preserve_faces/people is True, crop cannot remove head/face
         if (self.preservation.preserve_faces or self.preservation.preserve_people) and (
@@ -337,16 +560,41 @@ class RedesignBlueprint(BaseModel):
 
         # 3. Check against Tier 1 immutable assets if explicitly declared
         if self.source.tier1_immutable_assets:
+            generic_stop_words = {
+                "the", "with", "from", "left", "right", "upper", "lower", "front", "back",
+                "side", "area", "scene", "part", "this", "that", "point", "view", "between",
+                "both", "two", "black", "white", "grey", "gray", "red", "blue", "green",
+                "dark", "light", "color", "ground", "space", "line", "detail", "details",
+                "circle", "circular", "edge", "edges", "section", "sections"
+            }
             for t1 in self.source.tier1_immutable_assets:
                 t1_clean = t1.strip().lower()
-                if t1_clean and (
-                    f"remove {t1_clean}" in crop_lower
-                    or f"crop out {t1_clean}" in crop_lower
-                    or f"cut off {t1_clean}" in crop_lower
-                ):
-                    raise ValueError(
-                        f"Contradiction: Crop recommendation removes Tier 1 immutable asset '{t1}'."
-                    )
+                if not t1_clean:
+                    continue
+
+                # Exact substring match with removal verbs
+                for verb in removal_verbs:
+                    if f"{verb} {t1_clean}" in crop_lower:
+                        raise ValueError(
+                            f"Contradiction: Crop recommendation removes Tier 1 immutable asset '{t1}'."
+                        )
+
+                # Keyword semantic match for specific distinct nouns in Tier 1
+                t1_tokens = [w for w in t1_clean.replace("'", "").replace('"', '').split() if len(w) >= 4 and w not in generic_stop_words]
+                for token in t1_tokens:
+                    for verb in removal_verbs:
+                        # e.g., "removing upper left archway" matches token "archway" from "white structural archway in foreground"
+                        pattern = f"{verb} "
+                        if pattern in crop_lower:
+                            # Look at segment after verb up to punctuation / conjunction
+                            verb_idx = crop_lower.find(pattern)
+                            while verb_idx != -1:
+                                segment = crop_lower[verb_idx + len(pattern):verb_idx + len(pattern) + 40]
+                                if token in segment:
+                                    raise ValueError(
+                                        f"Contradiction: Crop recommendation removes '{token}', which is declared in Tier-1 immutable assets ('{t1}'). If this element should be cropped or reduced, classify it as Tier-3 or Tier-2 instead of Tier-1."
+                                    )
+                                verb_idx = crop_lower.find(pattern, verb_idx + len(pattern))
 
         # 4. Rotation is forbidden unless allow_rotation is explicitly True
         if not self.composition.allow_rotation:
@@ -398,6 +646,7 @@ class ExtractedAsset(BaseModel):
     asset_dimensions: Optional[tuple[int, int]] = None  # (asset_width, asset_height)
     has_alpha: bool = False
     fallback_used: bool = False
+    is_hero: bool = False
     notes: Optional[str] = None
     reason: Optional[str] = None
 
@@ -453,8 +702,22 @@ class GeminiPromptPackage(BaseModel):
     # Structured redesign blueprint (Phase 1)
     blueprint: Optional[RedesignBlueprint] = None
 
+    # Story understanding (Phase 21)
+    story: Optional[StoryUnderstanding] = None
+
+    # Creative brief (Phase 22)
+    creative_brief: Optional[CreativeBrief] = None
+
     # Real source asset extraction manifest (Phase 2)
     asset_manifest: Optional[AssetManifest] = None
+
+    @property
+    def effective_creative_brief(self) -> Optional[CreativeBrief]:
+        if self.creative_brief is not None:
+            return self.creative_brief
+        if self.blueprint is not None:
+            return self.blueprint.effective_creative_brief
+        return None
 
     # Status and diagnostics
     status: Literal["success", "error"] = "success"
@@ -567,7 +830,7 @@ class QAReport(BaseModel):
 
 class GenerationAttemptRecord(BaseModel):
     """
-    Structured record of a single thumbnail generation and QA verification attempt.
+    Structured record of a single thumbnail generation, technical QA, and creative QA attempt.
     """
 
     model_config = ConfigDict(frozen=True, populate_by_name=True)
@@ -576,11 +839,15 @@ class GenerationAttemptRecord(BaseModel):
     prompt_package_path: str
     output_image_path: str
     qa_report_path: Optional[str] = None
+    creative_qa_report_path: Optional[str] = None
     qa_visualization_path: Optional[str] = None
     qa_status: Literal["PASS", "REVIEW", "FAIL"]
     qa_score: float
+    creative_score: Optional[float] = None
+    creative_decision: Optional[str] = None
+    thumbnail_design_type: Optional[str] = None
     failure_categories: list[str] = Field(default_factory=list)
-    action_taken: Literal["ACCEPT", "ACCEPT_REVIEW", "REGENERATE", "STOP_FAIL"]
+    action_taken: Literal["ACCEPT", "ACCEPT_REVIEW", "REGENERATE", "STOP_FAIL", "BELOW_CREATIVE_TARGET"]
     decision_reason: str
     prompt_correction: Optional[str] = None
     created_at: str
@@ -597,14 +864,251 @@ class ControllerExecutionResult(BaseModel):
 
     schema_version: str = "1.0"
     video_id: str
-    final_status: Literal["ACCEPT", "ACCEPT_REVIEW", "FAIL"]
+    final_status: Literal["ACCEPT", "ACCEPT_REVIEW", "BELOW_CREATIVE_TARGET", "FAIL"]
     selected_attempt: int
     total_attempts: int
     final_score: float
     final_qa_status: Literal["PASS", "REVIEW", "FAIL"]
+    final_creative_score: Optional[float] = None
+    final_creative_decision: Optional[str] = None
+    final_design_type: Optional[str] = None
     final_image_path: str
     attempts: list[GenerationAttemptRecord] = Field(default_factory=list)
     summary_reason: str
     completed_at: str
 
 
+# ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# Phase 6 — Creative Thumbnail Quality Judge Models
+# ---------------------------------------------------------------------------
+
+
+ThumbnailDesignType = Literal[
+    "PROFESSIONAL_YOUTUBE_THUMBNAIL",
+    "EDITED_PHOTOGRAPH_WITH_TEXT",
+    "RAW_PHOTOGRAPH",
+    "GENERIC_DESIGN",
+    "AI_OR_ARTIFICIAL_LOOK",
+    "UNCERTAIN",
+]
+
+
+class CreativeDimensionScore(BaseModel):
+    """
+    Evaluation score and qualitative diagnosis for a single creative dimension.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    score: float = Field(..., ge=0.0, le=100.0, description="Score on a 0-100 scale")
+    weight: float = Field(..., ge=0.0, le=1.0, description="Weighting factor in overall score")
+    positive_observations: list[str] = Field(default_factory=list)
+    negative_observations: list[str] = Field(default_factory=list)
+    actionable_fix: Optional[str] = None
+
+    @field_validator("score")
+    @classmethod
+    def validate_score_range(cls, v: float) -> float:
+        if not (0.0 <= v <= 100.0):
+            raise ValueError(f"Score must be between 0.0 and 100.0, got {v}")
+        return round(float(v), 2)
+
+
+class CreativeQualityGates(BaseModel):
+    """
+    Structured pass/fail results for hard creative quality gates.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    subject_dominance_pass: bool
+    composition_pass: bool
+    story_clarity_pass: bool
+    visual_impact_pass: bool
+    thumbnail_aesthetic_pass: bool
+    mobile_readability_pass: bool
+    scroll_stop_pass: bool
+    design_type_pass: bool
+    no_critical_issues_pass: bool
+    major_issues_count_pass: bool
+    overall_score_pass: bool
+    all_gates_passed: bool
+
+
+class CreativeIssue(BaseModel):
+    """
+    Specific creative defect or weakness identified by the Creative Judge.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    category: Literal[
+        "subject_dominance",
+        "composition_flow",
+        "scroll_stop_power",
+        "visual_impact",
+        "story_clarity",
+        "typography_hierarchy",
+        "asset_utilization",
+        "background_control",
+        "thumbnail_aesthetic",
+        "mobile_readability",
+    ]
+    severity: Literal["critical", "major", "minor"]
+    description: str
+    target_area: Optional[str] = None
+    correction_directive: str
+
+
+class CreativeScores(BaseModel):
+    """
+    Structured breakdown across all 10 creative evaluation dimensions.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    subject_dominance: CreativeDimensionScore
+    composition_flow: CreativeDimensionScore
+    scroll_stop_power: CreativeDimensionScore
+    visual_impact: CreativeDimensionScore
+    story_clarity: CreativeDimensionScore
+    typography_hierarchy: CreativeDimensionScore
+    asset_utilization: CreativeDimensionScore
+    background_control: CreativeDimensionScore
+    thumbnail_aesthetic: CreativeDimensionScore
+    mobile_readability: CreativeDimensionScore
+    overall_creative_score: float = Field(..., ge=0.0, le=100.0)
+
+    @field_validator("overall_creative_score")
+    @classmethod
+    def validate_overall_score(cls, v: float) -> float:
+        if not (0.0 <= v <= 100.0):
+            raise ValueError(f"overall_creative_score must be between 0.0 and 100.0, got {v}")
+        return round(float(v), 2)
+
+
+class CreativeJudgmentReport(BaseModel):
+    """
+    Comprehensive, machine-readable report evaluating thumbnail creative quality.
+
+    Persisted deterministically to ``data/qa/{video_id}/creative_qa_report.json``
+    and ``data/qa/{video_id}/attempt_00X/creative_qa_report.json``.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    schema_version: str = "1.1"
+    video_id: str
+    attempt_number: int = 1
+    candidate_image_path: str
+    source_image_path: str
+    created_at: str
+
+    decision: Literal["ACCEPT", "REGENERATE", "REVIEW"]
+    thumbnail_design_type: ThumbnailDesignType = "PROFESSIONAL_YOUTUBE_THUMBNAIL"
+    scores: CreativeScores
+    quality_gates: Optional[CreativeQualityGates] = None
+    critical_issue_count: int = 0
+    major_issue_count: int = 0
+    minor_issue_count: int = 0
+    acceptance_blockers: list[str] = Field(default_factory=list)
+    strengths: list[str] = Field(default_factory=list)
+    issues: list[CreativeIssue] = Field(default_factory=list)
+    correction_priorities: list[str] = Field(default_factory=list)
+    creative_correction_prompt: Optional[str] = None
+
+
+# ---------------------------------------------------------------------------
+# Phase 12 — Pre-Gemini Composition Engine Models
+# ---------------------------------------------------------------------------
+
+
+class CompositionMetadata(BaseModel):
+    """
+    Deterministic tracking metadata for Pre-Gemini Composition Engine (Phase 12).
+    Persisted to data/compositions/<video_id>/composition_metadata.json.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    schema_version: str = "1.0"
+    video_id: str
+    source_dimensions: Tuple[int, int]
+    crop_rectangle: Tuple[int, int, int, int]  # (x1, y1, x2, y2) in source pixels
+    output_dimensions: Tuple[int, int] = (1280, 720)
+    hero_bbox: Optional[NormalizedBBox] = None
+    hero_area_ratio: float
+    target_hero_dominance_range: Tuple[float, float] = (0.55, 0.70)
+    preserved_tier1_assets: list[str] = Field(default_factory=list)
+    removed_tier3_regions: list[str] = Field(default_factory=list)
+    negative_space_region: Optional[str] = None
+    composition_status: Literal["SUCCESS", "COMPOSITION_REVIEW", "FALLBACK_ORIGINAL"]
+    composition_path: str
+    created_at: str
+
+
+# ---------------------------------------------------------------------------
+# Phase 15 — Native Thumbnail Compositor Models
+# ---------------------------------------------------------------------------
+
+BackgroundMode = Literal["BACKGROUND_ORIGINAL", "BACKGROUND_DARKEN", "BACKGROUND_BLUR"]
+
+
+class NativeCompositorParams(BaseModel):
+    """
+    Configurable art-direction parameters for the Native Thumbnail Compositor (Phase 15).
+    Allows fine-grained deterministic adjustments from Creative QA feedback.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    background_mode: BackgroundMode = "BACKGROUND_BLUR"
+    background_dim_factor: float = Field(default=0.80, ge=0.0, le=1.0)
+    background_blur_radius: float = Field(default=16.0, ge=0.0, le=64.0)
+    hero_scale_factor: float = Field(default=1.0, ge=0.5, le=2.0)
+    hero_position_offset: Tuple[int, int] = (0, 0)  # (dx, dy) in pixels
+    headline_text: Optional[str] = None
+    headline_font_name: str = "impact"
+    headline_font_size: int = Field(default=72, ge=24, le=160)
+    headline_color: str = "#FFFFFF"
+    stroke_color: str = "#000000"
+    stroke_width: int = Field(default=4, ge=0, le=20)
+    shadow_offset: Tuple[int, int] = (4, 4)
+    shadow_color: str = "#000000"
+    shadow_blur: float = Field(default=4.0, ge=0.0, le=20.0)
+    text_placement_anchor: Optional[str] = None  # e.g. "top_right", "top_left", "top_center", "bottom_right"
+    add_text_backing_box: bool = False
+    backing_box_color: str = "rgba(0,0,0,0.4)"
+    contrast_factor: float = Field(default=1.15, ge=0.5, le=2.0)
+    brightness_factor: float = Field(default=1.02, ge=0.5, le=2.0)
+    saturation_factor: float = Field(default=1.20, ge=0.5, le=2.0)
+    sharpness_factor: float = Field(default=1.25, ge=0.5, le=3.0)
+    add_vignette: bool = True
+    vignette_strength: float = Field(default=0.25, ge=0.0, le=1.0)
+
+
+class NativeCompositionMetadata(BaseModel):
+    """
+    Deterministic tracking metadata for Native Thumbnail Compositor (Phase 15).
+    Persisted to data/compositions/<video_id>/native_composition_metadata.json.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    schema_version: str = "1.0"
+    video_id: str
+    canvas_dimensions: Tuple[int, int] = (1280, 720)
+    hero_bbox: Optional[NormalizedBBox] = None
+    hero_scale: float
+    hero_position: str
+    background_mode: str
+    headline: Optional[str] = None
+    headline_bbox: Optional[Tuple[int, int, int, int]] = None  # (x1, y1, x2, y2)
+    typography_settings: dict = Field(default_factory=dict)
+    contrast_settings: dict = Field(default_factory=dict)
+    saturation_settings: dict = Field(default_factory=dict)
+    preserved_tier1_assets: list[str] = Field(default_factory=list)
+    cutout_used: bool = False
+    output_path: str
+    created_at: str

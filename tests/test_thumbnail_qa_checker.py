@@ -206,16 +206,17 @@ def test_validate_generated_image_blank_rejection(tmp_path: Path):
 
 
 def test_validate_generated_image_aspect_ratio_tolerance(tmp_path: Path):
-    """Verify reasonable aspect ratio deviation is tolerated with minor score adjustment."""
+    """Verify non-16:9 aspect ratio (e.g. 1:1 square) fails canvas contract validation."""
     img_p = tmp_path / "non_standard_ratio.png"
-    img = np.ones((720, 720, 3), dtype=np.uint8) * 100  # 1:1 ratio
+    img = np.ones((720, 720, 3), dtype=np.uint8) * 100  # 1:1 square ratio
     img[100:300, 100:300] = (200, 50, 50)
     cv2.imwrite(str(img_p), img)
 
     is_valid, score, reason, details = validate_generated_image_technical(img_p, min_size_bytes=100)
-    assert is_valid is True
-    assert score == 75.0
+    assert is_valid is False
+    assert score == 0.0
     assert details["aspect_ratio"] == 1.0
+    assert "Canvas contract violation" in reason
 
 
 # ---------------------------------------------------------------------------

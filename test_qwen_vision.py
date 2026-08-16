@@ -107,100 +107,36 @@ def main():
     with open(thumbnail_path, "rb") as f:
         image_bytes = f.read()
 
-    image_base64 = base64.b64encode(image_bytes).decode("utf-8")
+    from modules.qwen_thumbnail_prompt import generate_gemini_prompt
 
-    # --------------------------------------------------------
-    # User instruction
-    # --------------------------------------------------------
-
-    user_prompt = build_qwen_user_prompt(video_title=VIDEO_TITLE)
-
-    # --------------------------------------------------------
-    # Qwen call
-    # --------------------------------------------------------
-
-    try:
-        response = ollama.chat(
-            model=MODEL,
-            messages=[
-                {
-                    "role": "system",
-                    "content": BLUEPRINT_SYSTEM_PROMPT,
-                },
-                {
-                    "role": "user",
-                    "content": user_prompt,
-                    "images": [image_base64],
-                },
-            ],
-            options={
-                "num_predict": 2048,
-                "temperature": 0.2,
-            },
-        )
-
-    except Exception as e:
-        print("=" * 70)
-        print("QWEN ERROR")
-        print("=" * 70)
-        print()
-        print(str(e))
-        print()
-        return
-
-    # --------------------------------------------------------
-    # Extract response content
-    # --------------------------------------------------------
-
-    content = ""
-    try:
-        content = response["message"]["content"]
-    except Exception:
-        pass
-
-    if not content:
-        try:
-            content = response.message.content
-        except Exception:
-            pass
-
-    if not content or not content.strip():
-        print("=" * 70)
-        print("[NO FINAL CONTENT RETURNED]")
-        print("=" * 70)
-        print()
-        print("Raw response:")
-        print(response)
-        return
-
-    # --------------------------------------------------------
-    # Validate and Parse Blueprint
-    # --------------------------------------------------------
-
-    is_valid, blueprint, err = extract_redesign_blueprint(content)
+    print("Running generate_gemini_prompt on Ey_SfwEZPR0...")
+    pkg = generate_gemini_prompt(
+        video_id="Ey_SfwEZPR0",
+        video_title="Bike license trial nepal | trial 8 test | bike trial pass kasari garne | motorcycle trial tips",
+        thumbnail_path=thumbnail_path,
+        package_dir=PROJECT_ROOT / "data" / "prompt_packages",
+        force_refresh=True,
+    )
 
     print("=" * 70)
     print("QWEN REDESIGN BLUEPRINT RESULT")
     print("=" * 70)
     print()
 
-    if is_valid and blueprint is not None:
+    if pkg and pkg.blueprint:
+        bp = pkg.blueprint
         print("VALID BLUEPRINT EXTRACTED SUCCESSFULLY:")
-        print(json.dumps(blueprint.model_dump(), indent=2))
+        print(json.dumps(bp.model_dump(), indent=2))
         print("\n" + "=" * 70)
-        print("STRUCTURED BLUEPRINT GEMINI PROMPT:")
+        print(f"Hero BBox        : {bp.composition.hero_bbox}")
+        print(f"Hero Asset IDs   : {bp.composition.hero_asset_ids}")
         print("=" * 70)
-        print(blueprint.gemini_prompt)
-
-        print("\n" + "=" * 70)
-        print("COMPILED AUTHORITATIVE GEMINI PROMPT (compile_gemini_prompt_from_blueprint):")
+        print("COMPILED AUTHORITATIVE GEMINI PROMPT:")
         print("=" * 70)
-        compiled_prompt = compile_gemini_prompt_from_blueprint(blueprint)
+        compiled_prompt = compile_gemini_prompt_from_blueprint(bp, pre_composed=True)
         print(compiled_prompt)
     else:
-        print(f"FAILED TO EXTRACT VALID BLUEPRINT: {err}")
-        print("RAW CONTENT:")
-        print(content)
+        print("FAILED TO GENERATE PROMPT PACKAGE")
 
     print()
     print("=" * 70)

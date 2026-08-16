@@ -1,0 +1,117 @@
+{
+  "video_id": "dQw4w9WgXcQ",
+  "thumbnail_path": "D:\\Afsar\\app development\\AI Thumbnail Studio\\data\\thumbnails\\dQw4w9WgXcQ.jpg",
+  "video_title": "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)",
+  "model": "qwen3-vl:8b-instruct",
+  "prompt_version": "v5",
+  "gemini_prompt": "You are an expert professional YouTube thumbnail designer.\n\n==================================================\nSOURCE IMAGE REFERENCE & CREATIVE AUTHORITY\n==================================================\nStudy the supplied original thumbnail together with the verified video information and story brief.\nThe supplied original thumbnail is a FACTUAL VISUAL REFERENCE for authentic subject appearance, physical details, and genuine scene context.\nIt is NOT a composition template, fixed layout, required crop, or typography arrangement.\nYou have complete creative authority to substantially redesign the visual composition, framing, crop, subject scale, visual hierarchy, lighting, contrast, color grading, and negative space to achieve the strongest YouTube thumbnail.\n\n==================================================\nVIDEO INFORMATION & STORY UNDERSTANDING\n==================================================\nVideo Title: Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)\nChannel / Story Context: [♪♪♪] ♪ We're no strangers to love ♪ ♪ You know the rules and so do I ♪ ♪ A full commitment's what I'm thinking of ♪ ♪ You wouldn't get this from any other guy ♪ ♪ I just wanna tell you how I'm feeling ♪ ♪ Gotta make you understand ♪ ♪ Never gonna give you up ♪ ♪ Never gonna let you down ♪ ♪ Never gonna run around and desert you ♪ ♪ Never gonna make you cry ♪ ♪ Never gonna say goodbye ♪ ♪ Never...\n\nVisual Subject from Source Reference:\n- Primary Subject: Rick Astley, a male singer with reddish-brown hair, wearing a black blazer over a white and black striped shirt, singing into a vintage-style microphone.\n- Key Objects: vintage-style microphone, background window-like structure\n- Scene Context: indoor studio setting with soft lighting, faint window-like patterns in the background\n\n==================================================\nCREATIVE OBJECTIVE & DESIGN PRINCIPLES\n==================================================\nFirst understand what the video is actually about and identify the core visual story.\nIndependently redesign the thumbnail into the strongest professional YouTube thumbnail that makes viewers immediately understand the video's subject and want to click.\nYou have creative freedom to redesign the composition.\nDecide independently:\n- which visual elements should dominate\n- what should be cropped\n- how subjects should be framed\n- how large important subjects should appear\n- what background treatment is appropriate\n- whether typography is useful\n- what short text, if any, should appear\n- where typography should be placed\n- what visual hierarchy is strongest\n- what color and contrast treatment is appropriate\n- what overall thumbnail style best communicates the story\nDo not simply retouch the original photograph or add text to the original image; create a genuinely redesigned YouTube thumbnail.\nThe result should look intentionally designed for YouTube, not like an ordinary photograph with text added.\nYou are responsible for deciding the creative solution.\n\n==================================================\nFACTUAL BOUNDARIES\n==================================================\nUse the original image as factual visual reference and the title and context as story context.\nPreserve the authentic identity and real physical appearance of important subjects when they are used.\nPreserve the authentic real details of 'Rick Astley's face and upper body', 'vintage-style microphone'.\nDo not invent false events, unrelated people, unsupported objects, or misleading claims.\nNon-essential background elements and visual clutter may be freely cropped, simplified, or de-emphasized.\n\n==================================================\nCANVAS SPECIFICATION\n==================================================\nTarget canvas: 1280x720 16:9 widescreen landscape.",
+  "created_at": "2026-08-15T13:32:55.841292+00:00",
+  "blueprint": {
+    "schema_version": "1.3",
+    "source": {
+      "title": "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)",
+      "thumbnail_type": "general",
+      "primary_subject": "Rick Astley, a male singer with reddish-brown hair, wearing a black blazer over a white and black striped shirt, singing into a vintage-style microphone.",
+      "secondary_subjects": [],
+      "important_objects": [
+        "vintage-style microphone",
+        "background window-like structure"
+      ],
+      "important_environment": [
+        "indoor studio setting with soft lighting",
+        "faint window-like patterns in the background"
+      ],
+      "existing_text": null,
+      "uncertainties": [],
+      "tier1_immutable_assets": [
+        "Rick Astley's face and upper body",
+        "vintage-style microphone"
+      ],
+      "tier2_preserve_if_useful": [],
+      "tier3_deemphasized_or_cropped": [
+        "faint background window-like patterns",
+        "soft ambient lighting effects"
+      ]
+    },
+    "story": null,
+    "creative_brief": null,
+    "preservation": {
+      "preserve_people": true,
+      "preserve_faces": true,
+      "preserve_identity": true,
+      "preserve_clothing": true,
+      "preserve_main_objects": true,
+      "preserve_vehicles": false,
+      "preserve_scene_context": true,
+      "preserve_original_relationships": true,
+      "source_immutable_rules": [
+        "Keep exact person identity, facial features, and clothing unchanged",
+        "Keep exact microphone model and position unchanged"
+      ],
+      "notes": "All visual elements must remain authentic to the original video. No alterations to Rick Astley's appearance or the microphone are permitted."
+    },
+    "composition": {
+      "current_problem": "The original thumbnail has a split composition with text on the left and Rick Astley on the right. The text area is visually dominant, which may reduce the hero subject's prominence. The background is slightly cluttered with faint window-like patterns.",
+      "recommended_crop": "Crop the image to focus on Rick Astley and the microphone, removing the faint background patterns and reducing the text area to a smaller, less dominant section on the left. This will maximize the hero subject's scale while preserving all Tier 1 critical visible assets.",
+      "critical_visible_assets": [],
+      "allow_rotation": false,
+      "subject_position": "Center-right",
+      "subject_scale": "Prominent in frame",
+      "negative_space": "Left side for text placement",
+      "safe_text_area": null,
+      "visual_flow": "Viewer's eye is drawn to Rick Astley's face and the microphone first, then moves to the text on the left.",
+      "hero_bbox": null,
+      "hero_asset_ids": []
+    },
+    "visual_changes": {
+      "lighting": "Enhance natural lighting on Rick Astley's face and the microphone to make them stand out.",
+      "contrast": "Increase contrast between Rick Astley and the background to improve visual separation.",
+      "color": "Apply natural color grading to enhance skin tones and clothing colors without oversaturation.",
+      "background": "Darken and soften the background to reduce clutter and emphasize the hero subject.",
+      "depth_of_field": "Apply subtle background blur to isolate Rick Astley and the microphone.",
+      "sharpening": "Sharpen Rick Astley's facial features and the microphone details for clarity.",
+      "allow_rim_lighting": false
+    },
+    "typography": {
+      "add_text": true,
+      "headline": "RICK ASTLEY",
+      "secondary_text": "NEVER GONNA GIVE YOU UP",
+      "placement": "Top-left negative space",
+      "style": "Bold white sans-serif font with black outline and subtle shadow",
+      "reason": "Text is placed in a non-intrusive area to avoid obscuring the hero subject. The bold font and shadow enhance readability against the background."
+    },
+    "allowed_changes": [
+      "Crop and reframe without removing Tier 1 critical visible assets",
+      "De-emphasize or crop Tier 3 background clutter",
+      "Natural exposure and contrast adjustment",
+      "Natural color grading optimized for mobile",
+      "Subtle background softening and depth separation"
+    ],
+    "forbidden_changes": [
+      "different faces or identities",
+      "different people or bodies",
+      "different clothing",
+      "different main vehicle",
+      "invented objects, props, or events",
+      "unsupported clickbait claims",
+      "cartoon or CGI styling"
+    ],
+    "forbidden_transformations": [
+      "image rotation or tilt",
+      "artificial rim lighting or glowing outlines",
+      "face regeneration or beautification",
+      "recreating the scene from scratch",
+      "removing any Tier 1 immutable asset"
+    ],
+    "gemini_prompt": "You are an expert professional YouTube thumbnail designer.\n\n==================================================\nSOURCE IMAGE REFERENCE & CREATIVE AUTHORITY\n==================================================\nStudy the supplied original thumbnail together with the verified video information and story brief.\nThe supplied original thumbnail is a FACTUAL VISUAL REFERENCE for authentic subject appearance, physical details, and genuine scene context.\nIt is NOT a composition template, fixed layout, required crop, or typography arrangement.\nYou have complete creative authority to substantially redesign the visual composition, framing, crop, subject scale, visual hierarchy, lighting, contrast, color grading, and negative space to achieve the strongest YouTube thumbnail.\n\n==================================================\nVIDEO INFORMATION & STORY UNDERSTANDING\n==================================================\nVideo Title: Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)\nChannel / Story Context: [♪♪♪] ♪ We're no strangers to love ♪ ♪ You know the rules and so do I ♪ ♪ A full commitment's what I'm thinking of ♪ ♪ You wouldn't get this from any other guy ♪ ♪ I just wanna tell you how I'm feeling ♪ ♪ Gotta make you understand ♪ ♪ Never gonna give you up ♪ ♪ Never gonna let you down ♪ ♪ Never gonna run around and desert you ♪ ♪ Never gonna make you cry ♪ ♪ Never gonna say goodbye ♪ ♪ Never...\n\nVisual Subject from Source Reference:\n- Primary Subject: Rick Astley, a male singer with reddish-brown hair, wearing a black blazer over a white and black striped shirt, singing into a vintage-style microphone.\n- Key Objects: vintage-style microphone, background window-like structure\n- Scene Context: indoor studio setting with soft lighting, faint window-like patterns in the background\n\n==================================================\nCREATIVE OBJECTIVE & DESIGN PRINCIPLES\n==================================================\nFirst understand what the video is actually about and identify the core visual story.\nIndependently redesign the thumbnail into the strongest professional YouTube thumbnail that makes viewers immediately understand the video's subject and want to click.\nYou have creative freedom to redesign the composition.\nDecide independently:\n- which visual elements should dominate\n- what should be cropped\n- how subjects should be framed\n- how large important subjects should appear\n- what background treatment is appropriate\n- whether typography is useful\n- what short text, if any, should appear\n- where typography should be placed\n- what visual hierarchy is strongest\n- what color and contrast treatment is appropriate\n- what overall thumbnail style best communicates the story\nDo not simply retouch the original photograph or add text to the original image; create a genuinely redesigned YouTube thumbnail.\nThe result should look intentionally designed for YouTube, not like an ordinary photograph with text added.\nYou are responsible for deciding the creative solution.\n\n==================================================\nFACTUAL BOUNDARIES\n==================================================\nUse the original image as factual visual reference and the title and context as story context.\nPreserve the authentic identity and real physical appearance of important subjects when they are used.\nPreserve the authentic real details of 'Rick Astley's face and upper body', 'vintage-style microphone'.\nDo not invent false events, unrelated people, unsupported objects, or misleading claims.\nNon-essential background elements and visual clutter may be freely cropped, simplified, or de-emphasized.\n\n==================================================\nCANVAS SPECIFICATION\n==================================================\nTarget canvas: 1280x720 16:9 widescreen landscape."
+  },
+  "story": null,
+  "creative_brief": null,
+  "asset_manifest": null,
+  "status": "success",
+  "error_message": null,
+  "duration_seconds": 109.6911,
+  "video_description": "The official video for “Never Gonna Give You Up” by Rick Astley. \n\nNever: The Autobiography 📚 OUT NOW! \nFollow this link to get your copy and listen to Rick’s ‘Never’ playlist ❤️ #RickAstleyNever\nhttps://linktr.ee/rickastleynever\n\n“Never Gonna Give You Up” was a global smash on its release in July 1987, topping the charts in 25 countries including Rick’s native UK and the US Billboard Hot 100.  It also won the Brit Award for Best single in 1988. Stock Aitken and Waterman wrote and produced the track which was the lead-off single and lead track from Rick’s debut LP “Whenever You Need Somebody”.  The album was itself a UK number one and would go on to sell over 15 million copies worldwide.\n\nThe legendary video was directed by Simon West – who later went on to make Hollywood blockbusters such as Con Air, Lara Croft – Tomb Raider and The Expendables 2.  The video passed the 1bn YouTube views milestone on 28 July 2021.\n\nSubscribe to the official Rick Astley YouTube channel: https://RickAstley.lnk.to/YTSubID\n\nFollow Rick Astley:\nFacebook: https://RickAstley.lnk.to/FBFollowID \nTwitter: https://RickAstley.lnk.to/TwitterID \nInstagram: https://RickAstley.lnk.to/InstagramID \nWebsite: https://RickAstley.lnk.to/storeID \nTikTok: https://RickAstley.lnk.to/TikTokID\n\nListen to Rick Astley:\nSpotify: https://RickAstley.lnk.to/SpotifyID \nApple Music: https://RickAstley.lnk.to/AppleMusicID \nAmazon Music: https://RickAstley.lnk.to/AmazonMusicID \nDeezer: https://RickAstley.lnk.to/DeezerID \n\nLyrics:\nWe’re no strangers to love\nYou know the rules and so do I\nA full commitment’s what I’m thinking of\nYou wouldn’t get this from any other guy\n\nI just wanna tell you how I’m feeling\nGotta make you understand\n\nNever gonna give you up\nNever gonna let you down\nNever gonna run around and desert you\nNever gonna make you cry\nNever gonna say goodbye\nNever gonna tell a lie and hurt you\n\nWe’ve known each other for so long\nYour heart’s been aching but you’re too shy to say it\nInside we both know what’s been going on\nWe know the game and we’re gonna play it\n\nAnd if you ask me how I’m feeling\nDon’t tell me you’re too blind to see\n\nNever gonna give you up\nNever gonna let you down\nNever gonna run around and desert you\nNever gonna make you cry\nNever gonna say goodbye\nNever gonna tell a lie and hurt you\n\n#RickAstley #NeverGonnaGiveYouUp #WheneverYouNeedSomebody #OfficialMusicVideo",
+  "has_transcript": true,
+  "raw_response": "{\n  \"source\": {\n    \"title\": \"Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)\",\n    \"primary_subject\": \"Rick Astley, a male singer with reddish-brown hair, wearing a black blazer over a white and black striped shirt, singing into a vintage-style microphone.\",\n    \"secondary_subjects\": [],\n    \"important_objects\": [\"vintage-style microphone\", \"background window-like structure\"],\n    \"important_environment\": [\"indoor studio setting with soft lighting\", \"faint window-like patterns in the background\"],\n    \"tier1_immutable_assets\": [\n      \"Rick Astley's face and upper body\",\n      \"vintage-style microphone\"\n    ],\n    \"tier2_preserve_if_useful\": [],\n    \"tier3_deemphasized_or_cropped\": [\n      \"faint background window-like patterns\",\n      \"soft ambient lighting effects\"\n    ]\n  },\n  \"preservation\": {\n    \"preserve_people\": true,\n    \"preserve_faces\": true,\n    \"preserve_identity\": true,\n    \"preserve_clothing\": true,\n    \"preserve_main_objects\": true,\n    \"preserve_vehicles\": false,\n    \"preserve_scene_context\": true,\n    \"preserve_original_relationships\": true,\n    \"source_immutable_rules\": [\n      \"Keep exact person identity, facial features, and clothing unchanged\",\n      \"Keep exact microphone model and position unchanged\"\n    ],\n    \"notes\": \"All visual elements must remain authentic to the original video. No alterations to Rick Astley's appearance or the microphone are permitted.\"\n  },\n  \"composition\": {\n    \"current_problem\": \"The original thumbnail has a split composition with text on the left and Rick Astley on the right. The text area is visually dominant, which may reduce the hero subject's prominence. The background is slightly cluttered with faint window-like patterns.\",\n    \"recommended_crop\": \"Crop the image to focus on Rick Astley and the microphone, removing the faint background patterns and reducing the text area to a smaller, less dominant section on the left. This will maximize the hero subject's scale while preserving all Tier 1 critical visible assets.\",\n    \"subject_position\": \"Center-right\",\n    \"subject_scale\": \"Prominent in frame\",\n    \"negative_space\": \"Left side for text placement\",\n    \"visual_flow\": \"Viewer's eye is drawn to Rick Astley's face and the microphone first, then moves to the text on the left.\"\n  },\n  \"visual_changes\": {\n    \"lighting\": \"Enhance natural lighting on Rick Astley's face and the microphone to make them stand out.\",\n    \"contrast\": \"Increase contrast between Rick Astley and the background to improve visual separation.\",\n    \"color\": \"Apply natural color grading to enhance skin tones and clothing colors without oversaturation.\",\n    \"background\": \"Darken and soften the background to reduce clutter and emphasize the hero subject.\",\n    \"depth_of_field\": \"Apply subtle background blur to isolate Rick Astley and the microphone.\",\n    \"sharpening\": \"Sharpen Rick Astley's facial features and the microphone details for clarity.\",\n    \"allow_rim_lighting\": false\n  },\n  \"typography\": {\n    \"add_text\": true,\n    \"headline\": \"RICK ASTLEY\",\n    \"secondary_text\": \"NEVER GONNA GIVE YOU UP\",\n    \"placement\": \"Top-left negative space\",\n    \"style\": \"Bold white sans-serif font with black outline and subtle shadow\",\n    \"reason\": \"Text is placed in a non-intrusive area to avoid obscuring the hero subject. The bold font and shadow enhance readability against the background.\"\n  },\n  \"allowed_changes\": [\n    \"Crop and reframe without removing Tier 1 critical visible assets\",\n    \"De-emphasize or crop Tier 3 background clutter\",\n    \"Natural exposure and contrast adjustment\",\n    \"Natural color grading optimized for mobile\",\n    \"Subtle background softening and depth separation\"\n  ],\n  \"forbidden_changes\": [\n    \"different faces or identities\",\n    \"different people or bodies\",\n    \"different clothing\",\n    \"different main vehicle\",\n    \"invented objects, props, or events\",\n    \"unsupported clickbait claims\",\n    \"cartoon or CGI styling\"\n  ],\n  \"forbidden_transformations\": [\n    \"image rotation or tilt\",\n    \"artificial rim lighting or glowing outlines\",\n    \"face regeneration or beautification\",\n    \"recreating the scene from scratch\",\n    \"removing any Tier 1 immutable asset\"\n  ],\n  \"gemini_prompt\": \"Photographically edit the original thumbnail to enhance Rick Astley's prominence. Crop the image to focus on Rick Astley and the microphone, removing faint background patterns. Darken and soften the background to reduce clutter. Enhance natural lighting on Rick Astley's face and the microphone. Increase contrast between Rick Astley and the background. Apply natural color grading to enhance skin tones and clothing colors. Sharpen Rick Astley's facial features and the microphone details. Add text 'RICK ASTLEY' and 'NEVER GONNA GIVE YOU UP' in bold white sans-serif font with black outline and subtle shadow in the top-left negative space. Ensure no artificial rim lighting or face regeneration. Preserve Rick Astley's exact identity, facial features, and clothing. Preserve the exact microphone model and position. Do not rotate the image.\"\n}"
+}

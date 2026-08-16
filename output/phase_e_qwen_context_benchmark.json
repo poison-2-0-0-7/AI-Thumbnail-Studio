@@ -1,0 +1,1011 @@
+{
+  "video_id": "Ey_SfwEZPR0",
+  "timestamp": "2026-08-16T09:22:16.476896+00:00",
+  "summary": [
+    {
+      "context_size": 16384,
+      "avg_wall_s": 136.52,
+      "avg_load_s": 50.76,
+      "avg_prompt_eval_s": 8.56,
+      "avg_generation_s": 77.02,
+      "avg_tokens_per_second": 12.81,
+      "avg_output_tokens": 986.5,
+      "avg_vram_mb": 918.5,
+      "run1": {
+        "wall_duration_s": 111.3418,
+        "ollama_total_s": 111.3257,
+        "load_s": 29.0812,
+        "prompt_eval_s": 6.1536,
+        "eval_s": 75.9295,
+        "prompt_eval_tokens": 5545,
+        "eval_tokens": 988,
+        "prompt_tokens_per_second": 901.1,
+        "generation_tokens_per_second": 13.01
+      },
+      "run2": {
+        "wall_duration_s": 161.702,
+        "ollama_total_s": 161.6984,
+        "load_s": 72.4441,
+        "prompt_eval_s": 10.9614,
+        "eval_s": 78.1088,
+        "prompt_eval_tokens": 5545,
+        "eval_tokens": 985,
+        "prompt_tokens_per_second": 505.86,
+        "generation_tokens_per_second": 12.61
+      },
+      "run1_ps": "",
+      "run2_ps": ""
+    },
+    {
+      "context_size": 12288,
+      "avg_wall_s": 100.53,
+      "avg_load_s": 34.89,
+      "avg_prompt_eval_s": 3.03,
+      "avg_generation_s": 62.42,
+      "avg_tokens_per_second": 15.73,
+      "avg_output_tokens": 982.0,
+      "avg_vram_mb": 7745.0,
+      "run1": {
+        "wall_duration_s": 142.6803,
+        "ollama_total_s": 142.6748,
+        "load_s": 69.0817,
+        "prompt_eval_s": 5.9594,
+        "eval_s": 67.4324,
+        "prompt_eval_tokens": 5545,
+        "eval_tokens": 1060,
+        "prompt_tokens_per_second": 930.47,
+        "generation_tokens_per_second": 15.72
+      },
+      "run2": {
+        "wall_duration_s": 58.3721,
+        "ollama_total_s": 58.3681,
+        "load_s": 0.6902,
+        "prompt_eval_s": 0.0926,
+        "eval_s": 57.4088,
+        "prompt_eval_tokens": 5545,
+        "eval_tokens": 904,
+        "prompt_tokens_per_second": 59863.75,
+        "generation_tokens_per_second": 15.75
+      },
+      "run1_ps": "qwen3-vl:8b-instruct    0533d74300e4    7.5 GB    26%/74% CPU/GPU    12288      4 minutes from now",
+      "run2_ps": "qwen3-vl:8b-instruct    0533d74300e4    7.5 GB    26%/74% CPU/GPU    12288      4 minutes from now"
+    },
+    {
+      "context_size": 8192,
+      "avg_wall_s": 57.92,
+      "avg_load_s": 5.18,
+      "avg_prompt_eval_s": 2.79,
+      "avg_generation_s": 49.78,
+      "avg_tokens_per_second": 20.33,
+      "avg_output_tokens": 1012.0,
+      "avg_vram_mb": 7797.0,
+      "run1": {
+        "wall_duration_s": 66.3965,
+        "ollama_total_s": 66.3931,
+        "load_s": 9.6479,
+        "prompt_eval_s": 5.4956,
+        "eval_s": 51.062,
+        "prompt_eval_tokens": 5545,
+        "eval_tokens": 1045,
+        "prompt_tokens_per_second": 1009.0,
+        "generation_tokens_per_second": 20.47
+      },
+      "run2": {
+        "wall_duration_s": 49.4502,
+        "ollama_total_s": 49.4455,
+        "load_s": 0.7042,
+        "prompt_eval_s": 0.0788,
+        "eval_s": 48.4899,
+        "prompt_eval_tokens": 5545,
+        "eval_tokens": 979,
+        "prompt_tokens_per_second": 70388.57,
+        "generation_tokens_per_second": 20.19
+      },
+      "run1_ps": "qwen3-vl:8b-instruct    0533d74300e4    6.9 GB    20%/80% CPU/GPU    8192       4 minutes from now",
+      "run2_ps": "qwen3-vl:8b-instruct    0533d74300e4    6.9 GB    20%/80% CPU/GPU    8192       4 minutes from now"
+    }
+  ],
+  "detailed_runs": {
+    "16384": [
+      {
+        "context_size": 16384,
+        "run_index": 1,
+        "video_id": "Ey_SfwEZPR0",
+        "is_valid_schema": true,
+        "validation_error": null,
+        "blueprint_json": {
+          "schema_version": "1.3",
+          "source": {
+            "title": "Bike license trial nepal",
+            "thumbnail_type": "general",
+            "primary_subject": "A woman with dark hair tied back, wearing a pink top and checkered pants, riding a black motorcycle.",
+            "secondary_subjects": [],
+            "important_objects": [
+              "Black motorcycle",
+              "Orange traffic cones",
+              "Yellow painted circular line on ground"
+            ],
+            "important_environment": [
+              "Gravel or dirt ground",
+              "Low stone wall with green vegetation behind",
+              "Distant person in white clothing"
+            ],
+            "existing_text": null,
+            "uncertainties": [],
+            "tier1_immutable_assets": [
+              "Woman's face and upper body",
+              "Black motorcycle with visible handlebars and front wheel"
+            ],
+            "tier2_preserve_if_useful": [
+              "Orange traffic cones",
+              "Yellow painted circular line",
+              "Distant person in white clothing (if useful for context)"
+            ],
+            "tier3_deemphasized_or_cropped": [
+              "Empty space around the circular line",
+              "Background vegetation and stone wall",
+              "Distant person in white clothing (if distracting)"
+            ]
+          },
+          "story": null,
+          "creative_brief": null,
+          "preservation": {
+            "preserve_people": true,
+            "preserve_faces": true,
+            "preserve_identity": true,
+            "preserve_clothing": true,
+            "preserve_main_objects": true,
+            "preserve_vehicles": true,
+            "preserve_scene_context": true,
+            "preserve_original_relationships": true,
+            "source_immutable_rules": [
+              "Keep exact person, face, and clothing unchanged",
+              "Keep exact motorcycle make, model, and key parts unchanged"
+            ],
+            "notes": "Ensure the woman's face and motorcycle remain fully visible and unaltered."
+          },
+          "composition": {
+            "current_problem": "Original thumbnail has excessive empty space and background clutter, reducing hero subject prominence.",
+            "recommended_crop": "Crop to focus on the woman and motorcycle, removing background clutter and empty space around the circular line.",
+            "critical_visible_assets": [],
+            "allow_rotation": false,
+            "subject_position": "Center-left",
+            "subject_scale": "Prominent in frame",
+            "negative_space": "Clean negative space created by cropping out background clutter.",
+            "safe_text_area": null,
+            "visual_flow": "Viewer's eye moves from the woman's face to the motorcycle, then to the traffic cones and circular line.",
+            "hero_bbox": null,
+            "hero_asset_ids": []
+          },
+          "visual_changes": {
+            "lighting": "Natural exposure correction to enhance subject clarity.",
+            "contrast": "Increase contrast between subject and background to improve visibility.",
+            "color": "Natural color grading optimized for mobile viewing.",
+            "background": "Darken and soften background to emphasize subject.",
+            "depth_of_field": "Subtle background blur to separate subject from environment.",
+            "sharpening": "Sharpen visible motorcycle details and woman's face.",
+            "allow_rim_lighting": false
+          },
+          "typography": {
+            "add_text": true,
+            "headline": "Bike License Trial Nepal",
+            "secondary_text": null,
+            "placement": "Top-center",
+            "style": "Bold white sans-serif font with black outline and subtle shadow",
+            "reason": "Text clearly communicates the video's topic and is positioned to avoid obscuring the subject."
+          },
+          "allowed_changes": [
+            "Crop and reframe without removing Tier 1 critical visible assets",
+            "De-emphasize or crop Tier 3 background clutter",
+            "Natural exposure and contrast adjustment",
+            "Natural color grading optimized for mobile",
+            "Subtle background softening and depth separation"
+          ],
+          "forbidden_changes": [
+            "different faces or identities",
+            "different people or bodies",
+            "different clothing",
+            "different main vehicle",
+            "invented objects, props, or events",
+            "unsupported clickbait claims",
+            "cartoon or CGI styling"
+          ],
+          "forbidden_transformations": [
+            "image rotation or tilt",
+            "artificial rim lighting or glowing outlines",
+            "face regeneration or beautification",
+            "recreating the scene from scratch",
+            "removing any Tier 1 immutable asset"
+          ],
+          "gemini_prompt": "Edit the original thumbnail by cropping to focus on the woman and motorcycle, removing background clutter and empty space. Enhance subject clarity with natural exposure correction, increase contrast between subject and background, darken and soften the background to emphasize the subject, apply subtle background blur, and sharpen visible motorcycle details and woman's face. Add text 'Bike License Trial Nepal' in bold white sans-serif font with black outline and subtle shadow at the top-center, ensuring it does not obscure the subject. Preserve the woman's face, clothing, and motorcycle exactly as they appear. Do not rotate, add artificial rim lighting, or alter any Tier 1 critical visible assets."
+        },
+        "raw_response_text": "{\n  \"source\": {\n    \"title\": \"Bike license trial nepal\",\n    \"primary_subject\": \"A woman with dark hair tied back, wearing a pink top and checkered pants, riding a black motorcycle.\",\n    \"secondary_subjects\": [],\n    \"important_objects\": [\n      \"Black motorcycle\",\n      \"Orange traffic cones\",\n      \"Yellow painted circular line on ground\"\n    ],\n    \"important_environment\": [\n      \"Gravel or dirt ground\",\n      \"Low stone wall with green vegetation behind\",\n      \"Distant person in white clothing\"\n    ],\n    \"tier1_immutable_assets\": [\n      \"Woman's face and upper body\",\n      \"Black motorcycle with visible handlebars and front wheel\"\n    ],\n    \"tier2_preserve_if_useful\": [\n      \"Orange traffic cones\",\n      \"Yellow painted circular line\",\n      \"Distant person in white clothing (if useful for context)\"\n    ],\n    \"tier3_deemphasized_or_cropped\": [\n      \"Empty space around the circular line\",\n      \"Background vegetation and stone wall\",\n      \"Distant person in white clothing (if distracting)\"\n    ]\n  },\n  \"preservation\": {\n    \"preserve_people\": true,\n    \"preserve_faces\": true,\n    \"preserve_identity\": true,\n    \"preserve_clothing\": true,\n    \"preserve_main_objects\": true,\n    \"preserve_vehicles\": true,\n    \"preserve_scene_context\": true,\n    \"preserve_original_relationships\": true,\n    \"source_immutable_rules\": [\n      \"Keep exact person, face, and clothing unchanged\",\n      \"Keep exact motorcycle make, model, and key parts unchanged\"\n    ],\n    \"notes\": \"Ensure the woman's face and motorcycle remain fully visible and unaltered.\"\n  },\n  \"composition\": {\n    \"current_problem\": \"Original thumbnail has excessive empty space and background clutter, reducing hero subject prominence.\",\n    \"recommended_crop\": \"Crop to focus on the woman and motorcycle, removing background clutter and empty space around the circular line.\",\n    \"subject_position\": \"Center-left\",\n    \"subject_scale\": \"Prominent in frame\",\n    \"negative_space\": \"Clean negative space created by cropping out background clutter.\",\n    \"visual_flow\": \"Viewer's eye moves from the woman's face to the motorcycle, then to the traffic cones and circular line.\"\n  },\n  \"visual_changes\": {\n    \"lighting\": \"Natural exposure correction to enhance subject clarity.\",\n    \"contrast\": \"Increase contrast between subject and background to improve visibility.\",\n    \"color\": \"Natural color grading optimized for mobile viewing.\",\n    \"background\": \"Darken and soften background to emphasize subject.\",\n    \"depth_of_field\": \"Subtle background blur to separate subject from environment.\",\n    \"sharpening\": \"Sharpen visible motorcycle details and woman's face.\",\n    \"allow_rim_lighting\": false\n  },\n  \"typography\": {\n    \"add_text\": true,\n    \"headline\": \"Bike License Trial Nepal\",\n    \"secondary_text\": null,\n    \"placement\": \"Top-center\",\n    \"style\": \"Bold white sans-serif font with black outline and subtle shadow\",\n    \"reason\": \"Text clearly communicates the video's topic and is positioned to avoid obscuring the subject.\"\n  },\n  \"allowed_changes\": [\n    \"Crop and reframe without removing Tier 1 critical visible assets\",\n    \"De-emphasize or crop Tier 3 background clutter\",\n    \"Natural exposure and contrast adjustment\",\n    \"Natural color grading optimized for mobile\",\n    \"Subtle background softening and depth separation\"\n  ],\n  \"forbidden_changes\": [\n    \"different faces or identities\",\n    \"different people or bodies\",\n    \"different clothing\",\n    \"different main vehicle\",\n    \"invented objects, props, or events\",\n    \"unsupported clickbait claims\",\n    \"cartoon or CGI styling\"\n  ],\n  \"forbidden_transformations\": [\n    \"image rotation or tilt\",\n    \"artificial rim lighting or glowing outlines\",\n    \"face regeneration or beautification\",\n    \"recreating the scene from scratch\",\n    \"removing any Tier 1 immutable asset\"\n  ],\n  \"gemini_prompt\": \"Edit the original thumbnail by cropping to focus on the woman and motorcycle, removing background clutter and empty space. Enhance subject clarity with natural exposure correction, increase contrast between subject and background, darken and soften the background to emphasize the subject, apply subtle background blur, and sharpen visible motorcycle details and woman's face. Add text 'Bike License Trial Nepal' in bold white sans-serif font with black outline and subtle shadow at the top-center, ensuring it does not obscure the subject. Preserve the woman's face, clothing, and motorcycle exactly as they appear. Do not rotate, add artificial rim lighting, or alter any Tier 1 critical visible assets.\"\n}",
+        "metrics": {
+          "wall_duration_s": 111.3418,
+          "ollama_total_s": 111.3257,
+          "load_s": 29.0812,
+          "prompt_eval_s": 6.1536,
+          "eval_s": 75.9295,
+          "prompt_eval_tokens": 5545,
+          "eval_tokens": 988,
+          "prompt_tokens_per_second": 901.1,
+          "generation_tokens_per_second": 13.01
+        },
+        "gpu": {
+          "before": {
+            "gpu_name": "NVIDIA GeForce RTX 4060 Laptop GPU",
+            "memory_total_mb": 8188.0,
+            "memory_used_mb": 7808.0,
+            "memory_free_mb": 149.0,
+            "gpu_util_pct": 28.0,
+            "mem_util_pct": 29.0,
+            "temperature_c": 78.0
+          },
+          "after": {
+            "gpu_name": "NVIDIA GeForce RTX 4060 Laptop GPU",
+            "memory_total_mb": 8188.0,
+            "memory_used_mb": 919.0,
+            "memory_free_mb": 7038.0,
+            "gpu_util_pct": 32.0,
+            "mem_util_pct": 27.0,
+            "temperature_c": 71.0
+          },
+          "ollama_ps": {}
+        }
+      },
+      {
+        "context_size": 16384,
+        "run_index": 2,
+        "video_id": "Ey_SfwEZPR0",
+        "is_valid_schema": true,
+        "validation_error": null,
+        "blueprint_json": {
+          "schema_version": "1.3",
+          "source": {
+            "title": "Bike license trial nepal",
+            "thumbnail_type": "general",
+            "primary_subject": "A woman with dark hair tied back, wearing a pink top and checkered pants, riding a black motorcycle.",
+            "secondary_subjects": [],
+            "important_objects": [
+              "Black motorcycle",
+              "Orange traffic cones",
+              "Yellow painted circular line on ground"
+            ],
+            "important_environment": [
+              "Gravel or paved ground",
+              "Low stone wall with green bushes",
+              "Distant person in white clothing"
+            ],
+            "existing_text": null,
+            "uncertainties": [],
+            "tier1_immutable_assets": [
+              "Woman's face and upper body",
+              "Black motorcycle body and wheels"
+            ],
+            "tier2_preserve_if_useful": [
+              "Orange traffic cones",
+              "Yellow painted circular line",
+              "Distant person in white clothing"
+            ],
+            "tier3_deemphasized_or_cropped": [
+              "Empty gravel space outside circular line",
+              "Background stone wall and bushes",
+              "Distant person in white clothing"
+            ]
+          },
+          "story": null,
+          "creative_brief": null,
+          "preservation": {
+            "preserve_people": true,
+            "preserve_faces": true,
+            "preserve_identity": true,
+            "preserve_clothing": true,
+            "preserve_main_objects": true,
+            "preserve_vehicles": true,
+            "preserve_scene_context": true,
+            "preserve_original_relationships": true,
+            "source_immutable_rules": [
+              "Keep exact woman's face, hair, and clothing unchanged",
+              "Keep exact motorcycle make, model, and key parts unchanged"
+            ],
+            "notes": "All visual elements must remain authentic and unaltered in identity and structure."
+          },
+          "composition": {
+            "current_problem": "Original thumbnail has excessive empty space and background clutter, reducing hero subject prominence.",
+            "recommended_crop": "Crop to focus on the woman and motorcycle within the circular painted line, removing background clutter and empty space.",
+            "critical_visible_assets": [],
+            "allow_rotation": false,
+            "subject_position": "Center-left",
+            "subject_scale": "Prominent in frame",
+            "negative_space": "Clean negative space created by cropping out background clutter and empty pavement.",
+            "safe_text_area": null,
+            "visual_flow": "Viewer's eye is guided from the woman's face to the motorcycle and then to the circular line, emphasizing the trial context.",
+            "hero_bbox": null,
+            "hero_asset_ids": []
+          },
+          "visual_changes": {
+            "lighting": "Natural daylight exposure, no artificial lighting.",
+            "contrast": "Increase contrast between subject and background to enhance subject prominence.",
+            "color": "Natural color grading with slight saturation boost for motorcycle and subject.",
+            "background": "Darken and soften background elements to reduce distraction.",
+            "depth_of_field": "Apply natural depth of field to blur background elements.",
+            "sharpening": "Sharpen visible motorcycle details and woman's face.",
+            "allow_rim_lighting": false
+          },
+          "typography": {
+            "add_text": true,
+            "headline": "Bike License Trial Nepal",
+            "secondary_text": null,
+            "placement": "Top-center",
+            "style": "Bold white sans-serif font with black outline and subtle shadow",
+            "reason": "Text enhances the thumbnail by clearly communicating the video's topic without obscuring the subject."
+          },
+          "allowed_changes": [
+            "Crop and reframe without removing Tier 1 critical visible assets",
+            "De-emphasize or crop Tier 3 background clutter",
+            "Natural exposure and contrast adjustment",
+            "Natural color grading optimized for mobile",
+            "Subtle background softening and depth separation"
+          ],
+          "forbidden_changes": [
+            "different faces or identities",
+            "different people or bodies",
+            "different clothing",
+            "different main vehicle",
+            "invented objects, props, or events",
+            "unsupported clickbait claims",
+            "cartoon or CGI styling"
+          ],
+          "forbidden_transformations": [
+            "image rotation or tilt",
+            "artificial rim lighting or glowing outlines",
+            "face regeneration or beautification",
+            "recreating the scene from scratch",
+            "removing any Tier 1 immutable asset"
+          ],
+          "gemini_prompt": "Edit the original thumbnail by cropping to focus on the woman and motorcycle within the circular painted line, removing background clutter and empty space. Enhance contrast between subject and background, darken and soften background elements, sharpen visible motorcycle details and woman's face. Add text 'Bike License Trial Nepal' in bold white sans-serif font with black outline and subtle shadow at the top-center. Preserve all Tier 1 critical visible assets: woman's face and upper body, black motorcycle body and wheels. Do not rotate, add artificial rim lighting, or alter any Tier 1 assets. Use only natural exposure, contrast, and color grading."
+        },
+        "raw_response_text": "{\n  \"source\": {\n    \"title\": \"Bike license trial nepal\",\n    \"primary_subject\": \"A woman with dark hair tied back, wearing a pink top and checkered pants, riding a black motorcycle.\",\n    \"secondary_subjects\": [],\n    \"important_objects\": [\n      \"Black motorcycle\",\n      \"Orange traffic cones\",\n      \"Yellow painted circular line on ground\"\n    ],\n    \"important_environment\": [\n      \"Gravel or paved ground\",\n      \"Low stone wall with green bushes\",\n      \"Distant person in white clothing\"\n    ],\n    \"tier1_immutable_assets\": [\n      \"Woman's face and upper body\",\n      \"Black motorcycle body and wheels\"\n    ],\n    \"tier2_preserve_if_useful\": [\n      \"Orange traffic cones\",\n      \"Yellow painted circular line\",\n      \"Distant person in white clothing\"\n    ],\n    \"tier3_deemphasized_or_cropped\": [\n      \"Empty gravel space outside circular line\",\n      \"Background stone wall and bushes\",\n      \"Distant person in white clothing\"\n    ]\n  },\n  \"preservation\": {\n    \"preserve_people\": true,\n    \"preserve_faces\": true,\n    \"preserve_identity\": true,\n    \"preserve_clothing\": true,\n    \"preserve_main_objects\": true,\n    \"preserve_vehicles\": true,\n    \"preserve_scene_context\": true,\n    \"preserve_original_relationships\": true,\n    \"source_immutable_rules\": [\n      \"Keep exact woman's face, hair, and clothing unchanged\",\n      \"Keep exact motorcycle make, model, and key parts unchanged\"\n    ],\n    \"notes\": \"All visual elements must remain authentic and unaltered in identity and structure.\"\n  },\n  \"composition\": {\n    \"current_problem\": \"Original thumbnail has excessive empty space and background clutter, reducing hero subject prominence.\",\n    \"recommended_crop\": \"Crop to focus on the woman and motorcycle within the circular painted line, removing background clutter and empty space.\",\n    \"subject_position\": \"Center-left\",\n    \"subject_scale\": \"Prominent in frame\",\n    \"negative_space\": \"Clean negative space created by cropping out background clutter and empty pavement.\",\n    \"visual_flow\": \"Viewer's eye is guided from the woman's face to the motorcycle and then to the circular line, emphasizing the trial context.\"\n  },\n  \"visual_changes\": {\n    \"lighting\": \"Natural daylight exposure, no artificial lighting.\",\n    \"contrast\": \"Increase contrast between subject and background to enhance subject prominence.\",\n    \"color\": \"Natural color grading with slight saturation boost for motorcycle and subject.\",\n    \"background\": \"Darken and soften background elements to reduce distraction.\",\n    \"depth_of_field\": \"Apply natural depth of field to blur background elements.\",\n    \"sharpening\": \"Sharpen visible motorcycle details and woman's face.\",\n    \"allow_rim_lighting\": false\n  },\n  \"typography\": {\n    \"add_text\": true,\n    \"headline\": \"Bike License Trial Nepal\",\n    \"secondary_text\": null,\n    \"placement\": \"Top-center\",\n    \"style\": \"Bold white sans-serif font with black outline and subtle shadow\",\n    \"reason\": \"Text enhances the thumbnail by clearly communicating the video's topic without obscuring the subject.\"\n  },\n  \"allowed_changes\": [\n    \"Crop and reframe without removing Tier 1 critical visible assets\",\n    \"De-emphasize or crop Tier 3 background clutter\",\n    \"Natural exposure and contrast adjustment\",\n    \"Natural color grading optimized for mobile\",\n    \"Subtle background softening and depth separation\"\n  ],\n  \"forbidden_changes\": [\n    \"different faces or identities\",\n    \"different people or bodies\",\n    \"different clothing\",\n    \"different main vehicle\",\n    \"invented objects, props, or events\",\n    \"unsupported clickbait claims\",\n    \"cartoon or CGI styling\"\n  ],\n  \"forbidden_transformations\": [\n    \"image rotation or tilt\",\n    \"artificial rim lighting or glowing outlines\",\n    \"face regeneration or beautification\",\n    \"recreating the scene from scratch\",\n    \"removing any Tier 1 immutable asset\"\n  ],\n  \"gemini_prompt\": \"Edit the original thumbnail by cropping to focus on the woman and motorcycle within the circular painted line, removing background clutter and empty space. Enhance contrast between subject and background, darken and soften background elements, sharpen visible motorcycle details and woman's face. Add text 'Bike License Trial Nepal' in bold white sans-serif font with black outline and subtle shadow at the top-center. Preserve all Tier 1 critical visible assets: woman's face and upper body, black motorcycle body and wheels. Do not rotate, add artificial rim lighting, or alter any Tier 1 assets. Use only natural exposure, contrast, and color grading.\"\n}",
+        "metrics": {
+          "wall_duration_s": 161.702,
+          "ollama_total_s": 161.6984,
+          "load_s": 72.4441,
+          "prompt_eval_s": 10.9614,
+          "eval_s": 78.1088,
+          "prompt_eval_tokens": 5545,
+          "eval_tokens": 985,
+          "prompt_tokens_per_second": 505.86,
+          "generation_tokens_per_second": 12.61
+        },
+        "gpu": {
+          "before": {
+            "gpu_name": "NVIDIA GeForce RTX 4060 Laptop GPU",
+            "memory_total_mb": 8188.0,
+            "memory_used_mb": 919.0,
+            "memory_free_mb": 7038.0,
+            "gpu_util_pct": 0.0,
+            "mem_util_pct": 1.0,
+            "temperature_c": 71.0
+          },
+          "after": {
+            "gpu_name": "NVIDIA GeForce RTX 4060 Laptop GPU",
+            "memory_total_mb": 8188.0,
+            "memory_used_mb": 918.0,
+            "memory_free_mb": 7039.0,
+            "gpu_util_pct": 27.0,
+            "mem_util_pct": 20.0,
+            "temperature_c": 72.0
+          },
+          "ollama_ps": {}
+        }
+      }
+    ],
+    "12288": [
+      {
+        "context_size": 12288,
+        "run_index": 1,
+        "video_id": "Ey_SfwEZPR0",
+        "is_valid_schema": true,
+        "validation_error": null,
+        "blueprint_json": {
+          "schema_version": "1.3",
+          "source": {
+            "title": "Bike license trial nepal",
+            "thumbnail_type": "general",
+            "primary_subject": "A woman with dark hair tied back, wearing a pink top and checkered pants, riding a black motorcycle.",
+            "secondary_subjects": [],
+            "important_objects": [
+              "black motorcycle",
+              "orange traffic cones",
+              "yellow painted circular line on ground"
+            ],
+            "important_environment": [
+              "gravel or paved ground",
+              "green bushes and stone wall in background",
+              "distant person in white clothing"
+            ],
+            "existing_text": null,
+            "uncertainties": [],
+            "tier1_immutable_assets": [
+              "woman's face and body",
+              "black motorcycle"
+            ],
+            "tier2_preserve_if_useful": [
+              "orange traffic cones",
+              "yellow painted circular line",
+              "distant person in white clothing"
+            ],
+            "tier3_deemphasized_or_cropped": [
+              "empty gravel space outside circular line",
+              "distant background vegetation and stone wall",
+              "excessive sky area"
+            ]
+          },
+          "story": null,
+          "creative_brief": null,
+          "preservation": {
+            "preserve_people": true,
+            "preserve_faces": true,
+            "preserve_identity": true,
+            "preserve_clothing": true,
+            "preserve_main_objects": true,
+            "preserve_vehicles": true,
+            "preserve_scene_context": true,
+            "preserve_original_relationships": true,
+            "source_immutable_rules": [
+              "Keep exact person identity, face, and clothing unchanged",
+              "Keep exact motorcycle make, model, and key parts unchanged"
+            ],
+            "notes": "Do not alter the woman's appearance or the motorcycle's details. Preserve the authentic context of the license trial."
+          },
+          "composition": {
+            "current_problem": "The original thumbnail has excessive negative space and background clutter, which reduces the hero's prominence. The framing is too wide, and the subject is not visually dominant.",
+            "recommended_crop": "Crop the image to focus on the woman and motorcycle, removing the empty gravel space and background clutter while preserving the woman's face and the motorcycle.",
+            "critical_visible_assets": [],
+            "allow_rotation": false,
+            "subject_position": "Centered with slight left bias to emphasize the action.",
+            "subject_scale": "Prominent in frame, occupying 50-60% of the thumbnail width.",
+            "negative_space": "Clean negative space created by cropping out background clutter and empty ground space.",
+            "safe_text_area": null,
+            "visual_flow": "Viewer's eye is drawn to the woman's face and the motorcycle, then follows the circular line and cones to understand the context.",
+            "hero_bbox": null,
+            "hero_asset_ids": []
+          },
+          "visual_changes": {
+            "lighting": "Enhance natural daylight exposure on the woman and motorcycle to make them stand out.",
+            "contrast": "Increase contrast between the subject and background to improve visual separation.",
+            "color": "Apply natural color grading to enhance the vibrancy of the motorcycle and the woman's clothing.",
+            "background": "Darken and soften the background to reduce clutter and emphasize the hero.",
+            "depth_of_field": "Apply subtle background blur to isolate the subject.",
+            "sharpening": "Sharpen the woman's face and motorcycle details for clarity.",
+            "allow_rim_lighting": false
+          },
+          "typography": {
+            "add_text": true,
+            "headline": "Bike License Trial",
+            "secondary_text": "Nepal",
+            "placement": "Top-center",
+            "style": "Bold white sans-serif font with black outline and subtle shadow",
+            "reason": "Text clearly communicates the video's topic and location without obscuring the subject."
+          },
+          "allowed_changes": [
+            "Crop and reframe without removing Tier 1 critical visible assets",
+            "De-emphasize or crop Tier 3 background clutter",
+            "Natural exposure and contrast adjustment",
+            "Natural color grading optimized for mobile",
+            "Subtle background softening and depth separation"
+          ],
+          "forbidden_changes": [
+            "different faces or identities",
+            "different people or bodies",
+            "different clothing",
+            "different main vehicle",
+            "invented objects, props, or events",
+            "unsupported clickbait claims",
+            "cartoon or CGI styling"
+          ],
+          "forbidden_transformations": [
+            "image rotation or tilt",
+            "artificial rim lighting or glowing outlines",
+            "face regeneration or beautification",
+            "recreating the scene from scratch",
+            "removing any Tier 1 immutable asset"
+          ],
+          "gemini_prompt": "Edit the thumbnail to focus on the woman and motorcycle. Crop the image to remove background clutter and empty space while preserving the woman's face and the motorcycle. Enhance natural lighting and contrast to make the subject stand out. Darken and soften the background to reduce distraction. Apply subtle background blur to isolate the subject. Sharpen the woman's face and motorcycle details. Add text 'Bike License Trial' and 'Nepal' in bold white sans-serif font with black outline and subtle shadow at the top-center. Ensure no text covers the woman's face or motorcycle. Do not rotate, add artificial lighting, or alter the subject's identity or clothing. Preserve the authentic context of the license trial."
+        },
+        "raw_response_text": "{\n  \"source\": {\n    \"title\": \"Bike license trial nepal\",\n    \"primary_subject\": \"A woman with dark hair tied back, wearing a pink top and checkered pants, riding a black motorcycle.\",\n    \"secondary_subjects\": [],\n    \"important_objects\": [\"black motorcycle\", \"orange traffic cones\", \"yellow painted circular line on ground\"],\n    \"important_environment\": [\"gravel or paved ground\", \"green bushes and stone wall in background\", \"distant person in white clothing\"],\n    \"tier1_immutable_assets\": [\n      \"woman's face and body\",\n      \"black motorcycle\"\n    ],\n    \"tier2_preserve_if_useful\": [\n      \"orange traffic cones\",\n      \"yellow painted circular line\",\n      \"distant person in white clothing\"\n    ],\n    \"tier3_deemphasized_or_cropped\": [\n      \"empty gravel space outside circular line\",\n      \"distant background vegetation and stone wall\",\n      \"excessive sky area\"\n    ]\n  },\n  \"preservation\": {\n    \"preserve_people\": true,\n    \"preserve_faces\": true,\n    \"preserve_identity\": true,\n    \"preserve_clothing\": true,\n    \"preserve_main_objects\": true,\n    \"preserve_vehicles\": true,\n    \"preserve_scene_context\": true,\n    \"preserve_original_relationships\": true,\n    \"source_immutable_rules\": [\n      \"Keep exact person identity, face, and clothing unchanged\",\n      \"Keep exact motorcycle make, model, and key parts unchanged\"\n    ],\n    \"notes\": \"Do not alter the woman's appearance or the motorcycle's details. Preserve the authentic context of the license trial.\"\n  },\n  \"composition\": {\n    \"current_problem\": \"The original thumbnail has excessive negative space and background clutter, which reduces the hero's prominence. The framing is too wide, and the subject is not visually dominant.\",\n    \"recommended_crop\": \"Crop the image to focus on the woman and motorcycle, removing the empty gravel space and background clutter while preserving the woman's face and the motorcycle.\",\n    \"subject_position\": \"Centered with slight left bias to emphasize the action.\",\n    \"subject_scale\": \"Prominent in frame, occupying 50-60% of the thumbnail width.\",\n    \"negative_space\": \"Clean negative space created by cropping out background clutter and empty ground space.\",\n    \"visual_flow\": \"Viewer's eye is drawn to the woman's face and the motorcycle, then follows the circular line and cones to understand the context.\"\n  },\n  \"visual_changes\": {\n    \"lighting\": \"Enhance natural daylight exposure on the woman and motorcycle to make them stand out.\",\n    \"contrast\": \"Increase contrast between the subject and background to improve visual separation.\",\n    \"color\": \"Apply natural color grading to enhance the vibrancy of the motorcycle and the woman's clothing.\",\n    \"background\": \"Darken and soften the background to reduce clutter and emphasize the hero.\",\n    \"depth_of_field\": \"Apply subtle background blur to isolate the subject.\",\n    \"sharpening\": \"Sharpen the woman's face and motorcycle details for clarity.\",\n    \"allow_rim_lighting\": false\n  },\n  \"typography\": {\n    \"add_text\": true,\n    \"headline\": \"Bike License Trial\",\n    \"secondary_text\": \"Nepal\",\n    \"placement\": \"Top-center\",\n    \"style\": \"Bold white sans-serif font with black outline and subtle shadow\",\n    \"reason\": \"Text clearly communicates the video's topic and location without obscuring the subject.\"\n  },\n  \"allowed_changes\": [\n    \"Crop and reframe without removing Tier 1 critical visible assets\",\n    \"De-emphasize or crop Tier 3 background clutter\",\n    \"Natural exposure and contrast adjustment\",\n    \"Natural color grading optimized for mobile\",\n    \"Subtle background softening and depth separation\"\n  ],\n  \"forbidden_changes\": [\n    \"different faces or identities\",\n    \"different people or bodies\",\n    \"different clothing\",\n    \"different main vehicle\",\n    \"invented objects, props, or events\",\n    \"unsupported clickbait claims\",\n    \"cartoon or CGI styling\"\n  ],\n  \"forbidden_transformations\": [\n    \"image rotation or tilt\",\n    \"artificial rim lighting or glowing outlines\",\n    \"face regeneration or beautification\",\n    \"recreating the scene from scratch\",\n    \"removing any Tier 1 immutable asset\"\n  ],\n  \"gemini_prompt\": \"Edit the thumbnail to focus on the woman and motorcycle. Crop the image to remove background clutter and empty space while preserving the woman's face and the motorcycle. Enhance natural lighting and contrast to make the subject stand out. Darken and soften the background to reduce distraction. Apply subtle background blur to isolate the subject. Sharpen the woman's face and motorcycle details. Add text 'Bike License Trial' and 'Nepal' in bold white sans-serif font with black outline and subtle shadow at the top-center. Ensure no text covers the woman's face or motorcycle. Do not rotate, add artificial lighting, or alter the subject's identity or clothing. Preserve the authentic context of the license trial.\"\n}",
+        "metrics": {
+          "wall_duration_s": 142.6803,
+          "ollama_total_s": 142.6748,
+          "load_s": 69.0817,
+          "prompt_eval_s": 5.9594,
+          "eval_s": 67.4324,
+          "prompt_eval_tokens": 5545,
+          "eval_tokens": 1060,
+          "prompt_tokens_per_second": 930.47,
+          "generation_tokens_per_second": 15.72
+        },
+        "gpu": {
+          "before": {
+            "gpu_name": "NVIDIA GeForce RTX 4060 Laptop GPU",
+            "memory_total_mb": 8188.0,
+            "memory_used_mb": 918.0,
+            "memory_free_mb": 7039.0,
+            "gpu_util_pct": 10.0,
+            "mem_util_pct": 1.0,
+            "temperature_c": 73.0
+          },
+          "after": {
+            "gpu_name": "NVIDIA GeForce RTX 4060 Laptop GPU",
+            "memory_total_mb": 8188.0,
+            "memory_used_mb": 7745.0,
+            "memory_free_mb": 212.0,
+            "gpu_util_pct": 32.0,
+            "mem_util_pct": 27.0,
+            "temperature_c": 82.0
+          },
+          "ollama_ps": {
+            "raw": "qwen3-vl:8b-instruct    0533d74300e4    7.5 GB    26%/74% CPU/GPU    12288      4 minutes from now",
+            "lines": [
+              "NAME                    ID              SIZE      PROCESSOR          CONTEXT    UNTIL",
+              "qwen3-vl:8b-instruct    0533d74300e4    7.5 GB    26%/74% CPU/GPU    12288      4 minutes from now"
+            ]
+          }
+        }
+      },
+      {
+        "context_size": 12288,
+        "run_index": 2,
+        "video_id": "Ey_SfwEZPR0",
+        "is_valid_schema": true,
+        "validation_error": null,
+        "blueprint_json": {
+          "schema_version": "1.3",
+          "source": {
+            "title": "Bike license trial nepal",
+            "thumbnail_type": "general",
+            "primary_subject": "A woman with dark hair tied in a bun, wearing a pink top and patterned pants, riding a black motorcycle.",
+            "secondary_subjects": [],
+            "important_objects": [
+              "Black motorcycle",
+              "Orange traffic cones"
+            ],
+            "important_environment": [
+              "Paved area with yellow painted lines",
+              "Green vegetation and stone wall in background"
+            ],
+            "existing_text": null,
+            "uncertainties": [],
+            "tier1_immutable_assets": [
+              "Woman's face and body",
+              "Black motorcycle"
+            ],
+            "tier2_preserve_if_useful": [
+              "Orange traffic cones",
+              "Yellow painted lines on ground"
+            ],
+            "tier3_deemphasized_or_cropped": [
+              "Distant person in white clothing",
+              "Stone wall and background vegetation",
+              "Empty pavement areas"
+            ]
+          },
+          "story": null,
+          "creative_brief": null,
+          "preservation": {
+            "preserve_people": true,
+            "preserve_faces": true,
+            "preserve_identity": true,
+            "preserve_clothing": true,
+            "preserve_main_objects": true,
+            "preserve_vehicles": true,
+            "preserve_scene_context": true,
+            "preserve_original_relationships": true,
+            "source_immutable_rules": [
+              "Keep exact person identity, face, and clothing unchanged",
+              "Keep exact motorcycle make, model, and key parts unchanged"
+            ],
+            "notes": "All visual elements must remain authentic and unaltered in identity and structure."
+          },
+          "composition": {
+            "current_problem": "Original thumbnail has excessive background clutter and lacks visual focus on the primary subject and vehicle.",
+            "recommended_crop": "Crop to focus on the woman and motorcycle, removing background distractions while preserving all Tier 1 assets.",
+            "critical_visible_assets": [],
+            "allow_rotation": false,
+            "subject_position": "Center-left",
+            "subject_scale": "Prominent in frame",
+            "negative_space": "Right side of frame",
+            "safe_text_area": null,
+            "visual_flow": "Viewer's eye moves from the woman's face to the motorcycle, then to the cones as visual anchors.",
+            "hero_bbox": null,
+            "hero_asset_ids": []
+          },
+          "visual_changes": {
+            "lighting": "Natural daylight exposure, no artificial enhancement.",
+            "contrast": "Increase contrast between subject and background to emphasize hero.",
+            "color": "Natural color grading with slight saturation boost for motorcycle and subject.",
+            "background": "Darken and soften background elements to reduce distraction.",
+            "depth_of_field": "Apply natural depth of field to blur background while keeping subject sharp.",
+            "sharpening": "Sharpen visible motorcycle details and subject edges.",
+            "allow_rim_lighting": false
+          },
+          "typography": {
+            "add_text": true,
+            "headline": "Bike License Trial Nepal",
+            "secondary_text": "Real Test Experience",
+            "placement": "Top-center",
+            "style": "Bold white sans-serif font with black outline and subtle shadow",
+            "reason": "Text clearly communicates the video's purpose without obscuring the subject."
+          },
+          "allowed_changes": [
+            "Crop and reframe without removing Tier 1 critical visible assets",
+            "De-emphasize or crop Tier 3 background clutter",
+            "Natural exposure and contrast adjustment",
+            "Natural color grading optimized for mobile",
+            "Subtle background softening and depth separation"
+          ],
+          "forbidden_changes": [
+            "different faces or identities",
+            "different people or bodies",
+            "different clothing",
+            "different main vehicle",
+            "invented objects, props, or events",
+            "unsupported clickbait claims",
+            "cartoon or CGI styling"
+          ],
+          "forbidden_transformations": [
+            "image rotation or tilt",
+            "artificial rim lighting or glowing outlines",
+            "face regeneration or beautification",
+            "recreating the scene from scratch",
+            "removing any Tier 1 immutable asset"
+          ],
+          "gemini_prompt": "Edit the original thumbnail by cropping to focus on the woman and motorcycle, preserving all Tier 1 assets. Darken and soften the background to reduce clutter. Increase contrast and sharpen the subject. Add text 'Bike License Trial Nepal' at top-center in bold white sans-serif font with black outline and subtle shadow. Ensure no part of the text covers the woman's face or motorcycle. Maintain natural lighting and color grading."
+        },
+        "raw_response_text": "{\n  \"source\": {\n    \"title\": \"Bike license trial nepal\",\n    \"primary_subject\": \"A woman with dark hair tied in a bun, wearing a pink top and patterned pants, riding a black motorcycle.\",\n    \"secondary_subjects\": [],\n    \"important_objects\": [\n      \"Black motorcycle\",\n      \"Orange traffic cones\"\n    ],\n    \"important_environment\": [\n      \"Paved area with yellow painted lines\",\n      \"Green vegetation and stone wall in background\"\n    ],\n    \"tier1_immutable_assets\": [\n      \"Woman's face and body\",\n      \"Black motorcycle\"\n    ],\n    \"tier2_preserve_if_useful\": [\n      \"Orange traffic cones\",\n      \"Yellow painted lines on ground\"\n    ],\n    \"tier3_deemphasized_or_cropped\": [\n      \"Distant person in white clothing\",\n      \"Stone wall and background vegetation\",\n      \"Empty pavement areas\"\n    ]\n  },\n  \"preservation\": {\n    \"preserve_people\": true,\n    \"preserve_faces\": true,\n    \"preserve_identity\": true,\n    \"preserve_clothing\": true,\n    \"preserve_main_objects\": true,\n    \"preserve_vehicles\": true,\n    \"preserve_scene_context\": true,\n    \"preserve_original_relationships\": true,\n    \"source_immutable_rules\": [\n      \"Keep exact person identity, face, and clothing unchanged\",\n      \"Keep exact motorcycle make, model, and key parts unchanged\"\n    ],\n    \"notes\": \"All visual elements must remain authentic and unaltered in identity and structure.\"\n  },\n  \"composition\": {\n    \"current_problem\": \"Original thumbnail has excessive background clutter and lacks visual focus on the primary subject and vehicle.\",\n    \"recommended_crop\": \"Crop to focus on the woman and motorcycle, removing background distractions while preserving all Tier 1 assets.\",\n    \"subject_position\": \"Center-left\",\n    \"subject_scale\": \"Prominent in frame\",\n    \"negative_space\": \"Right side of frame\",\n    \"visual_flow\": \"Viewer's eye moves from the woman's face to the motorcycle, then to the cones as visual anchors.\"\n  },\n  \"visual_changes\": {\n    \"lighting\": \"Natural daylight exposure, no artificial enhancement.\",\n    \"contrast\": \"Increase contrast between subject and background to emphasize hero.\",\n    \"color\": \"Natural color grading with slight saturation boost for motorcycle and subject.\",\n    \"background\": \"Darken and soften background elements to reduce distraction.\",\n    \"depth_of_field\": \"Apply natural depth of field to blur background while keeping subject sharp.\",\n    \"sharpening\": \"Sharpen visible motorcycle details and subject edges.\",\n    \"allow_rim_lighting\": false\n  },\n  \"typography\": {\n    \"add_text\": true,\n    \"headline\": \"Bike License Trial Nepal\",\n    \"secondary_text\": \"Real Test Experience\",\n    \"placement\": \"Top-center\",\n    \"style\": \"Bold white sans-serif font with black outline and subtle shadow\",\n    \"reason\": \"Text clearly communicates the video's purpose without obscuring the subject.\"\n  },\n  \"allowed_changes\": [\n    \"Crop and reframe without removing Tier 1 critical visible assets\",\n    \"De-emphasize or crop Tier 3 background clutter\",\n    \"Natural exposure and contrast adjustment\",\n    \"Natural color grading optimized for mobile\",\n    \"Subtle background softening and depth separation\"\n  ],\n  \"forbidden_changes\": [\n    \"different faces or identities\",\n    \"different people or bodies\",\n    \"different clothing\",\n    \"different main vehicle\",\n    \"invented objects, props, or events\",\n    \"unsupported clickbait claims\",\n    \"cartoon or CGI styling\"\n  ],\n  \"forbidden_transformations\": [\n    \"image rotation or tilt\",\n    \"artificial rim lighting or glowing outlines\",\n    \"face regeneration or beautification\",\n    \"recreating the scene from scratch\",\n    \"removing any Tier 1 immutable asset\"\n  ],\n  \"gemini_prompt\": \"Edit the original thumbnail by cropping to focus on the woman and motorcycle, preserving all Tier 1 assets. Darken and soften the background to reduce clutter. Increase contrast and sharpen the subject. Add text 'Bike License Trial Nepal' at top-center in bold white sans-serif font with black outline and subtle shadow. Ensure no part of the text covers the woman's face or motorcycle. Maintain natural lighting and color grading.\"\n}",
+        "metrics": {
+          "wall_duration_s": 58.3721,
+          "ollama_total_s": 58.3681,
+          "load_s": 0.6902,
+          "prompt_eval_s": 0.0926,
+          "eval_s": 57.4088,
+          "prompt_eval_tokens": 5545,
+          "eval_tokens": 904,
+          "prompt_tokens_per_second": 59863.75,
+          "generation_tokens_per_second": 15.75
+        },
+        "gpu": {
+          "before": {
+            "gpu_name": "NVIDIA GeForce RTX 4060 Laptop GPU",
+            "memory_total_mb": 8188.0,
+            "memory_used_mb": 7745.0,
+            "memory_free_mb": 212.0,
+            "gpu_util_pct": 1.0,
+            "mem_util_pct": 1.0,
+            "temperature_c": 78.0
+          },
+          "after": {
+            "gpu_name": "NVIDIA GeForce RTX 4060 Laptop GPU",
+            "memory_total_mb": 8188.0,
+            "memory_used_mb": 7745.0,
+            "memory_free_mb": 212.0,
+            "gpu_util_pct": 25.0,
+            "mem_util_pct": 22.0,
+            "temperature_c": 82.0
+          },
+          "ollama_ps": {
+            "raw": "qwen3-vl:8b-instruct    0533d74300e4    7.5 GB    26%/74% CPU/GPU    12288      4 minutes from now",
+            "lines": [
+              "NAME                    ID              SIZE      PROCESSOR          CONTEXT    UNTIL",
+              "qwen3-vl:8b-instruct    0533d74300e4    7.5 GB    26%/74% CPU/GPU    12288      4 minutes from now"
+            ]
+          }
+        }
+      }
+    ],
+    "8192": [
+      {
+        "context_size": 8192,
+        "run_index": 1,
+        "video_id": "Ey_SfwEZPR0",
+        "is_valid_schema": true,
+        "validation_error": null,
+        "blueprint_json": {
+          "schema_version": "1.3",
+          "source": {
+            "title": "Bike license trial nepal",
+            "thumbnail_type": "general",
+            "primary_subject": "A woman with dark hair tied back, wearing a pink top and patterned pants, riding a black motorcycle.",
+            "secondary_subjects": [],
+            "important_objects": [
+              "Black motorcycle",
+              "Orange traffic cones",
+              "Yellow painted circular line on ground"
+            ],
+            "important_environment": [
+              "Gravel or paved ground",
+              "Low stone wall with green vegetation behind"
+            ],
+            "existing_text": null,
+            "uncertainties": [],
+            "tier1_immutable_assets": [
+              "Woman's face and upper body",
+              "Black motorcycle with visible handlebars and front wheel"
+            ],
+            "tier2_preserve_if_useful": [
+              "Orange traffic cones",
+              "Yellow painted circular line on ground"
+            ],
+            "tier3_deemphasized_or_cropped": [
+              "Distant background person in white clothing",
+              "Empty pavement areas outside the circular line",
+              "Background vegetation and stone wall"
+            ]
+          },
+          "story": null,
+          "creative_brief": null,
+          "preservation": {
+            "preserve_people": true,
+            "preserve_faces": true,
+            "preserve_identity": true,
+            "preserve_clothing": true,
+            "preserve_main_objects": true,
+            "preserve_vehicles": true,
+            "preserve_scene_context": true,
+            "preserve_original_relationships": true,
+            "source_immutable_rules": [
+              "Keep exact person identity, face, and clothing unchanged",
+              "Keep exact motorcycle make, model, and key parts unchanged"
+            ],
+            "notes": "All visual elements must remain true to the original photograph. No alterations to the person's appearance or vehicle details are permitted."
+          },
+          "composition": {
+            "current_problem": "The original thumbnail has a wide, unbalanced composition with excessive empty space around the hero subject. The hero is slightly off-center, and the background clutter reduces visual focus.",
+            "recommended_crop": "Crop the image to focus on the woman and motorcycle, removing the top and bottom portions of the background wall and vegetation. Keep the circular painted line and cones visible but de-emphasize the background.",
+            "critical_visible_assets": [],
+            "allow_rotation": false,
+            "subject_position": "Centered with slight left bias to align with the motorcycle's direction",
+            "subject_scale": "Prominent in frame, occupying 50-60% of the thumbnail width",
+            "negative_space": "Clean negative space created by cropping away the background wall and vegetation",
+            "safe_text_area": null,
+            "visual_flow": "Viewer's eye moves from the woman's face to the motorcycle, then to the cones and circular line to understand the context of the trial.",
+            "hero_bbox": null,
+            "hero_asset_ids": []
+          },
+          "visual_changes": {
+            "lighting": "Natural daylight exposure with slight enhancement to brighten the subject and motorcycle",
+            "contrast": "Increase contrast between the subject and background to make the woman and motorcycle stand out",
+            "color": "Natural color grading with slight saturation boost to enhance the orange cones and yellow line",
+            "background": "Darken and soften the background wall and vegetation to reduce distraction",
+            "depth_of_field": "Subtle background blur to emphasize the subject",
+            "sharpening": "Light sharpening on the woman's face and motorcycle details",
+            "allow_rim_lighting": false
+          },
+          "typography": {
+            "add_text": true,
+            "headline": "Bike License Trial Nepal",
+            "secondary_text": "Real Test",
+            "placement": "Top-center",
+            "style": "Bold white sans-serif font with black outline and subtle shadow",
+            "reason": "Text clearly communicates the video's topic and adds urgency without obscuring the subject."
+          },
+          "allowed_changes": [
+            "Crop and reframe without removing Tier 1 critical visible assets",
+            "De-emphasize or crop Tier 3 background clutter",
+            "Natural exposure and contrast adjustment",
+            "Natural color grading optimized for mobile",
+            "Subtle background softening and depth separation"
+          ],
+          "forbidden_changes": [
+            "different faces or identities",
+            "different people or bodies",
+            "different clothing",
+            "different main vehicle",
+            "invented objects, props, or events",
+            "unsupported clickbait claims",
+            "cartoon or CGI styling"
+          ],
+          "forbidden_transformations": [
+            "image rotation or tilt",
+            "artificial rim lighting or glowing outlines",
+            "face regeneration or beautification",
+            "recreating the scene from scratch",
+            "removing any Tier 1 immutable asset"
+          ],
+          "gemini_prompt": "Edit the original thumbnail by cropping to focus on the woman and motorcycle, removing background clutter. Enhance lighting and contrast to make the subject stand out. Darken and soften the background. Add text 'Bike License Trial Nepal' and 'Real Test' in bold white sans-serif font with black outline and subtle shadow at the top-center. Preserve all Tier 1 assets: woman's face and motorcycle. Do not alter any visual details or invent new elements. Do not rotate or add artificial lighting effects."
+        },
+        "raw_response_text": "{\n  \"source\": {\n    \"title\": \"Bike license trial nepal\",\n    \"primary_subject\": \"A woman with dark hair tied back, wearing a pink top and patterned pants, riding a black motorcycle.\",\n    \"secondary_subjects\": [],\n    \"important_objects\": [\n      \"Black motorcycle\",\n      \"Orange traffic cones\",\n      \"Yellow painted circular line on ground\"\n    ],\n    \"important_environment\": [\n      \"Gravel or paved ground\",\n      \"Low stone wall with green vegetation behind\"\n    ],\n    \"tier1_immutable_assets\": [\n      \"Woman's face and upper body\",\n      \"Black motorcycle with visible handlebars and front wheel\"\n    ],\n    \"tier2_preserve_if_useful\": [\n      \"Orange traffic cones\",\n      \"Yellow painted circular line on ground\"\n    ],\n    \"tier3_deemphasized_or_cropped\": [\n      \"Distant background person in white clothing\",\n      \"Empty pavement areas outside the circular line\",\n      \"Background vegetation and stone wall\"\n    ]\n  },\n  \"preservation\": {\n    \"preserve_people\": true,\n    \"preserve_faces\": true,\n    \"preserve_identity\": true,\n    \"preserve_clothing\": true,\n    \"preserve_main_objects\": true,\n    \"preserve_vehicles\": true,\n    \"preserve_scene_context\": true,\n    \"preserve_original_relationships\": true,\n    \"source_immutable_rules\": [\n      \"Keep exact person identity, face, and clothing unchanged\",\n      \"Keep exact motorcycle make, model, and key parts unchanged\"\n    ],\n    \"notes\": \"All visual elements must remain true to the original photograph. No alterations to the person's appearance or vehicle details are permitted.\"\n  },\n  \"composition\": {\n    \"current_problem\": \"The original thumbnail has a wide, unbalanced composition with excessive empty space around the hero subject. The hero is slightly off-center, and the background clutter reduces visual focus.\",\n    \"recommended_crop\": \"Crop the image to focus on the woman and motorcycle, removing the top and bottom portions of the background wall and vegetation. Keep the circular painted line and cones visible but de-emphasize the background.\",\n    \"subject_position\": \"Centered with slight left bias to align with the motorcycle's direction\",\n    \"subject_scale\": \"Prominent in frame, occupying 50-60% of the thumbnail width\",\n    \"negative_space\": \"Clean negative space created by cropping away the background wall and vegetation\",\n    \"visual_flow\": \"Viewer's eye moves from the woman's face to the motorcycle, then to the cones and circular line to understand the context of the trial.\"\n  },\n  \"visual_changes\": {\n    \"lighting\": \"Natural daylight exposure with slight enhancement to brighten the subject and motorcycle\",\n    \"contrast\": \"Increase contrast between the subject and background to make the woman and motorcycle stand out\",\n    \"color\": \"Natural color grading with slight saturation boost to enhance the orange cones and yellow line\",\n    \"background\": \"Darken and soften the background wall and vegetation to reduce distraction\",\n    \"depth_of_field\": \"Subtle background blur to emphasize the subject\",\n    \"sharpening\": \"Light sharpening on the woman's face and motorcycle details\",\n    \"allow_rim_lighting\": false\n  },\n  \"typography\": {\n    \"add_text\": true,\n    \"headline\": \"Bike License Trial Nepal\",\n    \"secondary_text\": \"Real Test\",\n    \"placement\": \"Top-center\",\n    \"style\": \"Bold white sans-serif font with black outline and subtle shadow\",\n    \"reason\": \"Text clearly communicates the video's topic and adds urgency without obscuring the subject.\"\n  },\n  \"allowed_changes\": [\n    \"Crop and reframe without removing Tier 1 critical visible assets\",\n    \"De-emphasize or crop Tier 3 background clutter\",\n    \"Natural exposure and contrast adjustment\",\n    \"Natural color grading optimized for mobile\",\n    \"Subtle background softening and depth separation\"\n  ],\n  \"forbidden_changes\": [\n    \"different faces or identities\",\n    \"different people or bodies\",\n    \"different clothing\",\n    \"different main vehicle\",\n    \"invented objects, props, or events\",\n    \"unsupported clickbait claims\",\n    \"cartoon or CGI styling\"\n  ],\n  \"forbidden_transformations\": [\n    \"image rotation or tilt\",\n    \"artificial rim lighting or glowing outlines\",\n    \"face regeneration or beautification\",\n    \"recreating the scene from scratch\",\n    \"removing any Tier 1 immutable asset\"\n  ],\n  \"gemini_prompt\": \"Edit the original thumbnail by cropping to focus on the woman and motorcycle, removing background clutter. Enhance lighting and contrast to make the subject stand out. Darken and soften the background. Add text 'Bike License Trial Nepal' and 'Real Test' in bold white sans-serif font with black outline and subtle shadow at the top-center. Preserve all Tier 1 assets: woman's face and motorcycle. Do not alter any visual details or invent new elements. Do not rotate or add artificial lighting effects.\"\n}",
+        "metrics": {
+          "wall_duration_s": 66.3965,
+          "ollama_total_s": 66.3931,
+          "load_s": 9.6479,
+          "prompt_eval_s": 5.4956,
+          "eval_s": 51.062,
+          "prompt_eval_tokens": 5545,
+          "eval_tokens": 1045,
+          "prompt_tokens_per_second": 1009.0,
+          "generation_tokens_per_second": 20.47
+        },
+        "gpu": {
+          "before": {
+            "gpu_name": "NVIDIA GeForce RTX 4060 Laptop GPU",
+            "memory_total_mb": 8188.0,
+            "memory_used_mb": 7745.0,
+            "memory_free_mb": 212.0,
+            "gpu_util_pct": 0.0,
+            "mem_util_pct": 1.0,
+            "temperature_c": 79.0
+          },
+          "after": {
+            "gpu_name": "NVIDIA GeForce RTX 4060 Laptop GPU",
+            "memory_total_mb": 8188.0,
+            "memory_used_mb": 7797.0,
+            "memory_free_mb": 160.0,
+            "gpu_util_pct": 46.0,
+            "mem_util_pct": 49.0,
+            "temperature_c": 86.0
+          },
+          "ollama_ps": {
+            "raw": "qwen3-vl:8b-instruct    0533d74300e4    6.9 GB    20%/80% CPU/GPU    8192       4 minutes from now",
+            "lines": [
+              "NAME                    ID              SIZE      PROCESSOR          CONTEXT    UNTIL",
+              "qwen3-vl:8b-instruct    0533d74300e4    6.9 GB    20%/80% CPU/GPU    8192       4 minutes from now"
+            ]
+          }
+        }
+      },
+      {
+        "context_size": 8192,
+        "run_index": 2,
+        "video_id": "Ey_SfwEZPR0",
+        "is_valid_schema": true,
+        "validation_error": null,
+        "blueprint_json": {
+          "schema_version": "1.3",
+          "source": {
+            "title": "Bike license trial nepal",
+            "thumbnail_type": "general",
+            "primary_subject": "A woman with dark hair tied in a bun, wearing a pink top and patterned pants, riding a black motorcycle.",
+            "secondary_subjects": [],
+            "important_objects": [
+              "Black motorcycle",
+              "Orange traffic cones",
+              "Yellow painted circular line on ground"
+            ],
+            "important_environment": [
+              "Gravel or paved ground",
+              "Low stone wall with green vegetation behind",
+              "Distant person in white clothing"
+            ],
+            "existing_text": null,
+            "uncertainties": [],
+            "tier1_immutable_assets": [
+              "Woman's face and upper body",
+              "Black motorcycle with visible handlebars and front wheel"
+            ],
+            "tier2_preserve_if_useful": [
+              "Orange traffic cones",
+              "Yellow painted circular line",
+              "Distant person in white clothing"
+            ],
+            "tier3_deemphasized_or_cropped": [
+              "Empty pavement areas outside the circular line",
+              "Background vegetation and stone wall",
+              "Distant person in white clothing"
+            ]
+          },
+          "story": null,
+          "creative_brief": null,
+          "preservation": {
+            "preserve_people": true,
+            "preserve_faces": true,
+            "preserve_identity": true,
+            "preserve_clothing": true,
+            "preserve_main_objects": true,
+            "preserve_vehicles": true,
+            "preserve_scene_context": true,
+            "preserve_original_relationships": true,
+            "source_immutable_rules": [
+              "Keep exact person identity, face, and clothing unchanged",
+              "Keep exact motorcycle make, model, and key parts unchanged"
+            ],
+            "notes": "All visual elements must remain authentic and unaltered in identity and context."
+          },
+          "composition": {
+            "current_problem": "Original thumbnail has excessive negative space and background clutter, reducing hero subject prominence.",
+            "recommended_crop": "Crop to focus on the woman and motorcycle within the circular line, removing background clutter and empty pavement.",
+            "critical_visible_assets": [],
+            "allow_rotation": false,
+            "subject_position": "Centered within the circular line",
+            "subject_scale": "Prominent and visually dominant",
+            "negative_space": "Clean negative space around the circular line and cones",
+            "safe_text_area": null,
+            "visual_flow": "Viewer's eye moves from the woman to the motorcycle and then to the circular line and cones.",
+            "hero_bbox": null,
+            "hero_asset_ids": []
+          },
+          "visual_changes": {
+            "lighting": "Natural daylight exposure with slight enhancement for subject clarity.",
+            "contrast": "Increase contrast between subject and background to enhance visibility.",
+            "color": "Natural color grading with slight saturation boost for vibrancy.",
+            "background": "Darken and soften background elements to emphasize subject.",
+            "depth_of_field": "Subtle background blur to separate subject from environment.",
+            "sharpening": "Sharpen visible motorcycle details and subject edges.",
+            "allow_rim_lighting": false
+          },
+          "typography": {
+            "add_text": true,
+            "headline": "Bike License Trial Nepal",
+            "secondary_text": null,
+            "placement": "Top-center",
+            "style": "Bold white sans-serif font with black outline and subtle shadow",
+            "reason": "Text clearly communicates the video's purpose without obscuring the subject."
+          },
+          "allowed_changes": [
+            "Crop and reframe without removing Tier 1 critical visible assets",
+            "De-emphasize or crop Tier 3 background clutter",
+            "Natural exposure and contrast adjustment",
+            "Natural color grading optimized for mobile",
+            "Subtle background softening and depth separation"
+          ],
+          "forbidden_changes": [
+            "different faces or identities",
+            "different people or bodies",
+            "different clothing",
+            "different main vehicle",
+            "invented objects, props, or events",
+            "unsupported clickbait claims",
+            "cartoon or CGI styling"
+          ],
+          "forbidden_transformations": [
+            "image rotation or tilt",
+            "artificial rim lighting or glowing outlines",
+            "face regeneration or beautification",
+            "recreating the scene from scratch",
+            "removing any Tier 1 immutable asset"
+          ],
+          "gemini_prompt": "Edit the original thumbnail to enhance the visual prominence of the woman and motorcycle within the circular line. Crop to remove background clutter and empty pavement. Darken and soften the background to emphasize the subject. Increase contrast and sharpen visible details. Add text 'Bike License Trial Nepal' in bold white sans-serif font with black outline and subtle shadow at the top-center. Preserve all Tier 1 assets: woman's face and upper body, black motorcycle with visible handlebars and front wheel. Do not rotate, add artificial lighting, or alter identities. Do not invent objects or events. Maintain natural color grading and exposure."
+        },
+        "raw_response_text": "{\n  \"source\": {\n    \"title\": \"Bike license trial nepal\",\n    \"primary_subject\": \"A woman with dark hair tied in a bun, wearing a pink top and patterned pants, riding a black motorcycle.\",\n    \"secondary_subjects\": [],\n    \"important_objects\": [\n      \"Black motorcycle\",\n      \"Orange traffic cones\",\n      \"Yellow painted circular line on ground\"\n    ],\n    \"important_environment\": [\n      \"Gravel or paved ground\",\n      \"Low stone wall with green vegetation behind\",\n      \"Distant person in white clothing\"\n    ],\n    \"tier1_immutable_assets\": [\n      \"Woman's face and upper body\",\n      \"Black motorcycle with visible handlebars and front wheel\"\n    ],\n    \"tier2_preserve_if_useful\": [\n      \"Orange traffic cones\",\n      \"Yellow painted circular line\",\n      \"Distant person in white clothing\"\n    ],\n    \"tier3_deemphasized_or_cropped\": [\n      \"Empty pavement areas outside the circular line\",\n      \"Background vegetation and stone wall\",\n      \"Distant person in white clothing\"\n    ]\n  },\n  \"preservation\": {\n    \"preserve_people\": true,\n    \"preserve_faces\": true,\n    \"preserve_identity\": true,\n    \"preserve_clothing\": true,\n    \"preserve_main_objects\": true,\n    \"preserve_vehicles\": true,\n    \"preserve_scene_context\": true,\n    \"preserve_original_relationships\": true,\n    \"source_immutable_rules\": [\n      \"Keep exact person identity, face, and clothing unchanged\",\n      \"Keep exact motorcycle make, model, and key parts unchanged\"\n    ],\n    \"notes\": \"All visual elements must remain authentic and unaltered in identity and context.\"\n  },\n  \"composition\": {\n    \"current_problem\": \"Original thumbnail has excessive negative space and background clutter, reducing hero subject prominence.\",\n    \"recommended_crop\": \"Crop to focus on the woman and motorcycle within the circular line, removing background clutter and empty pavement.\",\n    \"subject_position\": \"Centered within the circular line\",\n    \"subject_scale\": \"Prominent and visually dominant\",\n    \"negative_space\": \"Clean negative space around the circular line and cones\",\n    \"visual_flow\": \"Viewer's eye moves from the woman to the motorcycle and then to the circular line and cones.\"\n  },\n  \"visual_changes\": {\n    \"lighting\": \"Natural daylight exposure with slight enhancement for subject clarity.\",\n    \"contrast\": \"Increase contrast between subject and background to enhance visibility.\",\n    \"color\": \"Natural color grading with slight saturation boost for vibrancy.\",\n    \"background\": \"Darken and soften background elements to emphasize subject.\",\n    \"depth_of_field\": \"Subtle background blur to separate subject from environment.\",\n    \"sharpening\": \"Sharpen visible motorcycle details and subject edges.\",\n    \"allow_rim_lighting\": false\n  },\n  \"typography\": {\n    \"add_text\": true,\n    \"headline\": \"Bike License Trial Nepal\",\n    \"secondary_text\": null,\n    \"placement\": \"Top-center\",\n    \"style\": \"Bold white sans-serif font with black outline and subtle shadow\",\n    \"reason\": \"Text clearly communicates the video's purpose without obscuring the subject.\"\n  },\n  \"allowed_changes\": [\n    \"Crop and reframe without removing Tier 1 critical visible assets\",\n    \"De-emphasize or crop Tier 3 background clutter\",\n    \"Natural exposure and contrast adjustment\",\n    \"Natural color grading optimized for mobile\",\n    \"Subtle background softening and depth separation\"\n  ],\n  \"forbidden_changes\": [\n    \"different faces or identities\",\n    \"different people or bodies\",\n    \"different clothing\",\n    \"different main vehicle\",\n    \"invented objects, props, or events\",\n    \"unsupported clickbait claims\",\n    \"cartoon or CGI styling\"\n  ],\n  \"forbidden_transformations\": [\n    \"image rotation or tilt\",\n    \"artificial rim lighting or glowing outlines\",\n    \"face regeneration or beautification\",\n    \"recreating the scene from scratch\",\n    \"removing any Tier 1 immutable asset\"\n  ],\n  \"gemini_prompt\": \"Edit the original thumbnail to enhance the visual prominence of the woman and motorcycle within the circular line. Crop to remove background clutter and empty pavement. Darken and soften the background to emphasize the subject. Increase contrast and sharpen visible details. Add text 'Bike License Trial Nepal' in bold white sans-serif font with black outline and subtle shadow at the top-center. Preserve all Tier 1 assets: woman's face and upper body, black motorcycle with visible handlebars and front wheel. Do not rotate, add artificial lighting, or alter identities. Do not invent objects or events. Maintain natural color grading and exposure.\"\n}",
+        "metrics": {
+          "wall_duration_s": 49.4502,
+          "ollama_total_s": 49.4455,
+          "load_s": 0.7042,
+          "prompt_eval_s": 0.0788,
+          "eval_s": 48.4899,
+          "prompt_eval_tokens": 5545,
+          "eval_tokens": 979,
+          "prompt_tokens_per_second": 70388.57,
+          "generation_tokens_per_second": 20.19
+        },
+        "gpu": {
+          "before": {
+            "gpu_name": "NVIDIA GeForce RTX 4060 Laptop GPU",
+            "memory_total_mb": 8188.0,
+            "memory_used_mb": 7797.0,
+            "memory_free_mb": 160.0,
+            "gpu_util_pct": 0.0,
+            "mem_util_pct": 1.0,
+            "temperature_c": 81.0
+          },
+          "after": {
+            "gpu_name": "NVIDIA GeForce RTX 4060 Laptop GPU",
+            "memory_total_mb": 8188.0,
+            "memory_used_mb": 7797.0,
+            "memory_free_mb": 160.0,
+            "gpu_util_pct": 45.0,
+            "mem_util_pct": 48.0,
+            "temperature_c": 84.0
+          },
+          "ollama_ps": {
+            "raw": "qwen3-vl:8b-instruct    0533d74300e4    6.9 GB    20%/80% CPU/GPU    8192       4 minutes from now",
+            "lines": [
+              "NAME                    ID              SIZE      PROCESSOR          CONTEXT    UNTIL",
+              "qwen3-vl:8b-instruct    0533d74300e4    6.9 GB    20%/80% CPU/GPU    8192       4 minutes from now"
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

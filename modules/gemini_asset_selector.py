@@ -22,6 +22,8 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 
 from loguru import logger
 
+from modules.canvas_contract import CANVAS_CONTRACT_PROMPT_SECTION
+from modules.config import ASSET_REFERENCE_MODE
 from modules.models import (
     AssetManifest,
     ExtractedAsset,
@@ -38,29 +40,35 @@ def select_assets_for_upload(
     blueprint: Optional[RedesignBlueprint],
     manifest: Optional[AssetManifest],
     max_assets: int = 4,
+    mode: Optional[str] = None,
+    targeted_asset_ids: Optional[List[str]] = None,
 ) -> List[ExtractedAsset]:
     """
     Select an ordered, non-redundant subset of extracted source assets for upload to Gemini Web.
 
-    Selection Priority:
-    1. Interaction Region (`interaction_001`): Highest value composite reference.
-       When selected, avoids separate redundant person and vehicle crops.
-    2. Primary Face (`face_001`): High-value facial identity reference.
-    3. Primary Person (`person_001`): Selected if no interaction region exists.
-    4. Primary Vehicle (`vehicle_001`): Selected if no interaction region exists.
-    5. Story-Critical Objects (`object_001` / traffic cones / props): Tier 1.
-    6. Story-Critical Environment (`environment_001` / yellow markings): Tier 1.
-    7. Contextual Assets (Tier 2): Selected only if slots remain under max_assets.
-    8. Tier 3 assets are NEVER selected.
+    Phase 7.2 Asset Reference Modes:
+    - "source_only": Default production mode. Uploads NO extra PNG assets (returns []).
+      The original thumbnail is the primary visual source of truth. Blueprint text details Tier-1 preservation rules.
+    - "targeted": Uploads ONLY targeted requested/relevant assets (e.g. specific face/person crop when Technical QA fails).
+    - "all": Legacy mode. Selects up to max_assets extracted PNGs from manifest.
 
     Parameters:
         blueprint: Structured redesign blueprint from Qwen.
         manifest: Extracted assets manifest from Phase 2 / 2.1.
         max_assets: Maximum number of extra asset attachments (default: 4).
+        mode: Asset reference mode ("source_only", "targeted", "all").
+              Defaults to config.ASSET_REFERENCE_MODE ("source_only").
+        targeted_asset_ids: Optional list of asset_ids to filter for in "targeted" mode.
 
     Returns:
         Ordered list of selected ExtractedAsset instances.
     """
+    eff_mode = (mode or ASSET_REFERENCE_MODE).lower()
+
+    if eff_mode == "source_only":
+        logger.debug("ASSET_REFERENCE_MODE='source_only': Uploading 0 extra PNG assets (Original thumbnail is sole reference)")
+        return []
+
     if manifest is None or not manifest.assets:
         return []
 
@@ -75,7 +83,33 @@ def select_assets_for_upload(
     if not valid_assets:
         return []
 
-    # Map by type and asset_id for easy lookup
+    # Mode: TARGETED
+    if eff_mode == "targeted":
+        selected_targeted: List[ExtractedAsset] = []
+        if targeted_asset_ids:
+            target_set = set(targeted_asset_ids)
+            selected_targeted = [a for a in valid_assets if a.asset_id in target_set]
+        else:
+            # Default targeted selection: primary Tier-1 face/person or vehicle
+            faces = [a for a in valid_assets if a.type == "face" and a.tier == 1]
+            persons = [a for a in valid_assets if a.type == "person" and a.tier == 1]
+            vehicles = [a for a in valid_assets if a.type == "vehicle" and a.tier == 1]
+            if faces:
+                selected_targeted.append(faces[0])
+            elif persons:
+                selected_targeted.append(persons[0])
+            if vehicles and len(selected_targeted) < max_assets:
+                selected_targeted.append(vehicles[0])
+
+        selected_targeted = selected_targeted[:max_assets]
+        logger.info(
+            "ASSET_REFERENCE_MODE='targeted': Selected {count} targeted assets: {ids}",
+            count=len(selected_targeted),
+            ids=[a.asset_id for a in selected_targeted],
+        )
+        return selected_targeted
+
+    # Mode: ALL (Legacy behavior)
     interaction_assets = [a for a in valid_assets if a.type == "interaction"]
     face_assets = [a for a in valid_assets if a.type == "face" and a.tier == 1]
     person_tier1 = [a for a in valid_assets if a.type == "person" and a.tier == 1]
@@ -96,15 +130,12 @@ def select_assets_for_upload(
             return True
         return False
 
-    # 1. Check for Composite Interaction Region
     has_interaction = len(interaction_assets) > 0
     if has_interaction:
         _try_add(interaction_assets[0])
-        # Include face for high-detail facial expression / identity
         if face_assets:
             _try_add(face_assets[0])
     else:
-        # No interaction region: select individual person, face, and vehicle
         if person_tier1:
             _try_add(person_tier1[0])
         if face_assets:
@@ -112,20 +143,15 @@ def select_assets_for_upload(
         if vehicle_tier1:
             _try_add(vehicle_tier1[0])
 
-    # 2. Critical Objects (e.g. traffic cones)
     for obj in object_tier1:
         _try_add(obj)
-
-    # 3. Critical Environment Markings (e.g. yellow circular line)
     for env in env_tier1:
         _try_add(env)
-
-    # 4. Contextual Tier 2 Assets (if slots remain)
     for t2 in tier2_assets:
         _try_add(t2)
 
     logger.debug(
-        "Selected {count}/{total} extracted assets for Gemini upload: {ids}",
+        "ASSET_REFERENCE_MODE='all': Selected {count}/{total} extracted assets: {ids}",
         count=len(selected),
         total=len(valid_assets),
         ids=[a.asset_id for a in selected],
@@ -184,6 +210,7 @@ def compile_asset_aware_gemini_prompt(
 ) -> str:
     """
     Compile an asset-aware Gemini prompt referencing all uploaded image attachments.
+    Enforces the explicit 16:9 landscape canvas contract at high priority.
 
     Parameters:
         base_gemini_prompt: Original authoritative Gemini prompt generated by Qwen.
@@ -193,10 +220,15 @@ def compile_asset_aware_gemini_prompt(
     Returns:
         Structured asset-aware prompt string.
     """
-    if not selected_assets:
-        return base_gemini_prompt
+    # Ensure base_gemini_prompt has canvas contract
+    prompt_text = base_gemini_prompt.strip()
+    if "FINAL OUTPUT CANVAS:" not in prompt_text:
+        prompt_text = f"{CANVAS_CONTRACT_PROMPT_SECTION}\n\n{prompt_text}"
 
-    sections: List[str] = []
+    if not selected_assets:
+        return prompt_text
+
+    sections: List[str] = [prompt_text, ""]
 
     # 1. Header & Source Image Role Definition
     sections.append("=" * 80)

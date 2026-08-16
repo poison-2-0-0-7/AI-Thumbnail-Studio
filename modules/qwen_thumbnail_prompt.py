@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import base64
 import datetime
+import io
 import json
 import os
 import re
@@ -39,10 +40,15 @@ from typing import Optional, Tuple, Union
 
 import ollama
 from loguru import logger
+from PIL import Image
 
+from modules.canvas_contract import CANVAS_CONTRACT_PROMPT_SECTION
 from modules.config import (
     DEFAULT_PROMPT_PACKAGE_DIR,
+    GEMINI_PROMPT_HARD_MAX_LENGTH,
+    GEMINI_PROMPT_TARGET_MAX_LENGTH,
     PROMPT_PACKAGE_FILENAME_TEMPLATE,
+    QWEN_DEFAULT_CONTEXT,
     QWEN_LOG_PATH,
     QWEN_MIN_PROMPT_LENGTH,
     QWEN_MODEL_NAME,
@@ -51,10 +57,13 @@ from modules.config import (
 )
 from modules.models import (
     CompositionRedesign,
+    CreativeBrief,
     GeminiPromptPackage,
     PreservationPlan,
     RedesignBlueprint,
     SourceAnalysis,
+    StoryUnderstanding,
+    TextOpportunity,
     ThumbnailData,
     TypographyPlan,
     VideoMetadata,
@@ -84,6 +93,39 @@ Your job is NOT to recreate the scene from imagination.
 Your job is to analyze the attached ORIGINAL YouTube thumbnail alongside verified video metadata, and produce a structured, machine-readable THUMBNAIL REDESIGN BLUEPRINT in JSON format.
 
 ============================================================
+PRIMARY DIRECTIVE: CREATIVE BRIEF ARCHITECTURE (PHASE 22)
+============================================================
+
+Your role in the thumbnail pipeline is:
+UNDERSTAND -> INTERPRET -> INFORM
+
+You are NOT:
+DESIGNER -> LAYOUT ENGINE -> COMPOSITOR
+
+Gemini remains responsible for the final creative execution.
+
+Your PRIMARY JOB is to produce a structured, general-purpose CREATIVE BRIEF ("creative_brief") alongside the factual visual analysis ("source").
+
+CRITICAL CREATIVE FREEDOM PRINCIPLES:
+1. The creative brief must NOT prescribe:
+   - exact pixel coordinates or rigid bounding box constraints
+   - exact crop rectangle or forced 1:1 camera framing
+   - exact subject position (e.g. left vs right)
+   - exact background layout
+   - exact font, typeface, or color placement
+   - exact number of text boxes or rigid typography composition
+   The brief gives Gemini the deep narrative understanding and factual constraints to make those creative decisions itself.
+
+2. ORIGINAL THUMBNAIL ROLE: FACTUAL VISUAL REFERENCE, NOT COMPOSITION TEMPLATE:
+   - The original thumbnail provides: authentic person identity, face likeness, clothing, vehicle make/model, real objects, and real event setting.
+   - Its original crop, framing, layout, object placement, negative space, typography, and visual hierarchy are NOT automatically sacred. Gemini has full creative license to redesign framing, scale, and hierarchy.
+
+3. ASSET SEMANTICS: HERO ASSETS vs TIER-1 STORY PRESERVATION vs SUPPORTING CONTEXT:
+   - HERO ASSET: The primary person, key object, or collision event that deserves visual dominance to communicate the video hook.
+   - TIER-1 STORY PRESERVATION: Authentic real-world elements that must remain truthful (must not be redrawn or replaced with generic AI fakes). Do NOT force all Tier-1 elements to be huge heroes simultaneously.
+   - SUPPORTING CONTEXT: Helpful scene setting (e.g. road markings, background crowd, test cones) that can be de-emphasized, softened, or cropped.
+
+============================================================
 CORE PRINCIPLE: REDESIGN, DO NOT RECREATE
 ============================================================
 
@@ -96,48 +138,45 @@ The supplied thumbnail photograph is the AUTHORITATIVE VISUAL SOURCE.
 Gemini will perform a photographic EDIT on the original image, not generate a fantasy replacement.
 
 ============================================================
-SOURCE ASSET PRIORITY (3-TIER HIERARCHY)
+SOURCE ASSET PRIORITY (3-TIER HIERARCHY — PHASE 10)
 ============================================================
 
-Categorize detected visual assets strictly into three tiers:
+Categorize detected visual assets strictly into three tiers based on their semantic role:
+"Is this element necessary to understand the video's story?"
 
-TIER 1 — IMMUTABLE / MUST PRESERVE:
-- Primary people
-- Primary faces and identities
-- Primary vehicles
-- Story-critical objects
-- Objects necessary to understand the video's subject
-- Important environmental context
-RULE: NEVER remove or alter Tier 1 assets. Tier 1 strictly overrides composition and framing.
+TIER 1 — IMMUTABLE STORY-CRITICAL ASSETS ONLY:
+- Primary person's identity, face, and body
+- Primary vehicle
+- Collision or contact point
+- Objects absolutely necessary to understand the video's story
+- Action-defining objects
+RULE: Tier 1 contains ONLY authentic story-defining elements. NEVER include generic environment, pavement, sky, walls, arches, background buildings, background vegetation, empty environmental space, or distant spectators in Tier 1. Never recommend cropping away a Tier 1 asset.
 
-TIER 2 — PRESERVE IF USEFUL:
-- Secondary people
-- Secondary objects
-- Environmental details
+TIER 2 — USEFUL CONTEXT (PRESERVE IF HELPFUL):
+- Secondary people or objects that provide helpful supporting context
+- Useful environmental setting details that do not distract from the hero
 RULE: Preserve Tier 2 assets if useful; they can be reduced or cropped when doing so improves composition.
 
-TIER 3 — MAY BE DE-EMPHASIZED OR CROPPED:
-- Irrelevant background people
-- Distracting background objects
-- Empty space
-- Irrelevant scenery
-- Visual clutter
-RULE: Tier 3 assets can and should be de-emphasized, softened, darkened, or cropped out to maximize subject prominence.
+TIER 3 — DISTRACTION & CLUTTER (DE-EMPHASIZE OR CROP):
+- Distracting foreground arches, walls, or pillars
+- Irrelevant background vehicles, parked cars, or distant spectators
+- Empty pavement, road dead space, excessive sky, or peripheral clutter
+RULE: Tier 3 assets can and should be de-emphasized, softened, darkened, or cropped out to maximize hero subject prominence.
 
 ============================================================
 CRITICAL VISIBLE ASSETS (NEVER CROP AWAY)
 ============================================================
 
-You must explicitly list "critical_visible_assets" (all Tier 1 assets) that MUST remain visible after reframing.
+You must explicitly list "critical_visible_assets" (all Tier 1 story-critical assets) that MUST remain visible after reframing.
 
 Never recommend crops that remove:
 - The primary person's face or head.
 - The primary person's body in a way that breaks the action.
 - The primary vehicle or its key controls/wheels.
-- Important contextual objects communicating the video's story.
+- Story-critical collision or interaction points.
 
-Instead of saying "crop aggressively", reason:
-"Improve subject scale while preserving all Tier 1 critical visible assets, cropping out Tier 3 clutter."
+Instead of generic crops, reason:
+"Maximize hero subject scale while preserving all Tier 1 critical visible assets, cleanly cropping out Tier 3 clutter and distracting dead space."
 
 ============================================================
 FORBIDDEN TRANSFORMATIONS (STRICT RULES)
@@ -158,8 +197,40 @@ FORBIDDEN TRANSFORMATIONS (STRICT RULES)
    "allow_rim_lighting": false.
    Allowed: natural exposure correction, natural local contrast, subtle background softening, realistic shadow preservation, natural color grading.
 
-4. NO CONTRADICTIONS:
+4. NO CONTRADICTIONS (TIER-1 VS CROP):
    Ensure composition, crop, and typography recommendations never contradict Tier 1 preservation rules.
+   - "tier1_immutable_assets" MUST contain ONLY true core immutable subjects (people, faces, primary vehicles, or primary story hero subjects).
+   - NEVER put environmental background structures (fences, gates, railings, walls, archways, distant background objects, empty pavement, or sky) into "tier1_immutable_assets" if they will be cropped or blurred.
+   - Any environmental structure that can be cropped or removed MUST be classified in "tier3_deemphasized_or_cropped" or "tier2_preserve_if_useful".
+   - "composition.recommended_crop" MUST NEVER recommend removing or cropping any element declared in "tier1_immutable_assets".
+
+
+============================================================
+PRIMARY HERO BOUNDING BOX (HERO_BBOX — PHASE 12.2)
+============================================================
+
+You MUST identify the PRIMARY VISUAL HERO of the thumbnail and provide its tight normalized bounding box in "composition.hero_bbox".
+
+"hero_bbox": {
+  "x": float,
+  "y": float,
+  "width": float,
+  "height": float
+}
+
+COORDINATE RULES:
+- All values MUST be floats normalized to [0.0, 1.0] relative to the source image width and height.
+- "x": left coordinate [0.0, 1.0]
+- "y": top coordinate [0.0, 1.0]
+- "width": horizontal span [0.01, 1.0]
+- "height": vertical span [0.01, 1.0]
+- x + width <= 1.0, y + height <= 1.0
+
+HERO DEFINITION:
+- The PRIMARY HERO means the central person, vehicle, or combined person+vehicle that should dominate the YouTube thumbnail.
+- If the hero is a rider on a motorcycle, the bbox MUST tightly contain BOTH the person (body + face) AND the motorcycle body together as one unified bounding box.
+- If the hero is two collided vehicles at an accident point, the bbox MUST tightly cover the collided vehicles and impact point.
+- NEVER include distributed scene objects (traffic cones across the track, painted lines, distant spectators, trees, pavement, sky, background buildings) in hero_bbox.
 
 ============================================================
 TYPOGRAPHY RULES
@@ -170,17 +241,17 @@ TYPOGRAPHY RULES
 - Text must NEVER cover faces, hands, key actions, or critical vehicle parts. Provide a clean "safe_text_area".
 
 ============================================================
-REQUIRED JSON OUTPUT SCHEMA (Phase 1.1)
+REQUIRED JSON OUTPUT SCHEMA (Phase 1.3 & Phase 22)
 ============================================================
 
 Return ONLY a single valid JSON object adhering strictly to this schema:
 
 {
-  "schema_version": "1.1",
+  "schema_version": "1.3",
   "source": {
     "title": "<verified video title>",
     "thumbnail_type": "<e.g., real_life_action, tutorial, vlog, talking_head, product_review>",
-    "primary_subject": "<detailed description of verified primary person/subject>",
+    "primary_subject": "<detailed description of verified primary person/subject in photograph>",
     "secondary_subjects": ["<secondary subject 1>", "<secondary subject 2>"],
     "important_objects": ["<important object 1>", "<important object 2>"],
     "important_environment": ["<key environmental context 1>", "<key environmental context 2>"],
@@ -195,6 +266,67 @@ Return ONLY a single valid JSON object adhering strictly to this schema:
     ],
     "existing_text": "<text already present in thumbnail, or null>",
     "uncertainties": ["<any visual detail that is unclear or low-confidence>"]
+  },
+  "story": {
+    "video_story": "<clear factual description of what is actually happening in the video>",
+    "core_topic": "<what the video is fundamentally about>",
+    "core_hook": "<the most compelling reason a viewer might click>",
+    "viewer_curiosity": "<unanswered question or curiosity the video creates>",
+    "emotional_driver": "<key emotion, e.g. curiosity, surprise, shock, transformation, humor, challenge, achievement, or null>",
+    "primary_story_subject": "<person, object, or event that carries the story>",
+    "important_story_elements": [
+      "<story element 1 necessary to understand the video>",
+      "<story element 2>"
+    ],
+    "supporting_context": [
+      "<helpful context detail 1>",
+      "<helpful context detail 2>"
+    ],
+    "disposable_context": [
+      "<non-essential visual clutter or background that should not dominate>"
+    ],
+    "transformation_or_comparison": "<transformation or comparison if genuinely supported, else null>",
+    "key_event": "<specific story-defining event if genuinely supported, else null>",
+    "factual_claims": [
+      "<verified claim 1 the thumbnail must not contradict>"
+    ],
+    "factual_boundaries": [
+      "<inventions or false implications strictly forbidden>"
+    ]
+  },
+  "creative_brief": {
+    "story": "<what is happening in the video>",
+    "core_topic": "<what the video is fundamentally about>",
+    "core_hook": "<the strongest viewer-facing hook>",
+    "viewer_curiosity": "<what should make the viewer want to click>",
+    "emotional_driver": "<emotional response that naturally fits the story, or null>",
+    "hero_subject": "<person, object, or event that deserves visual priority>",
+    "supporting_story_elements": [
+      "<additional visual information 1 that helps explain the story>",
+      "<additional visual information 2>"
+    ],
+    "non_essential_elements": [
+      "<information that can be visually de-emphasized or removed>"
+    ],
+    "story_relationships": [
+      "<genuinely supported relationship, e.g. 'before -> after: 6-month muscle growth' or 'action -> consequence: collision in parking lot'>"
+    ],
+    "visual_opportunities": [
+      "<potential conceptual visual concept/angle to communicate the story without forcing fixed composition 1>",
+      "<potential conceptual visual concept 2>"
+    ],
+    "text_opportunity": {
+      "should_use_text": true,
+      "text_idea": "<the core concept or message the text should convey>",
+      "suggested_text": "<optional brief wording suggestion derived strictly from verified context, or null>",
+      "reason": "<why text is or is not recommended>"
+    },
+    "factual_must_preserve": [
+      "<real person identity, authentic face, vehicle make, real event context 1>"
+    ],
+    "factual_prohibitions": [
+      "<inventions or misleading claims strictly forbidden 1>"
+    ]
   },
   "preservation": {
     "preserve_people": true,
@@ -218,6 +350,13 @@ Return ONLY a single valid JSON object adhering strictly to this schema:
       "<asset 1 that must remain visible>",
       "<asset 2 that must remain visible>"
     ],
+    "hero_bbox": {
+      "x": 0.25,
+      "y": 0.15,
+      "width": 0.45,
+      "height": 0.65
+    },
+    "hero_asset_ids": ["primary_person", "primary_vehicle"],
     "allow_rotation": false,
     "subject_position": "<recommended position, e.g. center-right, left-third>",
     "subject_scale": "<recommended scale, e.g. prominent in frame>",
@@ -239,7 +378,7 @@ Return ONLY a single valid JSON object adhering strictly to this schema:
     "headline": "<short bold headline from verified title>",
     "secondary_text": "<optional supporting word/phrase or null>",
     "placement": "<e.g., top-center, top-left negative space>",
-    "style": "<font style, weight, color, shadow, outline>",
+    "style": "<plain string: font style, weight, color, shadow, e.g. 'Ultra-bold sans-serif, white text with black drop shadow'>",
     "reason": "<why this text enhances the thumbnail>"
   },
   "allowed_changes": [
@@ -268,6 +407,25 @@ Return ONLY a single valid JSON object adhering strictly to this schema:
   "gemini_prompt": "<complete, concrete, production-ready Gemini editing prompt>"
 }
 
+============================================================
+CRITICAL JSON SCHEMA & TYPE ENFORCEMENT RULES
+============================================================
+
+Every single field must match the exact JSON type defined in the specification:
+1. "typography.style" MUST be a single plain JSON STRING describing font, color, weight, shadow.
+   CORRECT:
+     "style": "Ultra-bold sans-serif, white text with black drop shadow"
+   INCORRECT (NEVER DO THIS - DO NOT RETURN AN OBJECT OR DICTIONARY):
+     "style": {
+       "font": "Bold sans-serif",
+       "color": "white",
+       "effect": "shadow to enhance readability"
+     }
+
+2. All typography fields ("typography.style", "typography.headline", "typography.secondary_text", "typography.placement", "typography.reason") MUST be plain JSON STRINGS or null. NEVER nested objects.
+3. All list fields (e.g. "tier1_immutable_assets", "tier2_preserve_if_useful", "tier3_deemphasized_or_cropped", "story.important_story_elements", "story.supporting_context", "story.disposable_context", "story.factual_claims", "story.factual_boundaries", "allowed_changes", "forbidden_changes", "forbidden_transformations", "critical_visible_assets") MUST be JSON arrays of strings.
+4. All boolean flags ("composition.allow_rotation", "visual_changes.allow_rim_lighting", "preservation.preserve_people", etc.) MUST be JSON booleans (true / false).
+
 Do NOT output explanatory text before or after the JSON. Return only the valid JSON object.
 """
 
@@ -278,6 +436,25 @@ V4_SYSTEM_PROMPT: str = BLUEPRINT_SYSTEM_PROMPT
 # ---------------------------------------------------------------------------
 # Helper Functions
 # ---------------------------------------------------------------------------
+
+
+def _encode_image_for_vision(image_path: Union[Path, str], max_dim: int = 800) -> str:
+    """
+    Encode an image to base64 JPEG format, scaling down if larger than max_dim
+    to stay well within vision model context token limits while preserving full detail.
+    """
+    p = Path(image_path)
+    with Image.open(p) as pil_img:
+        pil_img = pil_img.convert("RGB")
+        w, h = pil_img.size
+        if max(w, h) > max_dim:
+            scale = max_dim / max(w, h)
+            new_w = max(1, int(w * scale))
+            new_h = max(1, int(h * scale))
+            pil_img = pil_img.resize((new_w, new_h), Image.Resampling.LANCZOS)
+        buf = io.BytesIO()
+        pil_img.save(buf, format="JPEG", quality=85)
+        return base64.b64encode(buf.getvalue()).decode("utf-8")
 
 
 def check_ollama_availability(model_name: str = QWEN_MODEL_NAME) -> Tuple[bool, str]:
@@ -335,11 +512,11 @@ def build_qwen_user_prompt(
     metadata: Optional[VideoMetadata] = None,
 ) -> str:
     """
-    Build the structured user prompt providing verified video context to Qwen3-VL.
+    Build the structured user prompt providing verified video context to Qwen3-VL (Phase 21).
     """
     clean_title = (video_title or "").strip()
     sections = [
-        "Analyze the attached ORIGINAL YouTube thumbnail carefully.",
+        "Analyze the attached ORIGINAL YouTube thumbnail carefully alongside verified video metadata.",
         "",
         f'Verified video title:\n"{clean_title}"',
     ]
@@ -356,29 +533,42 @@ def build_qwen_user_prompt(
 
     # Add video description summary if available
     if video_description and video_description.strip():
-        desc_snippet = video_description.strip()[:400].replace("\n", " ")
-        sections.append(f'Verified description excerpt: "{desc_snippet}"')
+        desc_clean = video_description.strip()
+        desc_snippet = desc_clean[:800].replace("\r\n", "\n")
+        sections.append(f'Verified description excerpt:\n"""\n{desc_snippet}\n"""')
 
-    # Add transcript context if available
+    # Add transcript context if available (smart compact excerpt: start + end hook)
     if transcript and transcript.strip():
-        trans_snippet = transcript.strip()[:500].replace("\n", " ")
-        sections.append(f'Verified transcript excerpt: "{trans_snippet}"')
+        trans_clean = transcript.strip().replace("\r\n", " ").replace("\n", " ")
+        if len(trans_clean) > 1200:
+            trans_snippet = trans_clean[:600] + " ... [excerpt] ... " + trans_clean[-600:]
+        else:
+            trans_snippet = trans_clean
+        sections.append(f'Verified transcript excerpt:\n"""\n{trans_snippet}\n"""')
 
     sections.extend([
         "",
         "Generate a complete, structured THUMBNAIL REDESIGN BLUEPRINT as a single JSON object.",
         "",
-        "Core Directives (Source Asset Priority):",
-        "1. PRESERVATION OVERRIDES COMPOSITION: Never crop away or alter Tier 1 critical assets (rider, face, motorcycle, course markers).",
-        "2. TIER 1 (IMMUTABLE): Categorize primary people, faces, vehicles, story-critical objects, and key environment in 'tier1_immutable_assets'. NEVER remove or alter Tier 1.",
-        "3. TIER 2 (PRESERVE IF USEFUL): Categorize secondary people, objects, and environmental details in 'tier2_preserve_if_useful'.",
-        "4. TIER 3 (DE-EMPHASIZE / CROP): Categorize background clutter, distant irrelevant people, and empty space in 'tier3_deemphasized_or_cropped'.",
-        "5. CRITICAL VISIBLE ASSETS: Reframing must preserve ALL Tier 1 critical visible assets while cropping/softening Tier 3 clutter.",
-        "6. NO ROTATION: Set 'allow_rotation': false. Do not include rotation in allowed changes.",
-        "7. NO UNVERIFIED DETAILS: Do not mention or sharpen unverified details (e.g. do not invent 'helmet visor').",
-        "8. NO ARTIFICIAL RIM LIGHTING: Set 'allow_rim_lighting': false. Use only natural exposure, contrast, and color grading.",
-        "9. SAFE TYPOGRAPHY: Ensure text never obscures faces or critical vehicle parts.",
-        "10. COMPLETE GEMINI PROMPT: Include the final photographic edit instructions in 'gemini_prompt'.",
+        "Core Directives (Phase 22 Creative Brief & Source Priority):",
+        "1. CREATIVE BRIEF ARCHITECTURE: Generate a structured 'creative_brief' informing Gemini of: story, core_topic, core_hook, viewer_curiosity, emotional_driver, hero_subject, supporting_story_elements, non_essential_elements, story_relationships, visual_opportunities, text_opportunity, factual_must_preserve, and factual_prohibitions. Do NOT force a rigid layout; provide information for Gemini to creatively decide.",
+        "2. STORY UNDERSTANDING: Synthesize the verified title, description, and transcript in the 'story' object.",
+        "3. VISUAL FACTS SEPARATION: In 'source', describe the visual facts visible in the thumbnail photograph (people, objects, environment, tier1/2/3 assets).",
+        "4. PRESERVATION OVERRIDES COMPOSITION: Never crop away or alter Tier 1 critical assets.",
+        "5. TIER 1 (IMMUTABLE): Categorize primary people, faces, vehicles, and story-critical objects in 'tier1_immutable_assets'. NEVER remove or alter Tier 1.",
+        "6. TIER 2 (PRESERVE IF USEFUL): Categorize secondary people, objects, and environmental details in 'tier2_preserve_if_useful'.",
+        "7. TIER 3 (DE-EMPHASIZE / CROP): Categorize background clutter, distant irrelevant people, and empty space in 'tier3_deemphasized_or_cropped'.",
+        "8. CRITICAL VISIBLE ASSETS: Reframing must preserve ALL Tier 1 critical visible assets while cropping/softening Tier 3 clutter.",
+        "9. NO ROTATION: Set 'allow_rotation': false. Do not include rotation in allowed changes.",
+        "10. NO UNVERIFIED DETAILS: Do not invent unverified details (e.g. do not invent unseen props or false claims).",
+        "11. NO ARTIFICIAL RIM LIGHTING: Set 'allow_rim_lighting': false. Use only natural exposure, contrast, and color grading.",
+        "12. SAFE TYPOGRAPHY: Ensure text never obscures faces or critical vehicle parts.",
+        "13. COMPLETE GEMINI PROMPT: Include the final photographic edit instructions in 'gemini_prompt'.",
+        "14. CRITICAL SCHEMA TYPE RULE: typography.style MUST be a plain JSON STRING, NOT an object.",
+        "    Correct: \"style\": \"Bold white sans-serif font with black outline and subtle shadow\"",
+        "    Incorrect: \"style\": {\"font\": \"Bold sans-serif\", \"color\": \"white\", \"effect\": \"shadow\"}",
+        "    EVERY field in the JSON output must match the exact JSON type defined in the schema.",
+        "15. HERO BOUNDING BOX: Detect the PRIMARY VISUAL HERO and provide its tight normalized bounding box in 'composition.hero_bbox': {\"x\": float, \"y\": float, \"width\": float, \"height\": float} (0.0 to 1.0).",
         "",
         "Return ONLY the valid JSON blueprint object.",
     ])
@@ -386,250 +576,769 @@ def build_qwen_user_prompt(
     return "\n".join(sections)
 
 
-def compile_gemini_prompt_from_blueprint(blueprint: RedesignBlueprint) -> str:
+def compile_gemini_prompt_from_blueprint(blueprint: RedesignBlueprint, pre_composed: bool = False) -> str:
     """
-    Compile a deterministic, production-ready Gemini editing prompt from a RedesignBlueprint.
-    Enforces strict immutable source preservation (Tier 1), contextual retention (Tier 2),
-    clutter reduction (Tier 3), natural lighting (no artificial rim lights), safe typography,
-    and forbidden transformations.
+    Compile a concise, affirmative art-direction prompt from a RedesignBlueprint (Phase 10 & 12).
+    Replaces defensive negative prompting with 8 structured affirmative directives:
+    1. TASK
+    2. SOURCE TRUTH
+    3. HERO SUBJECT
+    4. COMPOSITION
+    5. BACKGROUND & DEPTH
+    6. TYPOGRAPHY
+    7. PRESERVATION
+    8. FINAL CANVAS
+
+    Enforces target character budget < 2,000 chars (hard limit <= 3,000 chars).
+    """
+    # 1. TASK
+    task_section = (
+        "1. TASK: Create a professionally art-directed YouTube thumbnail from the supplied source image. "
+        "Establish strong visual hierarchy, clear story communication, high mobile readability, and decisive subject dominance "
+        "so the result feels like an intentionally designed thumbnail, not a raw photograph with text."
+    )
+
+    # 2. SOURCE TRUTH
+    source_truth = (
+        "2. SOURCE TRUTH: The supplied source image is the authoritative visual reference for all real people, faces, identities, "
+        "vehicles, and story-critical objects. Preserve their authentic likeness and real-world event context."
+    )
+    if pre_composed:
+        source_truth += " The framing is pre-composed: preserve this framing and do not restore removed background."
+
+    # 3. HERO SUBJECT
+    hero_subject = (
+        f"3. HERO SUBJECT: {blueprint.source.primary_subject}. "
+        "Make the hero visually dominant using framing, crop, scale, and placement so it immediately commands the viewer's attention."
+    )
+
+    # 4. COMPOSITION
+    comp_parts = []
+    if blueprint.composition.recommended_crop:
+        comp_parts.append(f"Reframe: {blueprint.composition.recommended_crop}.")
+    comp_parts.append(
+        f"Position the hero at {blueprint.composition.subject_position} with {blueprint.composition.subject_scale}."
+    )
+    if blueprint.composition.visual_flow:
+        comp_parts.append(f"Visual flow: {blueprint.composition.visual_flow}.")
+    if blueprint.composition.negative_space:
+        comp_parts.append(f"Negative space: {blueprint.composition.negative_space}.")
+    composition_section = "4. COMPOSITION: " + " ".join(comp_parts)
+
+    # 5. BACKGROUND & DEPTH
+    bg_parts = []
+    if blueprint.visual_changes.background:
+        bg_parts.append(blueprint.visual_changes.background)
+    if blueprint.visual_changes.depth_of_field:
+        bg_parts.append(blueprint.visual_changes.depth_of_field)
+    bg_desc = "; ".join(bg_parts) if bg_parts else "Simplify and de-emphasize non-essential background elements"
+    background_section = (
+        f"5. BACKGROUND & DEPTH: Background elements (Tier-2/Tier-3 context) may be cropped, softened, darkened, or simplified "
+        f"({bg_desc}) to make the hero subject stand out cleanly with natural depth separation."
+    )
+
+    # 6. TYPOGRAPHY
+    if blueprint.typography.add_text and blueprint.typography.headline:
+        safe_place = blueprint.typography.placement or blueprint.composition.safe_text_area or "available negative space"
+        typo_section = (
+            f"6. TYPOGRAPHY: Add headline text '{blueprint.typography.headline}'"
+        )
+        if blueprint.typography.secondary_text:
+            typo_section += f" with supporting text '{blueprint.typography.secondary_text}'"
+        typo_section += (
+            f" placed in safe negative space ({safe_place}). "
+            f"Use bold, high-contrast styling ({blueprint.typography.style}) that is legible at mobile size. "
+            "Never cover faces, primary action, or Tier-1 assets."
+        )
+    else:
+        typo_section = "6. TYPOGRAPHY: No text overlay needed."
+
+    # 7. PRESERVATION
+    tier1_items = list(blueprint.source.tier1_immutable_assets or [])
+    if not tier1_items and blueprint.source.primary_subject:
+        tier1_items.append(blueprint.source.primary_subject)
+    tier1_str = ", ".join(f"'{item}'" for item in tier1_items)
+    preservation_section = (
+        f"7. PRESERVATION: Preserve the authentic real details of {tier1_str}. "
+        "Do not replace, redraw, or invent generic people, props, or artificial design elements."
+    )
+
+    # 8. FINAL CANVAS
+    canvas_section = (
+        "8. FINAL CANVAS: Mandatory 16:9 LANDSCAPE composition, exactly 1280x720 pixels, designed specifically as a full-bleed YouTube thumbnail. "
+        "The artwork must extend completely to all four outer edges and all four corners of the 1280x720 canvas. "
+        "DO NOT add white borders, white frames, gray borders, gray frames, white vignette, gray vignette, fade-to-white edges, fade-to-gray edges, "
+        "rounded corners, rounded card treatment, poster/card appearance, decorative outer frames, canvas margins, or soft edge shading. "
+        "Do not reproduce any border, frame, rounded-corner treatment, white edge, or card-like presentation from the reference image. "
+        "The thumbnail must look like a clean, full-bleed YouTube thumbnail, not a graphic placed inside a card or poster."
+    )
+    if pre_composed:
+        canvas_section += " Preserve the supplied framing; do not zoom out or restore cropped background."
+
+    prompt = "\n\n".join([
+        task_section,
+        source_truth,
+        hero_subject,
+        composition_section,
+        background_section,
+        typo_section,
+        preservation_section,
+        canvas_section,
+    ])
+
+    if len(prompt) > GEMINI_PROMPT_HARD_MAX_LENGTH:
+        logger.warning(
+            "Compiled Gemini prompt length ({len}) exceeded hard max ({max}), truncating",
+            len=len(prompt),
+            max=GEMINI_PROMPT_HARD_MAX_LENGTH,
+        )
+        prompt = prompt[:GEMINI_PROMPT_HARD_MAX_LENGTH]
+
+    return prompt
+
+
+def _clean_story_context(text: Optional[str]) -> Optional[str]:
+    """
+    Sanitize story / transcript summary by stripping out URLs, promotional boilerplate,
+    and sponsor links while preserving genuine narrative context.
+    """
+    if not text or not isinstance(text, str):
+        return None
+
+    lines = text.splitlines()
+    clean_lines = []
+    for line in lines:
+        l_str = line.strip()
+        if not l_str:
+            continue
+        # If line contains URLs, strip them
+        if re.search(r"https?://\S+", l_str):
+            l_str = re.sub(r"https?://\S+", "", l_str).strip()
+            if not l_str or len(l_str) < 10:
+                continue
+        # Drop common promotional spam patterns
+        lower = l_str.lower()
+        if any(spam in lower for spam in [
+            "limited offer", "discount code", "subscribe to my", "follow me on",
+            "link in bio", "patreon.com", "instagram.com", "twitter.com", "discord.gg",
+            "tiktok.com", "t.me/", "merch store", "use code "
+        ]):
+            continue
+        clean_lines.append(l_str)
+
+    joined = " ".join(clean_lines)
+    joined = re.sub(r"\s+", " ", joined).strip()
+    if not joined:
+        return None
+    if len(joined) > 400:
+        joined = joined[:400].rsplit(" ", 1)[0] + "..."
+    return joined
+
+
+
+def compile_gemini_creative_redesign_prompt(
+    blueprint: Optional[RedesignBlueprint],
+    title: str,
+    transcript_summary: Optional[str] = None,
+    creative_report: Optional[Any] = None,
+) -> str:
+    """
+    Compile the Phase 23 Master Gemini Creative Redesign prompt.
+
+    Core Philosophy:
+    - Gemini is the expert YouTube thumbnail designer with full creative authority.
+    - The original thumbnail is a factual visual reference, NOT a fixed layout or crop template.
+    - Delivers Phase 21 story understanding and Phase 22 creative brief cleanly.
+    - Establishes clear factual boundaries without defensive repetition.
+    - Text is optional and non-prescriptive.
+    - Canvas is stated cleanly once (1280x720 16:9 widescreen landscape).
+    - Hard character budget: < 3,000 characters.
     """
     sections = [
-        "This is a photographic EDIT of the supplied source image. The supplied image is the authoritative source for every real person, face, body, clothing item, vehicle, object, and environmental element. Do not recreate these elements from imagination.",
+        "You are an expert professional YouTube thumbnail designer.",
         "",
-        "Preserve the actual people from the source image. Do not replace, redraw, regenerate, beautify, age, de-age, or reinterpret their faces or identities.",
-        "Preserve the actual vehicles and important objects from the source image. Do not replace them with newly generated versions.",
-        "Do not invent new people, vehicles, props, locations, events, or visual details.",
+        "==================================================",
+        "SOURCE IMAGE REFERENCE & CREATIVE AUTHORITY",
+        "==================================================",
+        "Study the supplied original thumbnail together with the verified video information and story brief.",
+        "The supplied original thumbnail is a FACTUAL VISUAL REFERENCE for authentic subject appearance, physical details, and genuine scene context.",
+        "It is NOT a composition template, fixed layout, required crop, or typography arrangement.",
+        "You have complete creative authority to substantially redesign the visual composition, framing, crop, subject scale, visual hierarchy, lighting, contrast, color grading, and negative space to achieve the strongest YouTube thumbnail.",
+        "",
+        "==================================================",
+        "VIDEO INFORMATION & STORY UNDERSTANDING",
+        "==================================================",
+        f"Video Title: {title}",
     ]
 
-    # Tier 1 Immutable Assets
-    if blueprint.source.tier1_immutable_assets:
+    clean_context = _clean_story_context(transcript_summary)
+    if clean_context:
+        sections.append(f"Channel / Story Context: {clean_context}")
+
+    brief = blueprint.creative_brief if (blueprint and blueprint.creative_brief) else None
+    if brief:
         sections.extend([
             "",
-            "TIER 1 — IMMUTABLE SOURCE ASSETS (NEVER REMOVE OR ALTER):",
-            *[f"- {t1}" for t1 in blueprint.source.tier1_immutable_assets],
+            "Story Understanding & Creative Brief for Gemini:",
+            f"- Video Story: {brief.story}",
+            f"- Core Topic: {brief.core_topic}",
+            f"- Core Hook: {brief.core_hook}",
+            f"- Viewer Curiosity: {brief.viewer_curiosity}",
+            f"- Primary Story Subject / Hero: {brief.hero_subject}",
         ])
-    else:
+        if brief.emotional_driver:
+            sections.append(f"- Emotional Driver: {brief.emotional_driver}")
+        if brief.supporting_story_elements:
+            sections.append(f"- Supporting Story Elements: {', '.join(brief.supporting_story_elements[:3])}")
+        if brief.non_essential_elements:
+            sections.append(f"- Non-Essential Context: {', '.join(brief.non_essential_elements[:2])}")
+        if brief.story_relationships:
+            sections.append(f"- Story Relationships: {'; '.join(brief.story_relationships[:2])}")
+        if brief.visual_opportunities:
+            sections.append(f"- Visual Opportunities: {'; '.join(brief.visual_opportunities[:2])}")
+        if brief.text_opportunity and brief.text_opportunity.should_use_text:
+            t_idea = brief.text_opportunity.text_idea or ""
+            t_sug = f" (e.g. '{brief.text_opportunity.suggested_text}')" if brief.text_opportunity.suggested_text else ""
+            sections.append(f"- Text Opportunity: Consider text conveying '{t_idea}'{t_sug}")
+        elif brief.text_opportunity:
+            sections.append("- Text Opportunity: No text overlay needed unless you determine it strongly elevates the thumbnail")
+        if brief.factual_must_preserve:
+            sections.append(f"- Factual Must-Preserve: {', '.join(brief.factual_must_preserve[:3])}")
+        if brief.factual_prohibitions:
+            sections.append(f"- Factual Prohibitions: {', '.join(brief.factual_prohibitions[:2])}")
+    elif blueprint and blueprint.story:
         sections.extend([
             "",
-            "TIER 1 — IMMUTABLE SOURCE ASSETS (NEVER REMOVE OR ALTER):",
+            "Story Understanding & Video Content:",
+            f"- Video Story: {blueprint.story.video_story}",
+            f"- Core Topic: {blueprint.story.core_topic}",
+            f"- Core Hook: {blueprint.story.core_hook}",
+            f"- Viewer Curiosity: {blueprint.story.viewer_curiosity}",
+            f"- Primary Story Subject: {blueprint.story.primary_story_subject}",
+        ])
+        if blueprint.story.emotional_driver:
+            sections.append(f"- Emotional Driver: {blueprint.story.emotional_driver}")
+        if blueprint.story.transformation_or_comparison:
+            sections.append(f"- Transformation / Comparison: {blueprint.story.transformation_or_comparison}")
+        if blueprint.story.key_event:
+            sections.append(f"- Key Event: {blueprint.story.key_event}")
+        if blueprint.story.factual_claims:
+            sections.append(f"- Factual Claims: {', '.join(blueprint.story.factual_claims[:2])}")
+        if blueprint.story.factual_boundaries:
+            sections.append(f"- Factual Boundaries: {', '.join(blueprint.story.factual_boundaries[:2])}")
+
+    if blueprint and blueprint.source:
+        sections.extend([
+            "",
+            "Visual Subject from Source Reference:",
             f"- Primary Subject: {blueprint.source.primary_subject}",
         ])
         if blueprint.source.important_objects:
-            sections.append(f"- Story-Critical Objects: {', '.join(blueprint.source.important_objects)}")
+            sections.append(f"- Key Objects: {', '.join(blueprint.source.important_objects)}")
         if blueprint.source.important_environment:
-            sections.append(f"- Important Environment: {', '.join(blueprint.source.important_environment)}")
+            sections.append(f"- Scene Context: {', '.join(blueprint.source.important_environment)}")
 
-    # Tier 2 Contextual Assets
-    if blueprint.source.tier2_preserve_if_useful:
-        sections.extend([
-            "",
-            "TIER 2 — CONTEXTUAL ASSETS (PRESERVE IF USEFUL):",
-            *[f"- {t2}" for t2 in blueprint.source.tier2_preserve_if_useful],
-        ])
-    elif blueprint.source.secondary_subjects:
-        sections.extend([
-            "",
-            "TIER 2 — CONTEXTUAL ASSETS (PRESERVE IF USEFUL):",
-            *[f"- {s}" for s in blueprint.source.secondary_subjects],
-        ])
 
-    # Tier 3 De-emphasized / Cropped Assets
-    if blueprint.source.tier3_deemphasized_or_cropped:
-        sections.extend([
-            "",
-            "TIER 3 — DE-EMPHASIZED / CROPPED (REDUCE CLUTTER):",
-            *[f"- {t3}" for t3 in blueprint.source.tier3_deemphasized_or_cropped],
-        ])
-
-    # Critical visible assets
-    if blueprint.composition.critical_visible_assets:
-        sections.extend([
-            "",
-            "CRITICAL VISIBLE ASSETS (MUST REMAIN VISIBLE IN FRAME):",
-            f"- {', '.join(blueprint.composition.critical_visible_assets)}",
-        ])
-
-    # Detailed preservation directives
-    pres_rules = []
-    if blueprint.preservation.preserve_people:
-        pres_rules.append("Keep exact people, skin tones, and facial identities unchanged")
-    if blueprint.preservation.preserve_faces:
-        pres_rules.append("Keep exact facial expressions and features authentic")
-    if blueprint.preservation.preserve_clothing:
-        pres_rules.append("Keep exact clothing, gear, and footwear authentic")
-    if blueprint.preservation.preserve_vehicles:
-        pres_rules.append("Keep exact vehicle make, model, color, and key parts unchanged")
-    if blueprint.preservation.preserve_main_objects:
-        pres_rules.append("Keep authentic objects and props unchanged")
-    if blueprint.preservation.preserve_scene_context:
-        pres_rules.append("Preserve authentic real-world scene context and action")
-    if blueprint.preservation.preserve_original_relationships:
-        pres_rules.append("Preserve physical relationships between subjects and objects")
-    if blueprint.preservation.source_immutable_rules:
-        pres_rules.extend(blueprint.preservation.source_immutable_rules)
-
-    if pres_rules:
-        sections.extend([
-            "",
-            "PRESERVATION MANDATE (OVERRIDES ALL COMPOSITION/VISUAL EDITS):",
-            *[f"- {r}" for r in pres_rules],
-        ])
-    if blueprint.preservation.notes:
-        sections.append(f"Preservation Notes: {blueprint.preservation.notes}")
-
-    # Composition & Framing Redesign
     sections.extend([
         "",
-        "COMPOSITION & FRAMING REDESIGN:",
-        f"- Issue in original: {blueprint.composition.current_problem}",
-        f"- Proposed framing/crop: {blueprint.composition.recommended_crop}",
-        f"- Subject positioning: {blueprint.composition.subject_position}",
-        f"- Subject scale: {blueprint.composition.subject_scale}",
-        f"- Negative space utilization: {blueprint.composition.negative_space}",
-        f"- Visual flow: {blueprint.composition.visual_flow}",
-    ])
-    if blueprint.composition.safe_text_area:
-        sections.append(f"- Safe text area: {blueprint.composition.safe_text_area}")
-
-    # Lighting & Color Treatment (natural only, no rim lights)
-    sections.extend([
+        "==================================================",
+        "CREATIVE OBJECTIVE & DESIGN PRINCIPLES",
+        "==================================================",
+        "First understand what the video is actually about and identify the core visual story.",
+        "Independently redesign the thumbnail into the strongest professional YouTube thumbnail that makes viewers immediately understand the video's subject and want to click.",
+        "You have creative freedom to redesign the composition.",
+        "Decide independently:",
+        "- which visual elements should dominate",
+        "- what should be cropped",
+        "- how subjects should be framed",
+        "- how large important subjects should appear",
+        "- what background treatment is appropriate",
+        "- whether typography is useful",
+        "- what short text, if any, should appear",
+        "- where typography should be placed",
+        "- what visual hierarchy is strongest",
+        "- what color and contrast treatment is appropriate",
+        "- what overall thumbnail style best communicates the story",
+        "Do not simply retouch the original photograph or add text to the original image; create a genuinely redesigned YouTube thumbnail.",
+        "The result should look intentionally designed for YouTube, not like an ordinary photograph with text added.",
+        "You are responsible for deciding the creative solution.",
         "",
-        "LIGHTING & COLOR TREATMENT (NATURAL ONLY):",
-        f"- Lighting: {blueprint.visual_changes.lighting}",
-        f"- Contrast: {blueprint.visual_changes.contrast}",
-        f"- Color grading: {blueprint.visual_changes.color}",
-        f"- Background treatment: {blueprint.visual_changes.background}",
-        f"- Depth of field: {blueprint.visual_changes.depth_of_field}",
-        f"- Clarity & sharpening: {blueprint.visual_changes.sharpening}",
+        "==================================================",
+        "FACTUAL BOUNDARIES",
+        "==================================================",
+        "Use the original image as factual visual reference and the title and context as story context.",
+        "Preserve the authentic identity and real physical appearance of important subjects when they are used.",
     ])
 
-    # Typography Plan
-    if blueprint.typography.add_text and blueprint.typography.headline:
-        typo_text = f"Add bold text '{blueprint.typography.headline}'"
-        if blueprint.typography.secondary_text:
-            typo_text += f" with supporting text '{blueprint.typography.secondary_text}'"
-        if blueprint.typography.placement:
-            typo_text += f" positioned at {blueprint.typography.placement}"
-        if blueprint.typography.style:
-            typo_text += f" ({blueprint.typography.style})"
-        sections.extend([
-            "",
-            "TYPOGRAPHY:",
-            f"- {typo_text}.",
-            "- Text must NEVER obscure or cover faces, hands, key actions, or critical vehicle parts.",
-        ])
+
+    if blueprint and blueprint.source and blueprint.source.tier1_immutable_assets:
+        tier1_str = ", ".join(f"'{item}'" for item in blueprint.source.tier1_immutable_assets[:3])
+        sections.append(f"Preserve the authentic real details of {tier1_str}.")
+
+    sections.extend([
+        "Do not invent false events, unrelated people, unsupported objects, or misleading claims.",
+        "Non-essential background elements and visual clutter may be freely cropped, simplified, or de-emphasized.",
+        "",
+        "==================================================",
+        "CANVAS SPECIFICATION & FULL-BLEED REQUIREMENT",
+        "==================================================",
+        "Target canvas: 1280x720 16:9 widescreen landscape.",
+        "FULL-BLEED CANVAS REQUIREMENT: The thumbnail artwork MUST extend completely to all four outer edges and all four corners of the canvas. The outermost pixels must contain actual thumbnail artwork or background scene. ABSOLUTELY DO NOT create or leave any outer frame, border, margin, padding, rounded corners, rounded card treatment, poster/card appearance, white/gray/black frame, white/gray outer glow, fade-to-white/gray edges, or edge shading. Do not reproduce any border, frame, rounded-corner treatment, white edge, or card-like presentation from the reference image. The corners must contain actual background pixels, not white rounded-corner padding.",
+    ])
+
+    if creative_report and getattr(creative_report, "issues", None):
+        corrections = []
+        for iss in creative_report.issues:
+            dir_text = getattr(iss, "correction_directive", "").strip()
+            if dir_text:
+                corrections.append(f"• {dir_text}")
+        if corrections:
+            sections.extend([
+                "",
+                "==================================================",
+                "TARGETED CREATIVE REFINEMENT DIRECTIVES",
+                "==================================================",
+                "Please address the following creative goals in your redesign:",
+                *corrections[:2],
+            ])
+
+    prompt = "\n".join(sections)
+    if len(prompt) > GEMINI_PROMPT_HARD_MAX_LENGTH:
+        logger.warning(
+            "Compiled Gemini prompt length ({len}) exceeded hard max ({max}), truncating",
+            len=len(prompt),
+            max=GEMINI_PROMPT_HARD_MAX_LENGTH,
+        )
+        prompt = prompt[:GEMINI_PROMPT_HARD_MAX_LENGTH]
+    return prompt
+
+
+
+
+
+def compile_unified_regeneration_prompt(
+    blueprint: RedesignBlueprint,
+    creative_report: Optional[Any] = None,
+    qa_report: Optional[Any] = None,
+    failure_items: Optional[List[Tuple[str, str, bool]]] = None,
+    attempt_number: int = 1,
+) -> str:
+    """
+    Compile a fresh, unified, non-additive regeneration prompt for Gemini Web (Phase 10).
+
+    Stateless Art Direction Principles:
+    - Never uses 'fix previous attempt', 'improve attempt 1', or past-attempt references.
+    - Synthesizes actionable fixes directly into the 8-section affirmative art-direction prompt.
+    - Zero additive accumulation.
+    - Strictly keeps prompt size < 2,000 characters (hard limit <= 3,000 characters).
+    """
+    bp = blueprint
+
+    # Extract actionable directives if creative report is present
+    comp_refinements: list[str] = []
+    bg_refinements: list[str] = []
+    subject_refinements: list[str] = []
+    typo_refinements: list[str] = []
+
+    if creative_report and getattr(creative_report, "issues", None):
+        for iss in creative_report.issues:
+            cat = getattr(iss, "category", "")
+            directive = getattr(iss, "correction_directive", "").strip()
+            if not directive:
+                continue
+
+            directive_clean = directive
+            if ":" in directive_clean and any(k in directive_clean.split(":")[0].upper() for k in ("SUBJECT", "COMPOSITION", "SCROLL", "ASSET", "BACKGROUND", "VISUAL")):
+                directive_clean = directive_clean.split(":", 1)[1].strip()
+
+            if cat in ("subject_dominance", "asset_utilization"):
+                subject_refinements.append(directive_clean)
+            elif cat in ("composition_flow", "scroll_stop_power"):
+                comp_refinements.append(directive_clean)
+            elif cat in ("background_control", "visual_impact"):
+                bg_refinements.append(directive_clean)
+            elif cat in ("typography_hierarchy", "mobile_readability"):
+                typo_refinements.append(directive_clean)
+
+    # 1. TASK
+    task_section = (
+        "1. TASK: Create a professionally art-directed YouTube thumbnail from the supplied source image. "
+        "Establish strong visual hierarchy, clear story communication, high mobile readability, and decisive subject dominance "
+        "so the result feels like an intentionally designed thumbnail, not a raw photograph with text."
+    )
+
+    # 2. SOURCE TRUTH
+    source_truth = (
+        "2. SOURCE TRUTH: The supplied source image is the authoritative visual reference for all real people, faces, identities, "
+        "vehicles, and story-critical objects. Preserve their authentic likeness and real-world event context."
+    )
+
+    # 3. HERO SUBJECT
+    subj_desc = bp.source.primary_subject
+    if subject_refinements:
+        subj_fix = " ".join(subject_refinements[:1])
+        hero_subject = f"3. HERO SUBJECT: {subj_desc}. Make the hero visually dominant. {subj_fix}"
     else:
-        sections.extend([
-            "",
-            "TYPOGRAPHY:",
-            "- Do not add text overlay.",
-        ])
+        hero_subject = (
+            f"3. HERO SUBJECT: {subj_desc}. "
+            "Make the hero visually dominant using framing, crop, scale, and placement so it immediately commands the viewer's attention."
+        )
 
-    # Allowed Edits Summary
-    allowed = blueprint.allowed_changes or [
-        "Crop and reframe without removing Tier 1 critical visible assets",
-        "De-emphasize or crop Tier 3 background clutter",
-        "Natural exposure and contrast adjustment",
-        "Natural color grading optimized for mobile",
-        "Subtle background softening and depth separation",
-    ]
-    sections.extend([
-        "",
-        "ALLOWED EDITS:",
-        *[f"- {a}" for a in allowed],
+    # 4. COMPOSITION
+    comp_parts: list[str] = []
+    if comp_refinements:
+        comp_parts.append(" ".join(comp_refinements[:1]))
+    elif bp.composition.recommended_crop:
+        comp_parts.append(f"Reframe: {bp.composition.recommended_crop}.")
+
+    comp_parts.append(f"Position the hero at {bp.composition.subject_position} with {bp.composition.subject_scale}.")
+    if bp.composition.visual_flow and not comp_refinements:
+        comp_parts.append(f"Visual flow: {bp.composition.visual_flow}.")
+    if bp.composition.negative_space:
+        comp_parts.append(f"Negative space: {bp.composition.negative_space}.")
+    composition_section = "4. COMPOSITION: " + " ".join(comp_parts)
+
+    # 5. BACKGROUND & DEPTH
+    bg_parts: list[str] = []
+    if bg_refinements:
+        bg_parts.append(" ".join(bg_refinements[:1]))
+    else:
+        if bp.visual_changes.background:
+            bg_parts.append(bp.visual_changes.background)
+        if bp.visual_changes.depth_of_field:
+            bg_parts.append(bp.visual_changes.depth_of_field)
+    bg_desc = "; ".join(bg_parts) if bg_parts else "Simplify and de-emphasize non-essential background elements"
+    background_section = (
+        f"5. BACKGROUND & DEPTH: Background elements (Tier-2/Tier-3 context) may be cropped, softened, darkened, or simplified "
+        f"({bg_desc}) to make the hero subject stand out cleanly with natural depth separation."
+    )
+
+    # 6. TYPOGRAPHY
+    if bp.typography.add_text and bp.typography.headline:
+        safe_place = bp.typography.placement or bp.composition.safe_text_area or "available negative space"
+        typo_section = f"6. TYPOGRAPHY: Add headline text '{bp.typography.headline}'"
+        if bp.typography.secondary_text:
+            typo_section += f" with supporting text '{bp.typography.secondary_text}'"
+        typo_section += (
+            f" placed in safe negative space ({safe_place}). "
+            f"Use bold, high-contrast styling ({bp.typography.style}) that is legible at mobile size. "
+            "Never cover faces, primary action, or Tier-1 assets."
+        )
+    else:
+        typo_section = "6. TYPOGRAPHY: No text overlay needed."
+
+    # 7. PRESERVATION
+    tier1_items = list(bp.source.tier1_immutable_assets or [])
+    if not tier1_items and bp.source.primary_subject:
+        tier1_items.append(bp.source.primary_subject)
+    tier1_str = ", ".join(f"'{item}'" for item in tier1_items)
+    preservation_section = (
+        f"7. PRESERVATION: Preserve the authentic real details of {tier1_str}. "
+        "Do not replace, redraw, or invent generic people, props, or artificial design elements."
+    )
+
+    # 8. FINAL CANVAS
+    canvas_section = (
+        "8. FINAL CANVAS: Mandatory 16:9 LANDSCAPE composition, exactly 1280x720 pixels, designed specifically as a YouTube thumbnail. "
+        "No portrait, no square, no 4:3, no poster layout."
+    )
+
+    unified_prompt = "\n\n".join([
+        task_section,
+        source_truth,
+        hero_subject,
+        composition_section,
+        background_section,
+        typo_section,
+        preservation_section,
+        canvas_section,
     ])
 
-    # Forbidden Transformations
-    forbidden = list(blueprint.forbidden_changes)
-    default_forbidden = [
-        "different faces or identities",
-        "different people or bodies",
-        "different vehicles or missing vehicle parts",
-        "invented objects, props, or events",
-        "replacing or recreating the original scene from scratch",
-        "CGI, cartoon, or illustration appearance",
-        "artificial rim lighting, glowing outlines, neon halos, or HDR artifacts",
-        "arbitrary image rotation or tilt",
-        "removing any Tier 1 immutable asset",
-    ]
-    for ft in list(blueprint.forbidden_transformations) + default_forbidden:
-        if ft not in forbidden:
-            forbidden.append(ft)
+    if len(unified_prompt) > GEMINI_PROMPT_HARD_MAX_LENGTH:
+        logger.warning(
+            "Unified regeneration prompt length ({len}) exceeded hard max ({max}), truncating",
+            len=len(unified_prompt),
+            max=GEMINI_PROMPT_HARD_MAX_LENGTH,
+        )
+        unified_prompt = unified_prompt[:GEMINI_PROMPT_HARD_MAX_LENGTH]
 
-    sections.extend([
-        "",
-        "FORBIDDEN (DO NOT DO):",
-        *[f"- {f}" for f in forbidden],
-        "",
-        "OUTPUT SPECIFICATION: 16:9 aspect ratio, photorealistic YouTube thumbnail. Enhance the original photograph's presentation while preserving 100% of authentic real subjects.",
-    ])
-
-    return "\n".join(sections)
+    return unified_prompt
 
 
-def _repair_truncated_json(text: str) -> list[str]:
+
+def _escape_unescaped_newlines_in_strings(s: str) -> str:
     """
-    Attempt to repair JSON that was truncated during output generation (e.g. unclosed string or unclosed braces).
+    Escape raw literal newlines, carriage returns, and control characters inside double-quoted JSON strings.
+    Leaves structural newlines outside strings intact.
     """
-    repaired = []
-    trimmed = text.strip()
+    result = []
+    in_string = False
+    escape = False
+    for ch in s:
+        if ch == '"' and not escape:
+            in_string = not in_string
+            result.append(ch)
+        elif in_string and ch == '\n':
+            result.append('\\n')
+        elif in_string and ch == '\r':
+            pass
+        elif in_string and ch == '\t':
+            result.append('\\t')
+        else:
+            result.append(ch)
 
-    # 1. Unclosed gemini_prompt string at the end -> close string and brace
-    if '"gemini_prompt"' in trimmed and not trimmed.endswith("}"):
-        repaired.append(trimmed + '"\n}')
-        repaired.append(re.sub(r',\s*"gemini_prompt"\s*:\s*"[^"]*$', '\n}', trimmed))
+        if ch == '\\' and not escape:
+            escape = True
+        else:
+            escape = False
+    return "".join(result)
 
-    # 2. General unclosed brace
-    open_braces = trimmed.count("{")
-    close_braces = trimmed.count("}")
-    if open_braces > close_braces:
-        diff = open_braces - close_braces
-        repaired.append(trimmed + ('\n}' * diff))
-        repaired.append(trimmed + '"' + ('\n}' * diff))
 
-    return repaired
+def _remove_json_comments(s: str) -> str:
+    """
+    Remove single-line (// ...) and multi-line (/* ... */) comments from JSON-like text outside strings.
+    """
+    s = re.sub(r'/\*[\s\S]*?\*/', '', s)
+    lines = []
+    for line in s.splitlines():
+        in_str = False
+        esc = False
+        cleaned_line = []
+        skip_rest = False
+        for i, c in enumerate(line):
+            if skip_rest:
+                break
+            if c == '"' and not esc:
+                in_str = not in_str
+            if not in_str and c == '/' and i + 1 < len(line) and line[i + 1] == '/':
+                skip_rest = True
+                break
+            cleaned_line.append(c)
+            if c == '\\' and not esc:
+                esc = True
+            else:
+                esc = False
+        lines.append("".join(cleaned_line))
+    return "\n".join(lines)
+
+
+def _repair_bracket_structure(s: str) -> str:
+    """
+    Close unclosed double-quotes and balance open curly braces and square brackets for truncated JSON.
+    """
+    trimmed = s.strip()
+    if not trimmed:
+        return ""
+
+    in_str = False
+    esc = False
+    stack = []
+
+    for ch in trimmed:
+        if ch == '"' and not esc:
+            in_str = not in_str
+        elif not in_str:
+            if ch in ('{', '['):
+                stack.append(ch)
+            elif ch == '}' and stack and stack[-1] == '{':
+                stack.pop()
+            elif ch == ']' and stack and stack[-1] == '[':
+                stack.pop()
+
+        if ch == '\\' and not esc:
+            escape = True
+        else:
+            escape = False
+
+    res = trimmed
+    if in_str:
+        res += '"'
+
+    # Remove trailing commas and dangling unvalued keys before closing
+    res = re.sub(r',\s*$', '', res)
+    res = re.sub(r',\s*"[^"]*"\s*:\s*$', '', res)
+    res = re.sub(r':\s*$', ': ""', res)
+
+    closing_map = {'{': '}', '[': ']'}
+    while stack:
+        open_bracket = stack.pop()
+        res += '\n' + closing_map.get(open_bracket, '}')
+
+    return res
 
 
 def _find_json_candidates(text: str) -> list[str]:
     """
-    Extract candidate JSON strings from model output.
+    Extract, sanitize, and repair candidate JSON strings from model output.
     """
-    candidates: list[str] = []
+    if not text or not isinstance(text, str) or not text.strip():
+        return []
+
+    content = re.sub(r"<think>[\s\S]*?</think>", "", text.strip()).strip()
+    if not content:
+        return []
+
+    raw_candidates: list[str] = []
 
     # 1. Look for markdown code blocks (```json ... ``` or ``` ... ```)
-    code_block_pattern = re.compile(r"```(?:json)?\s*\n?([\s\S]*?)\n?```", re.IGNORECASE)
-    for match in code_block_pattern.finditer(text):
-        candidate = match.group(1).strip()
-        if candidate.startswith("{") and candidate.endswith("}"):
-            candidates.append(candidate)
-        for rep in _repair_truncated_json(candidate):
-            if rep not in candidates:
-                candidates.append(rep)
+    code_block_pattern = re.compile(r"```(?:json|text)?\s*\n?([\s\S]*?)\n?```", re.IGNORECASE)
+    for match in code_block_pattern.finditer(content):
+        cand = match.group(1).strip()
+        if cand:
+            raw_candidates.append(cand)
 
     # 2. Outer curly braces extraction
-    first_brace = text.find("{")
-    last_brace = text.rfind("}")
+    first_brace = content.find("{")
+    last_brace = content.rfind("}")
     if first_brace != -1 and last_brace != -1 and last_brace > first_brace:
-        candidate = text[first_brace:last_brace + 1].strip()
-        if candidate not in candidates:
-            candidates.append(candidate)
+        raw_candidates.append(content[first_brace:last_brace + 1].strip())
+    elif first_brace != -1:
+        raw_candidates.append(content[first_brace:].strip())
 
-    # 3. If no closing brace or unclosed JSON starting at first brace
-    if first_brace != -1:
-        partial = text[first_brace:].strip()
-        for rep in _repair_truncated_json(partial):
-            if rep not in candidates:
-                candidates.append(rep)
+    # 3. Raw content fallback
+    raw_candidates.append(content)
 
-    # 4. Raw trimmed text if not already included
-    trimmed = text.strip()
-    if trimmed not in candidates:
-        candidates.append(trimmed)
-    for rep in _repair_truncated_json(trimmed):
-        if rep not in candidates:
-            candidates.append(rep)
+    processed_candidates: list[str] = []
 
-    return candidates
+    def add_cand(c: str):
+        c_clean = c.strip()
+        if c_clean and c_clean not in processed_candidates:
+            processed_candidates.append(c_clean)
+
+    for raw in raw_candidates:
+        add_cand(raw)
+
+        # Clean comments and curly quotes
+        cleaned = _remove_json_comments(raw)
+        cleaned = cleaned.replace("“", '"').replace("”", '"').replace("‘", "'").replace("’", "'")
+
+        # Python constants replacement
+        cleaned_py = re.sub(r'\bTrue\b', 'true', cleaned)
+        cleaned_py = re.sub(r'\bFalse\b', 'false', cleaned_py)
+        cleaned_py = re.sub(r'\bNone\b', 'null', cleaned_py)
+        add_cand(cleaned_py)
+
+        # Escape literal newlines inside strings
+        escaped = _escape_unescaped_newlines_in_strings(cleaned_py)
+        add_cand(escaped)
+
+        # Fix trailing commas
+        trailing_fixed = re.sub(r',\s*([\}\]])', r'\1', escaped)
+        add_cand(trailing_fixed)
+
+        # Repair bracket structure for truncated JSON
+        repaired = _repair_bracket_structure(trailing_fixed)
+        add_cand(repaired)
+        repaired_fixed = re.sub(r',\s*([\}\]])', r'\1', repaired)
+        add_cand(repaired_fixed)
+
+    return processed_candidates
+
+
+def _reconcile_blueprint_tier1_and_crop(data: dict) -> dict:
+    """
+    Reconcile and sanitize any subtle environmental clutter contradictions between
+    tier1_immutable_assets and composition.recommended_crop before validation.
+
+    Ensures:
+    - Tier-1 immutable assets contain purely the core immutable subjects (people, faces, vehicles, animals).
+    - If a compound Tier-1 string mentions an environmental structure (e.g. "Elephant behind fence", "man near wall")
+      while recommended_crop advises cropping/removing that environmental structure, the environmental qualifier
+      is cleaned from Tier-1 (e.g. "Elephant") and classified into Tier-3.
+    - If an entry in Tier-1 is purely an environmental clutter noun being cropped, it is moved to Tier-3.
+    """
+    if not isinstance(data, dict):
+        return data
+
+    source = data.get("source")
+    composition = data.get("composition")
+    if not isinstance(source, dict) or not isinstance(composition, dict):
+        return data
+
+    t1_list = source.get("tier1_immutable_assets")
+    t3_list = source.get("tier3_deemphasized_or_cropped") or []
+    rec_crop = composition.get("recommended_crop")
+
+    if not isinstance(t1_list, list) or not isinstance(rec_crop, str):
+        return data
+
+    crop_lower = rec_crop.lower()
+    removal_verbs = [
+        "remove", "removing", "crop out", "cropping out", "crop", "eliminate",
+        "eliminating", "cut out", "cutting out", "delete", "deleting", "exclude", "excluding"
+    ]
+
+    environmental_nouns = {
+        "fence", "fences", "railing", "railings", "wall", "walls", "gate", "gates",
+        "archway", "archways", "cone", "cones", "pavement", "curb", "sidewalk",
+        "tree", "trees", "foliage", "vegetation", "wires", "posts", "poles",
+        "background", "margin", "margins", "edge", "edges", "border", "borders"
+    }
+
+    cleaned_t1 = []
+    cleaned_t3 = list(t3_list)
+
+    for item in t1_list:
+        if not isinstance(item, str):
+            cleaned_t1.append(item)
+            continue
+
+        item_str = item.strip()
+        item_lower = item_str.lower()
+
+        # Check if item contains an environmental structure that crop removes
+        has_env_conflict = False
+        for env_noun in environmental_nouns:
+            # Check if crop removes this environmental noun
+            is_env_removed_in_crop = False
+            for verb in removal_verbs:
+                pattern = f"{verb} "
+                if pattern in crop_lower:
+                    verb_idx = crop_lower.find(pattern)
+                    while verb_idx != -1:
+                        segment = crop_lower[verb_idx + len(pattern):verb_idx + len(pattern) + 40]
+                        if env_noun in segment:
+                            is_env_removed_in_crop = True
+                            break
+                        verb_idx = crop_lower.find(pattern, verb_idx + len(pattern))
+                if is_env_removed_in_crop:
+                    break
+
+            if is_env_removed_in_crop and env_noun in item_lower:
+                # We have an environmental conflict on env_noun!
+                has_env_conflict = True
+                # Check if this item is a compound subject + env preposition (e.g. "Elephant behind fence")
+                preps = [" behind ", " near ", " in front of ", " next to ", " by the ", " by a ", " with ", " against "]
+                found_prep = None
+                for prep in preps:
+                    if prep in item_lower:
+                        found_prep = prep
+                        break
+
+                if found_prep:
+                    # Extract the primary subject before the preposition
+                    split_idx = item_lower.find(found_prep)
+                    core_subject = item_str[:split_idx].strip()
+                    if core_subject:
+                        cleaned_t1.append(core_subject)
+                    if env_noun not in [x.lower() for x in cleaned_t3 if isinstance(x, str)]:
+                        cleaned_t3.append(env_noun)
+                else:
+                    # If the entire item is just an environmental noun (e.g. "fence"), move it to Tier-3
+                    words = [w for w in item_lower.split() if w not in {"the", "a", "an", "this", "that"}]
+                    if len(words) <= 2 and any(w in environmental_nouns for w in words):
+                        if item_str not in cleaned_t3:
+                            cleaned_t3.append(item_str)
+                    else:
+                        cleaned_t1.append(item_str)
+                break
+
+        if not has_env_conflict:
+            cleaned_t1.append(item_str)
+
+    source["tier1_immutable_assets"] = cleaned_t1
+    source["tier3_deemphasized_or_cropped"] = cleaned_t3
+    return data
 
 
 def extract_redesign_blueprint(
@@ -643,6 +1352,9 @@ def extract_redesign_blueprint(
     - Markdown code fences (```json ... ```)
     - Surrounding explanatory text
     - <think>...</think> reasoning blocks
+    - Literal unescaped newlines inside strings
+    - Trailing commas and comments
+    - Truncated JSON structures
 
     Validates all required fields using Pydantic. If gemini_prompt is omitted or empty,
     it is automatically compiled from the blueprint fields.
@@ -653,30 +1365,33 @@ def extract_redesign_blueprint(
     if not raw_text or not isinstance(raw_text, str) or not raw_text.strip():
         return False, None, "Empty response returned from model"
 
-    content = raw_text.strip()
-
-    # Remove <think>...</think> reasoning blocks if present
-    content = re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL).strip()
-    if not content:
-        return False, None, "Empty response returned from model after stripping think tags"
-
-    candidates = _find_json_candidates(content)
+    candidates = _find_json_candidates(raw_text)
+    if not candidates:
+        return False, None, "No JSON structure detected in response"
 
     last_error = "No valid JSON object found in response"
     for cand in candidates:
         try:
-            data = json.loads(cand)
+            data = json.loads(cand, strict=False)
             if not isinstance(data, dict):
                 last_error = f"Expected JSON object (dict), got {type(data).__name__}"
                 continue
 
+            # Reconcile any environmental clutter phrasing before Pydantic schema validation
+            data = _reconcile_blueprint_tier1_and_crop(data)
+
             # Validate against Pydantic schema (including contradiction checks)
             blueprint = RedesignBlueprint.model_validate(data)
 
+
             # If gemini_prompt is missing or too short, compile it from the blueprint
             if not blueprint.gemini_prompt or len(blueprint.gemini_prompt.strip()) < QWEN_MIN_PROMPT_LENGTH:
-                compiled = compile_gemini_prompt_from_blueprint(blueprint)
+                compiled = compile_gemini_creative_redesign_prompt(
+                    blueprint=blueprint,
+                    title=blueprint.source.title if blueprint.source else "",
+                )
                 blueprint = blueprint.model_copy(update={"gemini_prompt": compiled})
+
 
             if len(blueprint.gemini_prompt.strip()) < QWEN_MIN_PROMPT_LENGTH:
                 return False, None, f"Compiled prompt is too short ({len(blueprint.gemini_prompt)} chars, min {QWEN_MIN_PROMPT_LENGTH})"
@@ -882,10 +1597,7 @@ def generate_gemini_prompt(
         )
 
     try:
-        image_bytes = thumb_path_obj.read_bytes()
-        if len(image_bytes) < 100:
-            raise ValueError(f"Image file is corrupt or too small ({len(image_bytes)} bytes)")
-        image_base64 = base64.b64encode(image_bytes).decode("utf-8")
+        image_base64 = _encode_image_for_vision(thumb_path_obj, max_dim=800)
     except Exception as exc:
         err = f"Failed to read/encode thumbnail image: {exc}"
         logger.error("[video_id={vid}] {err}", vid=clean_vid, err=err)
@@ -930,62 +1642,109 @@ def generate_gemini_prompt(
     )
 
     logger.info(
-        "Invoking Ollama {model} for video_id={vid} with thumbnail ({size} bytes)...",
+        "Invoking Ollama {model} for video_id={vid} with thumbnail...",
         model=model_name,
         vid=clean_vid,
-        size=len(image_bytes),
     )
 
-    # 5. Execute multimodal inference with Ollama
-    raw_content = ""
+    # 5. Execute multimodal inference with Ollama (initial attempt + up to 2 bounded retries on validation failure)
+    max_attempts = 3
+    blueprint: Optional[RedesignBlueprint] = None
+    last_err: Optional[str] = None
+    raw_content: str = ""
+
+    messages: list[dict] = [
+        {
+            "role": "system",
+            "content": BLUEPRINT_SYSTEM_PROMPT,
+        },
+        {
+            "role": "user",
+            "content": user_prompt,
+            "images": [image_base64],
+        },
+    ]
+
+    # Prefer schema-constrained generation if supported by Ollama, fallback to format="json"
     try:
-        response = ollama.chat(
-            model=model_name,
-            messages=[
-                {
-                    "role": "system",
-                    "content": BLUEPRINT_SYSTEM_PROMPT,
+        format_param: Union[dict, str] = RedesignBlueprint.model_json_schema()
+    except Exception:
+        format_param = "json"
+
+    for attempt_idx in range(1, max_attempts + 1):
+        try:
+            response = ollama.chat(
+                model=model_name,
+                messages=messages,
+                format=format_param,
+                options={
+                    "num_ctx": QWEN_DEFAULT_CONTEXT,
+                    "num_predict": 3072,
+                    "temperature": 0.2,
                 },
-                {
-                    "role": "user",
-                    "content": user_prompt,
-                    "images": [image_base64],
-                },
-            ],
-            options={
-                "num_predict": 2048,
-                "temperature": 0.2,
-            },
+            )
+
+            if isinstance(response, dict):
+                raw_content = response.get("message", {}).get("content", "")
+            else:
+                msg_obj = getattr(response, "message", None)
+                raw_content = getattr(msg_obj, "content", "") if msg_obj else ""
+
+        except Exception as exc:
+            if format_param != "json":
+                logger.warning("Ollama chat with JSON schema failed ({exc}), falling back to format='json'", exc=exc)
+                format_param = "json"
+            last_err = f"Ollama Qwen3-VL inference failed: {exc}"
+            logger.warning(
+                "[video_id={vid}] Attempt {att}/{max_a} inference error: {err}",
+                vid=clean_vid,
+                att=attempt_idx,
+                max_a=max_attempts,
+                err=last_err,
+            )
+            if attempt_idx == max_attempts:
+                break
+            continue
+
+        # 6. Validate and extract the structured redesign blueprint
+        is_valid, parsed_bp, val_err = extract_redesign_blueprint(raw_content)
+        if is_valid and parsed_bp is not None:
+            blueprint = parsed_bp
+            if attempt_idx > 1:
+                logger.info(
+                    "[video_id={vid}] Succeeded on retry attempt {att}/{max_a}",
+                    vid=clean_vid,
+                    att=attempt_idx,
+                    max_a=max_attempts,
+                )
+            break
+
+        last_err = val_err or "Failed to extract valid redesign blueprint from Qwen response"
+        logger.warning(
+            "[video_id={vid}] Attempt {att}/{max_a} schema validation failed: {err}",
+            vid=clean_vid,
+            att=attempt_idx,
+            max_a=max_attempts,
+            err=last_err,
         )
 
-        # Extract content
-        if isinstance(response, dict):
-            raw_content = response.get("message", {}).get("content", "")
-        else:
-            msg_obj = getattr(response, "message", None)
-            raw_content = getattr(msg_obj, "content", "") if msg_obj else ""
+        if attempt_idx < max_attempts:
+            correction_msg = (
+                f"Your previous response was valid JSON but violated validation rules:\n"
+                f"{last_err}\n\n"
+                "IMPORTANT CORRECTIONS:\n"
+                "- Tier 1 contains ONLY immutable story-critical assets (primary person, primary vehicle, collision point). DO NOT put generic track, pavement, walls, or environment in Tier 1 if they are to be cropped or reduced.\n"
+                "- The field typography.style MUST be a plain JSON STRING, not an OBJECT.\n"
+                "- All typography fields ('style', 'headline', 'secondary_text', 'placement', 'reason') MUST be plain JSON STRINGS or null.\n"
+                "- All list fields ('tier1_immutable_assets', 'allowed_changes', etc.) MUST be JSON arrays of strings.\n"
+                "- All boolean flags ('allow_rotation', 'allow_rim_lighting', etc.) MUST be booleans (true/false).\n\n"
+                "Return the COMPLETE corrected blueprint again using the exact required JSON schema. Return ONLY JSON."
+            )
+            messages.append({"role": "assistant", "content": raw_content})
+            messages.append({"role": "user", "content": correction_msg})
 
-    except Exception as exc:
-        err = f"Ollama Qwen3-VL inference failed: {exc}"
-        logger.error("[video_id={vid}] {err}", vid=clean_vid, err=err)
-        return GeminiPromptPackage(
-            video_id=clean_vid,
-            thumbnail_path=str(thumb_path_obj),
-            video_title=clean_title,
-            model=model_name,
-            prompt_version=prompt_version,
-            gemini_prompt="",
-            blueprint=None,
-            created_at=created_now,
-            status="error",
-            error_message=err,
-            duration_seconds=round(time.perf_counter() - t_start, 4),
-        )
-
-    # 6. Validate and extract the structured redesign blueprint
-    is_valid, blueprint, val_err = extract_redesign_blueprint(raw_content)
-    if not is_valid or blueprint is None:
-        err = val_err or "Failed to extract valid redesign blueprint from Qwen response"
+    if blueprint is None:
+        err = last_err or "Failed to extract valid redesign blueprint after all retry attempts"
         logger.error("[video_id={vid}] {err}", vid=clean_vid, err=err)
         return GeminiPromptPackage(
             video_id=clean_vid,
@@ -1002,7 +1761,19 @@ def generate_gemini_prompt(
             duration_seconds=round(time.perf_counter() - t_start, 4),
         )
 
-    # 7. Construct successful package and save atomically
+    # 7. Compile authoritative Phase 23/24 Master Gemini prompt (or legacy if version requested)
+    if prompt_version in ("1.0", "1.1", "phase10"):
+        authoritative_prompt = compile_gemini_prompt_from_blueprint(blueprint)
+    else:
+        authoritative_prompt = compile_gemini_creative_redesign_prompt(
+            blueprint=blueprint,
+            title=clean_title,
+            transcript_summary=(transcript or (metadata.transcript if metadata else None) or video_description or (metadata.description if metadata else None)),
+        )
+    blueprint = blueprint.model_copy(update={"gemini_prompt": authoritative_prompt})
+
+    # 8. Construct successful package and save atomically
+
     elapsed = round(time.perf_counter() - t_start, 4)
     package = GeminiPromptPackage(
         video_id=clean_vid,
@@ -1011,7 +1782,10 @@ def generate_gemini_prompt(
         model=model_name,
         prompt_version=prompt_version,
         gemini_prompt=blueprint.gemini_prompt,
+
         blueprint=blueprint,
+        story=blueprint.story,
+        creative_brief=blueprint.effective_creative_brief,
         created_at=created_now,
         status="success",
         error_message=None,

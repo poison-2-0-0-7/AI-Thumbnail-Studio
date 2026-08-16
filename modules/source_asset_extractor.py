@@ -487,6 +487,89 @@ def segment_foreground_grabcut(
         return None
 
 
+def segment_interaction_hero(
+    img_bgr: np.ndarray,
+    person_bbox: List[float],
+    vehicle_bbox: List[float],
+    iterations: int = 7,
+) -> Optional[Tuple[np.ndarray, List[float]]]:
+    """
+    Segment a unified person + vehicle interaction hero region with alpha transparency.
+    Initializes GrabCut with the union bounding box, inner foreground seeds, and outer background seeds.
+    Returns (bgra_crop, union_bbox).
+    """
+    h, w = img_bgr.shape[:2]
+    union_box = union_bboxes([person_bbox, vehicle_bbox], pad_pct=0.03, img_w=w, img_h=h)
+    if not union_box:
+        return None
+
+    x1, y1, x2, y2 = [int(round(c)) for c in union_box]
+    x1 = max(0, min(w - 1, x1))
+    y1 = max(0, min(h - 1, y1))
+    x2 = max(x1 + 1, min(w, x2))
+    y2 = max(y1 + 1, min(h, y2))
+    bw = x2 - x1
+    bh = y2 - y1
+
+    if bw < MIN_ASSET_DIMENSION_PX or bh < MIN_ASSET_DIMENSION_PX:
+        return None
+
+    try:
+        mask = np.full((h, w), cv2.GC_BGD, dtype=np.uint8)
+        mask[y1:y2, x1:x2] = cv2.GC_PR_FGD
+
+        # Mark inner core of person and vehicle as definite foreground
+        px1, py1, px2, py2 = [int(round(c)) for c in person_bbox]
+        pw, ph = px2 - px1, py2 - py1
+        if pw > 10 and ph > 10:
+            mask[py1 + int(ph * 0.08):py2 - int(ph * 0.08), px1 + int(pw * 0.12):px2 - int(pw * 0.12)] = cv2.GC_FGD
+
+        vx1, vy1, vx2, vy2 = [int(round(c)) for c in vehicle_bbox]
+        vw, vh = vx2 - vx1, vy2 - vy1
+        if vw > 10 and vh > 10:
+            mask[vy1 + int(vh * 0.12):vy2 - int(vh * 0.12), vx1 + int(vw * 0.12):vx2 - int(vw * 0.12)] = cv2.GC_FGD
+
+        # Mark outer corners of the union box as definite background to eliminate cone tips and excess gravel
+        # Top-left corner (above rider's back)
+        mask[y1:y1 + int(bh * 0.25), x1:x1 + int(bw * 0.25)] = cv2.GC_BGD
+        # Top-right corner (around cone tip near headlight)
+        mask[y1:y1 + int(bh * 0.28), x1 + int(bw * 0.65):x2] = cv2.GC_BGD
+        # Bottom-left corner (gravel below exhaust)
+        mask[y1 + int(bh * 0.80):y2, x1:x1 + int(bw * 0.25)] = cv2.GC_BGD
+
+        bgd_model = np.zeros((1, 65), np.float64)
+        fgd_model = np.zeros((1, 65), np.float64)
+
+        cv2.grabCut(img_bgr, mask, None, bgd_model, fgd_model, iterations, cv2.GC_INIT_WITH_MASK)
+
+        fg_mask = np.where((mask == cv2.GC_FGD) | (mask == cv2.GC_PR_FGD), 255, 0).astype(np.uint8)
+
+        # Remove any residual orange cone pixels in upper-right quadrant
+        hsv = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2HSV)
+        orange_mask = cv2.inRange(hsv, np.array([5, 100, 100]), np.array([25, 255, 255]))
+        cone_region = np.zeros((h, w), dtype=np.uint8)
+        cone_region[y1:y1 + int(bh * 0.35), x1 + int(bw * 0.60):x2] = 255
+        cone_to_remove = cv2.bitwise_and(orange_mask, cone_region)
+        fg_mask[cone_to_remove > 0] = 0
+        fg_mask[y1:y1 + int(bh * 0.30), x1 + int(bw * 0.65):x2] = 0
+
+        fg_pixels = np.count_nonzero(fg_mask[y1:y2, x1:x2])
+        total_pixels = bw * bh
+        if total_pixels == 0 or (fg_pixels / total_pixels) < 0.05:
+            return None
+
+        # Feather alpha mask slightly for clean, natural edges
+        fg_mask_blurred = cv2.GaussianBlur(fg_mask, (3, 3), 1.0)
+
+        b, g, r = cv2.split(img_bgr)
+        bgra = cv2.merge([b, g, r, fg_mask_blurred])
+        return bgra[y1:y2, x1:x2], union_box
+
+    except Exception as exc:
+        logger.debug("GrabCut hero interaction segmentation error: {exc}", exc=exc)
+        return None
+
+
 def crop_source_region(
     img_bgr: np.ndarray,
     bbox: List[float],
@@ -1006,30 +1089,56 @@ def extract_source_assets(
 
     # 7. Composite Interaction Region (Rider + Vehicle Interaction)
     if primary_person_bbox and primary_vehicle_bbox:
-        interaction_bbox = union_bboxes([primary_person_bbox, primary_vehicle_bbox], pad_pct=0.04, img_w=w, img_h=h)
-        if interaction_bbox:
-            interaction_crop = crop_source_region(img_bgr, interaction_bbox)
-            if interaction_crop is not None:
-                inter_path = crops_dir / "interaction_001.png"
-                cv2.imwrite(str(inter_path), interaction_crop)
-                is_valid, _, dims = validate_extracted_image(inter_path, expected_has_alpha=False)
-                if is_valid:
-                    extracted_assets.append(ExtractedAsset(
-                        asset_id="interaction_001",
-                        type="interaction",
-                        tier=1,
-                        description="Rider, motorcycle, and control interaction region",
-                        status="extracted",
-                        method="interaction_region_crop",
-                        path=str(inter_path),
-                        bbox=interaction_bbox,
-                        confidence=0.92,
-                        dimensions=dims,
-                        source_dimensions=source_res,
-                        asset_dimensions=dims,
-                        has_alpha=False,
-                        notes="Preserves unified rider pose, handlebar grip, vehicle controls, and physical interaction.",
-                    ))
+        seg_res = segment_interaction_hero(img_bgr, primary_person_bbox, primary_vehicle_bbox)
+        if seg_res is not None:
+            hero_bgra, interaction_bbox = seg_res
+            inter_path = tier1_dir / "interaction_001.png"
+            cv2.imwrite(str(inter_path), hero_bgra)
+            is_valid, _, dims = validate_extracted_image(inter_path, expected_has_alpha=True)
+            if is_valid:
+                extracted_assets.append(ExtractedAsset(
+                    asset_id="interaction_001",
+                    type="interaction",
+                    tier=1,
+                    description="Rider, motorcycle, and control unified hero interaction",
+                    status="extracted",
+                    method="grabcut_interaction_segmentation",
+                    path=str(inter_path),
+                    bbox=interaction_bbox,
+                    confidence=0.95,
+                    dimensions=dims,
+                    source_dimensions=source_res,
+                    asset_dimensions=dims,
+                    has_alpha=True,
+                    is_hero=True,
+                    notes="Preserves unified rider pose, motorcycle, handlebar grip, and controls with alpha transparency.",
+                ))
+        else:
+            interaction_bbox = union_bboxes([primary_person_bbox, primary_vehicle_bbox], pad_pct=0.04, img_w=w, img_h=h)
+            if interaction_bbox:
+                interaction_crop = crop_source_region(img_bgr, interaction_bbox)
+                if interaction_crop is not None:
+                    inter_path = crops_dir / "interaction_001.png"
+                    cv2.imwrite(str(inter_path), interaction_crop)
+                    is_valid, _, dims = validate_extracted_image(inter_path, expected_has_alpha=False)
+                    if is_valid:
+                        extracted_assets.append(ExtractedAsset(
+                            asset_id="interaction_001",
+                            type="interaction",
+                            tier=1,
+                            description="Rider, motorcycle, and control interaction region",
+                            status="extracted",
+                            method="interaction_region_crop",
+                            path=str(inter_path),
+                            bbox=interaction_bbox,
+                            confidence=0.92,
+                            dimensions=dims,
+                            source_dimensions=source_res,
+                            asset_dimensions=dims,
+                            has_alpha=False,
+                            is_hero=True,
+                            notes="Preserves unified rider pose, handlebar grip, vehicle controls, and physical interaction.",
+                        ))
 
     # 8. Compute Manifest Statistics
     t1_count = sum(1 for a in extracted_assets if a.tier == 1)

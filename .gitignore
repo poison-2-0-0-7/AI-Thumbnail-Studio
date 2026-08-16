@@ -1,11 +1,10 @@
 # ============================================================
-# AI Thumbnail Studio — Git Ignore
+# AI Thumbnail Studio — Git Ignore Policy
 # ============================================================
 
 # ------------------------------------------------------------
-# Python
+# Python / Bytecode / Cache
 # ------------------------------------------------------------
-
 __pycache__/
 *.py[cod]
 *$py.class
@@ -25,21 +24,19 @@ coverage.xml
 *.py,cover
 
 # ------------------------------------------------------------
-# Virtual environments
+# Virtual Environments
 # ------------------------------------------------------------
-
 .venv/
 venv/
 env/
 ENV/
+
+# ------------------------------------------------------------
+# Environment / Secrets / Credentials
+# ------------------------------------------------------------
 .env
 .env.*
 !.env.example
-
-# ------------------------------------------------------------
-# Environment / secrets
-# ------------------------------------------------------------
-
 *.secret
 *.key
 *.pem
@@ -55,88 +52,69 @@ secrets.json
 # ------------------------------------------------------------
 # Logs
 # ------------------------------------------------------------
-
 *.log
 logs/
 data/logs/
 
 # ------------------------------------------------------------
-# Runtime locks / temporary files
+# OS / System Junk / IDEs
 # ------------------------------------------------------------
-
-*.lock
-*.tmp
-*.temp
-*.bak
-*.swp
-*.swo
-
-# ------------------------------------------------------------
-# OS / editor files
-# ------------------------------------------------------------
-
 .DS_Store
 Thumbs.db
 desktop.ini
+$RECYCLE.BIN/
+*.lnk
 
 .vscode/
 .idea/
 *.code-workspace
 
-# ------------------------------------------------------------
-# Local project data
-# ------------------------------------------------------------
-# These are generated/runtime artifacts and should NOT be
-# committed to Git.
+.pyright/
+.pyrightconfig
 
+# ------------------------------------------------------------
+# TAI Runtime Data & Generated Media
+# ------------------------------------------------------------
+# Runtime generated thumbnails & extracted frame assets
+data/generated_thumbnails/
+data/extracted_assets/
+data/compositions/
 data/thumbnails/
 data/metadata/
 data/prompt_packages/
-data/generated_thumbnails/
+data/qa/
+data/experiments/
+data/analysis/
+data/redesign_strategies/
+data/gemini_creative_experiment/
 
 # ------------------------------------------------------------
-# Gemini browser automation
+# Gemini Browser Automation & Chrome Profiles
 # ------------------------------------------------------------
-# IMPORTANT:
-# This contains the persistent Chrome profile, cookies,
-# sessions, local browser state, etc.
-#
-# NEVER commit this directory.
-
+# Persistent Chrome profiles, session state, cookies & databases
 data/browser_profile/
-
-# Gemini debugging screenshots / HTML dumps / traces
-
+data/browser_profiles/
 data/gemini_automation_debug/
 
 # Playwright artifacts
-
 test-results/
 playwright-report/
 blob-report/
 playwright/.cache/
 
 # ------------------------------------------------------------
-# Creator / lead data
+# Creator & Lead Data (Private)
 # ------------------------------------------------------------
-# May contain real creator emails and private lead information.
-
 data/creators.csv
 data/creators.csv.lock
 
 # ------------------------------------------------------------
-# Legacy generated data
+# Local ML Models & Cache Weights
 # ------------------------------------------------------------
-
-data/analysis/
-data/redesign_strategies/
-
-# ------------------------------------------------------------
-# Local ML / model files
-# ------------------------------------------------------------
-
 data/models/
 models/
+ollama/
+data/ollama/
 
 *.pt
 *.pth
@@ -144,43 +122,32 @@ models/
 *.safetensors
 *.onnx
 *.bin
-
-# ------------------------------------------------------------
-# Ollama / local model artifacts
-# ------------------------------------------------------------
-
-# Do not commit locally downloaded model files
-ollama/
-data/ollama/
 *.gguf
 
 # ------------------------------------------------------------
-# Generated / extracted media
+# Temporary Diagnostics / Scratch Experiment Results
 # ------------------------------------------------------------
+scratch/w3_results/
+scratch/w4_results/
+scratch/w9_results/
+scratch/w9_1_verification/
+output/phase*/
 
-*.mp4
-*.webm
-*.mov
-*.avi
-*.mkv
-
-*.jpg
-*.jpeg
-*.png
-*.webp
-
-# ------------------------------------------------------------
-# IMPORTANT:
-# Keep source images that are intentionally committed in Git
-# by using an explicit ! rule if needed.
-#
-# Example:
-# !docs/images/example.png
-# ------------------------------------------------------------
+# Temporary test outputs
+test_output/
+test_outputs/
+tmp/
+temp/
 
 # ------------------------------------------------------------
-# Archives
+# Build & Archives
 # ------------------------------------------------------------
+build/
+dist/
+*.egg-info/
+.eggs/
+
+pip-wheel-metadata/
 
 *.zip
 *.7z
@@ -189,27 +156,8 @@ data/ollama/
 *.gz
 
 # ------------------------------------------------------------
-# Build / distribution
+# Node / Frontend Artifacts
 # ------------------------------------------------------------
-
-build/
-dist/
-*.egg-info/
-.eggs/
-
-pip-wheel-metadata/
-
-# ------------------------------------------------------------
-# Documentation-generated files
-# ------------------------------------------------------------
-
-_site/
-site/
-
-# ------------------------------------------------------------
-# Node / frontend artifacts (if added later)
-# ------------------------------------------------------------
-
 node_modules/
 npm-debug.log*
 yarn-debug.log*
@@ -217,46 +165,20 @@ yarn-error.log*
 pnpm-debug.log*
 
 # ------------------------------------------------------------
-# Temporary AI / prompt outputs
+# Temporary AI / Prompt Output Dumps
 # ------------------------------------------------------------
-
 *_output.txt
 *_response.txt
 *_debug.txt
 
 # ------------------------------------------------------------
-# Local test artifacts
+# Local Configuration Overrides
 # ------------------------------------------------------------
-
-test_output/
-test_outputs/
-tmp/
-temp/
-
-# ------------------------------------------------------------
-# Windows
-# ------------------------------------------------------------
-
-$RECYCLE.BIN/
-*.lnk
-
-# ------------------------------------------------------------
-# Local configuration
-# ------------------------------------------------------------
-
 config.local.py
 config.local.json
 settings.local.json
 
 # ------------------------------------------------------------
-# IDE / tooling
+# Git Temporary Files
 # ------------------------------------------------------------
-
-.pyright/
-.pyrightconfig
-
-# ------------------------------------------------------------
-# Git
-# ------------------------------------------------------------
-
 *.orig

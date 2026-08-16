@@ -1,0 +1,118 @@
+{
+  "video_id": "_tA5cinv0U8",
+  "thumbnail_path": "D:\\Afsar\\app development\\AI Thumbnail Studio\\data\\thumbnails\\_tA5cinv0U8.jpg",
+  "video_title": "¿Qué es y cómo funciona la INTELIGENCIA ARTIFICIAL?",
+  "model": "qwen3-vl:8b-instruct",
+  "prompt_version": "v5",
+  "gemini_prompt": "You are an expert professional YouTube thumbnail designer.\n\n==================================================\nSOURCE IMAGE REFERENCE & CREATIVE AUTHORITY\n==================================================\nStudy the supplied original thumbnail together with the verified video information and story brief.\nThe supplied original thumbnail is a FACTUAL VISUAL REFERENCE for authentic subject appearance, physical details, and genuine scene context.\nIt is NOT a composition template, fixed layout, required crop, or typography arrangement.\nYou have complete creative authority to substantially redesign the visual composition, framing, crop, subject scale, visual hierarchy, lighting, contrast, color grading, and negative space to achieve the strongest YouTube thumbnail.\n\n==================================================\nVIDEO INFORMATION & STORY UNDERSTANDING\n==================================================\nVideo Title: ¿Qué es y cómo funciona la INTELIGENCIA ARTIFICIAL?\nChannel / Story Context: ya llevamos un tiempo escuchando noticias como una Inteligencia artificial derrota a un maestro Mundial de Ajedrez o de go o de no sé qué juego dificilísimo o una Inteligencia artificial compone una pieza al estilo de Bag que los expertos no pueden distinguir de una auténtica o pinta un cuadro de rembran o ayuda a la conducción de coches autónomos o es capaz de distinguir rostros de criminales o...\n\nVisual Subject from Source Reference:\n- Primary Subject: A man with a beard and short hair, wearing a black shirt, looking directly at the camera with an expressive, slightly surprised facial expression.\n- Key Objects: Text overlay reading 'INTELIGENCIA ARTIFICIAL' in bold black letters on a white rectangular background.\n- Scene Context: Background with faint mathematical equations and grid lines, suggesting a scientific or technical theme.\n\n==================================================\nCREATIVE OBJECTIVE & DESIGN PRINCIPLES\n==================================================\nFirst understand what the video is actually about and identify the core visual story.\nIndependently redesign the thumbnail into the strongest professional YouTube thumbnail that makes viewers immediately understand the video's subject and want to click.\nYou have creative freedom to redesign the composition.\nDecide independently:\n- which visual elements should dominate\n- what should be cropped\n- how subjects should be framed\n- how large important subjects should appear\n- what background treatment is appropriate\n- whether typography is useful\n- what short text, if any, should appear\n- where typography should be placed\n- what visual hierarchy is strongest\n- what color and contrast treatment is appropriate\n- what overall thumbnail style best communicates the story\nDo not simply retouch the original photograph or add text to the original image; create a genuinely redesigned YouTube thumbnail.\nThe result should look intentionally designed for YouTube, not like an ordinary photograph with text added.\nYou are responsible for deciding the creative solution.\n\n==================================================\nFACTUAL BOUNDARIES\n==================================================\nUse the original image as factual visual reference and the title and context as story context.\nPreserve the authentic identity and real physical appearance of important subjects when they are used.\nPreserve the authentic real details of 'The man's face and upper body', 'The two robots' heads and upper torsos'.\nDo not invent false events, unrelated people, unsupported objects, or misleading claims.\nNon-essential background elements and visual clutter may be freely cropped, simplified, or de-emphasized.\n\n==================================================\nCANVAS SPECIFICATION\n==================================================\nTarget canvas: 1280x720 16:9 widescreen landscape.",
+  "created_at": "2026-08-15T13:37:33.892108+00:00",
+  "blueprint": {
+    "schema_version": "1.3",
+    "source": {
+      "title": "¿Qué es y cómo funciona la INTELIGENCIA ARTIFICIAL?",
+      "thumbnail_type": "general",
+      "primary_subject": "A man with a beard and short hair, wearing a black shirt, looking directly at the camera with an expressive, slightly surprised facial expression.",
+      "secondary_subjects": [
+        "Two stylized humanoid robots with glowing blue circular eyes and metallic heads, positioned on either side of the man."
+      ],
+      "important_objects": [
+        "Text overlay reading 'INTELIGENCIA ARTIFICIAL' in bold black letters on a white rectangular background."
+      ],
+      "important_environment": [
+        "Background with faint mathematical equations and grid lines, suggesting a scientific or technical theme."
+      ],
+      "existing_text": null,
+      "uncertainties": [],
+      "tier1_immutable_assets": [
+        "The man's face and upper body",
+        "The two robots' heads and upper torsos"
+      ],
+      "tier2_preserve_if_useful": [
+        "The text overlay 'INTELIGENCIA ARTIFICIAL'"
+      ],
+      "tier3_deemphasized_or_cropped": [
+        "Faint mathematical equations and grid lines in the background"
+      ]
+    },
+    "story": null,
+    "creative_brief": null,
+    "preservation": {
+      "preserve_people": true,
+      "preserve_faces": true,
+      "preserve_identity": true,
+      "preserve_clothing": true,
+      "preserve_main_objects": true,
+      "preserve_vehicles": false,
+      "preserve_scene_context": true,
+      "preserve_original_relationships": true,
+      "source_immutable_rules": [
+        "Keep exact person identity, facial expression, and clothing unchanged",
+        "Keep exact robot design and text overlay unchanged"
+      ],
+      "notes": "The robots are stylized and not real-world objects, so they are not subject to the same preservation rules as real people or vehicles. The text must remain exactly as shown."
+    },
+    "composition": {
+      "current_problem": "The composition is symmetrical but slightly cluttered with background elements that distract from the main subjects. The text overlay is centered but could be more visually impactful.",
+      "recommended_crop": "Crop the image to focus on the man and the two robots, removing the top and bottom portions of the background to create more negative space and emphasize the subjects.",
+      "critical_visible_assets": [],
+      "allow_rotation": false,
+      "subject_position": "Centered, with the man as the primary focus.",
+      "subject_scale": "Prominent in the frame, occupying the central visual space.",
+      "negative_space": "Create clean negative space around the subjects to reduce visual clutter.",
+      "safe_text_area": null,
+      "visual_flow": "The viewer's eye is drawn to the man's face first, then to the robots on either side, with the text overlay anchoring the bottom of the frame.",
+      "hero_bbox": null,
+      "hero_asset_ids": []
+    },
+    "visual_changes": {
+      "lighting": "Enhance the natural lighting on the man's face to make it more prominent.",
+      "contrast": "Increase contrast between the man and the background to make him stand out.",
+      "color": "Apply natural color grading to enhance the blue tones of the robots and the background.",
+      "background": "Darken and soften the background to reduce distraction and emphasize the subjects.",
+      "depth_of_field": "Apply a shallow depth of field to blur the background slightly and focus on the man and robots.",
+      "sharpening": "Sharpen the man's facial features and the robots' details to make them more visually striking.",
+      "allow_rim_lighting": false
+    },
+    "typography": {
+      "add_text": true,
+      "headline": "¿Qué es y cómo funciona la INTELIGENCIA ARTIFICIAL?",
+      "secondary_text": null,
+      "placement": "Centered at the bottom of the frame, above the man's shoulders.",
+      "style": "Bold white sans-serif font with black outline and subtle shadow",
+      "reason": "The text is clear, readable, and does not obscure any critical visual elements."
+    },
+    "allowed_changes": [
+      "Crop and reframe without removing Tier 1 critical visible assets",
+      "De-emphasize or crop Tier 3 background clutter",
+      "Natural exposure and contrast adjustment",
+      "Natural color grading optimized for mobile",
+      "Subtle background softening and depth separation"
+    ],
+    "forbidden_changes": [
+      "different faces or identities",
+      "different people or bodies",
+      "different clothing",
+      "different main vehicle",
+      "invented objects, props, or events",
+      "unsupported clickbait claims",
+      "cartoon or CGI styling"
+    ],
+    "forbidden_transformations": [
+      "image rotation or tilt",
+      "artificial rim lighting or glowing outlines",
+      "face regeneration or beautification",
+      "recreating the scene from scratch",
+      "removing any Tier 1 immutable asset"
+    ],
+    "gemini_prompt": "You are an expert professional YouTube thumbnail designer.\n\n==================================================\nSOURCE IMAGE REFERENCE & CREATIVE AUTHORITY\n==================================================\nStudy the supplied original thumbnail together with the verified video information and story brief.\nThe supplied original thumbnail is a FACTUAL VISUAL REFERENCE for authentic subject appearance, physical details, and genuine scene context.\nIt is NOT a composition template, fixed layout, required crop, or typography arrangement.\nYou have complete creative authority to substantially redesign the visual composition, framing, crop, subject scale, visual hierarchy, lighting, contrast, color grading, and negative space to achieve the strongest YouTube thumbnail.\n\n==================================================\nVIDEO INFORMATION & STORY UNDERSTANDING\n==================================================\nVideo Title: ¿Qué es y cómo funciona la INTELIGENCIA ARTIFICIAL?\nChannel / Story Context: ya llevamos un tiempo escuchando noticias como una Inteligencia artificial derrota a un maestro Mundial de Ajedrez o de go o de no sé qué juego dificilísimo o una Inteligencia artificial compone una pieza al estilo de Bag que los expertos no pueden distinguir de una auténtica o pinta un cuadro de rembran o ayuda a la conducción de coches autónomos o es capaz de distinguir rostros de criminales o...\n\nVisual Subject from Source Reference:\n- Primary Subject: A man with a beard and short hair, wearing a black shirt, looking directly at the camera with an expressive, slightly surprised facial expression.\n- Key Objects: Text overlay reading 'INTELIGENCIA ARTIFICIAL' in bold black letters on a white rectangular background.\n- Scene Context: Background with faint mathematical equations and grid lines, suggesting a scientific or technical theme.\n\n==================================================\nCREATIVE OBJECTIVE & DESIGN PRINCIPLES\n==================================================\nFirst understand what the video is actually about and identify the core visual story.\nIndependently redesign the thumbnail into the strongest professional YouTube thumbnail that makes viewers immediately understand the video's subject and want to click.\nYou have creative freedom to redesign the composition.\nDecide independently:\n- which visual elements should dominate\n- what should be cropped\n- how subjects should be framed\n- how large important subjects should appear\n- what background treatment is appropriate\n- whether typography is useful\n- what short text, if any, should appear\n- where typography should be placed\n- what visual hierarchy is strongest\n- what color and contrast treatment is appropriate\n- what overall thumbnail style best communicates the story\nDo not simply retouch the original photograph or add text to the original image; create a genuinely redesigned YouTube thumbnail.\nThe result should look intentionally designed for YouTube, not like an ordinary photograph with text added.\nYou are responsible for deciding the creative solution.\n\n==================================================\nFACTUAL BOUNDARIES\n==================================================\nUse the original image as factual visual reference and the title and context as story context.\nPreserve the authentic identity and real physical appearance of important subjects when they are used.\nPreserve the authentic real details of 'The man's face and upper body', 'The two robots' heads and upper torsos'.\nDo not invent false events, unrelated people, unsupported objects, or misleading claims.\nNon-essential background elements and visual clutter may be freely cropped, simplified, or de-emphasized.\n\n==================================================\nCANVAS SPECIFICATION\n==================================================\nTarget canvas: 1280x720 16:9 widescreen landscape."
+  },
+  "story": null,
+  "creative_brief": null,
+  "asset_manifest": null,
+  "status": "success",
+  "error_message": null,
+  "duration_seconds": 99.8991,
+  "video_description": "¿Qué es la inteligencia artificial? , ¿cómo funciona?, ¿se parece a una inteligencia humana? ¡Vamos a verlo!\n\n¡Suscríbete al canal!\r\n\r\nSigue a Eduardo Sáenz de Cabezón:\r\n\r\nEn Twitter: \r\nhttp://twitter.com/edusadeci\r\n\r\nEn Instagram:\r\nhttps://www.instagram.com/eduardosdc/\r\n\r\nEn Facebook:\r\nwww.facebook.com/DerivandoYouTube",
+  "has_transcript": true,
+  "raw_response": "{\n  \"source\": {\n    \"title\": \"¿Qué es y cómo funciona la INTELIGENCIA ARTIFICIAL?\",\n    \"primary_subject\": \"A man with a beard and short hair, wearing a black shirt, looking directly at the camera with an expressive, slightly surprised facial expression.\",\n    \"secondary_subjects\": [\n      \"Two stylized humanoid robots with glowing blue circular eyes and metallic heads, positioned on either side of the man.\"\n    ],\n    \"important_objects\": [\n      \"Text overlay reading 'INTELIGENCIA ARTIFICIAL' in bold black letters on a white rectangular background.\"\n    ],\n    \"important_environment\": [\n      \"Background with faint mathematical equations and grid lines, suggesting a scientific or technical theme.\"\n    ],\n    \"tier1_immutable_assets\": [\n      \"The man's face and upper body\",\n      \"The two robots' heads and upper torsos\"\n    ],\n    \"tier2_preserve_if_useful\": [\n      \"The text overlay 'INTELIGENCIA ARTIFICIAL'\"\n    ],\n    \"tier3_deemphasized_or_cropped\": [\n      \"Faint mathematical equations and grid lines in the background\"\n    ]\n  },\n  \"preservation\": {\n    \"preserve_people\": true,\n    \"preserve_faces\": true,\n    \"preserve_identity\": true,\n    \"preserve_clothing\": true,\n    \"preserve_main_objects\": true,\n    \"preserve_vehicles\": false,\n    \"preserve_scene_context\": true,\n    \"preserve_original_relationships\": true,\n    \"source_immutable_rules\": [\n      \"Keep exact person identity, facial expression, and clothing unchanged\",\n      \"Keep exact robot design and text overlay unchanged\"\n    ],\n    \"notes\": \"The robots are stylized and not real-world objects, so they are not subject to the same preservation rules as real people or vehicles. The text must remain exactly as shown.\"\n  },\n  \"composition\": {\n    \"current_problem\": \"The composition is symmetrical but slightly cluttered with background elements that distract from the main subjects. The text overlay is centered but could be more visually impactful.\",\n    \"recommended_crop\": \"Crop the image to focus on the man and the two robots, removing the top and bottom portions of the background to create more negative space and emphasize the subjects.\",\n    \"subject_position\": \"Centered, with the man as the primary focus.\",\n    \"subject_scale\": \"Prominent in the frame, occupying the central visual space.\",\n    \"negative_space\": \"Create clean negative space around the subjects to reduce visual clutter.\",\n    \"visual_flow\": \"The viewer's eye is drawn to the man's face first, then to the robots on either side, with the text overlay anchoring the bottom of the frame.\"\n  },\n  \"visual_changes\": {\n    \"lighting\": \"Enhance the natural lighting on the man's face to make it more prominent.\",\n    \"contrast\": \"Increase contrast between the man and the background to make him stand out.\",\n    \"color\": \"Apply natural color grading to enhance the blue tones of the robots and the background.\",\n    \"background\": \"Darken and soften the background to reduce distraction and emphasize the subjects.\",\n    \"depth_of_field\": \"Apply a shallow depth of field to blur the background slightly and focus on the man and robots.\",\n    \"sharpening\": \"Sharpen the man's facial features and the robots' details to make them more visually striking.\",\n    \"allow_rim_lighting\": false\n  },\n  \"typography\": {\n    \"add_text\": true,\n    \"headline\": \"¿Qué es y cómo funciona la INTELIGENCIA ARTIFICIAL?\",\n    \"secondary_text\": null,\n    \"placement\": \"Centered at the bottom of the frame, above the man's shoulders.\",\n    \"style\": \"Bold white sans-serif font with black outline and subtle shadow\",\n    \"reason\": \"The text is clear, readable, and does not obscure any critical visual elements.\"\n  },\n  \"allowed_changes\": [\n    \"Crop and reframe without removing Tier 1 critical visible assets\",\n    \"De-emphasize or crop Tier 3 background clutter\",\n    \"Natural exposure and contrast adjustment\",\n    \"Natural color grading optimized for mobile\",\n    \"Subtle background softening and depth separation\"\n  ],\n  \"forbidden_changes\": [\n    \"different faces or identities\",\n    \"different people or bodies\",\n    \"different clothing\",\n    \"different main vehicle\",\n    \"invented objects, props, or events\",\n    \"unsupported clickbait claims\",\n    \"cartoon or CGI styling\"\n  ],\n  \"forbidden_transformations\": [\n    \"image rotation or tilt\",\n    \"artificial rim lighting or glowing outlines\",\n    \"face regeneration or beautification\",\n    \"recreating the scene from scratch\",\n    \"removing any Tier 1 immutable asset\"\n  ],\n  \"gemini_prompt\": \"Edit the image to enhance the man's facial expression and the robots' details, increase contrast between the subjects and background, darken and soften the background to reduce distraction, apply a shallow depth of field to blur the background slightly, sharpen the man's facial features and the robots' details, and add the text '¿Qué es y cómo funciona la INTELIGENCIA ARTIFICIAL?' in bold white sans-serif font with black outline and subtle shadow at the bottom center of the frame. Ensure the text does not obscure any critical visual elements. Crop the image to focus on the man and the two robots, removing the top and bottom portions of the background to create more negative space and emphasize the subjects. Do not rotate the image or add artificial rim lighting.\"\n}"
+}

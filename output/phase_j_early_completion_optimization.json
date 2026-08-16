@@ -1,0 +1,312 @@
+{
+  "video_id": "Ey_SfwEZPR0",
+  "completed_at": "2026-08-16T10:40:52.853182+00:00",
+  "phase_i_baseline": {
+    "post_image_wait_seconds": 282.28,
+    "thread_cleanup_seconds": 32.65,
+    "gemini_total_seconds": 472.0
+  },
+  "phase_j_measured": {
+    "post_image_wait_seconds": 0.0044,
+    "thread_cleanup_seconds": 2.3715,
+    "browser_cleanup_seconds": 0.3161,
+    "gemini_total_seconds": 151.7346,
+    "pipeline_total_seconds": 171.9241
+  },
+  "savings": {
+    "post_image_wait_saved_seconds": 282.28,
+    "thread_cleanup_saved_seconds": 30.28,
+    "total_gemini_saved_seconds": 320.27
+  },
+  "checks": {
+    "early_completion": "PASS",
+    "shimmer_wait_removed": "YES",
+    "image_stability": "PASS",
+    "download": "PASS",
+    "artifact_validation": "PASS",
+    "profile_cleanup": "PASS",
+    "second_session_test": "PASS"
+  },
+  "polls": [
+    {
+      "poll_number": 1,
+      "timestamp": "2026-08-16T10:38:59.519559+00:00",
+      "elapsed_sec": 58.609,
+      "elapsed_ms": 58609.0,
+      "detected_state": "GENERATING",
+      "active_indicator": "button[aria-label*=\"Stop response\"]",
+      "artifact_present": false,
+      "artifact_src": null
+    },
+    {
+      "poll_number": 2,
+      "timestamp": "2026-08-16T10:39:02.571050+00:00",
+      "elapsed_sec": 61.6605,
+      "elapsed_ms": 61660.49,
+      "detected_state": "GENERATING",
+      "active_indicator": "button[aria-label*=\"Stop response\"]",
+      "artifact_present": false,
+      "artifact_src": null
+    },
+    {
+      "poll_number": 3,
+      "timestamp": "2026-08-16T10:39:05.614091+00:00",
+      "elapsed_sec": 64.7035,
+      "elapsed_ms": 64703.54,
+      "detected_state": "GENERATING",
+      "active_indicator": "button[aria-label*=\"Stop response\"]",
+      "artifact_present": false,
+      "artifact_src": null
+    },
+    {
+      "poll_number": 4,
+      "timestamp": "2026-08-16T10:39:08.651777+00:00",
+      "elapsed_sec": 67.7412,
+      "elapsed_ms": 67741.22,
+      "detected_state": "GENERATING",
+      "active_indicator": "button[aria-label*=\"Stop response\"]",
+      "artifact_present": false,
+      "artifact_src": null
+    },
+    {
+      "poll_number": 5,
+      "timestamp": "2026-08-16T10:39:11.694101+00:00",
+      "elapsed_sec": 70.7835,
+      "elapsed_ms": 70783.55,
+      "detected_state": "GENERATING",
+      "active_indicator": "button[aria-label*=\"Stop response\"]",
+      "artifact_present": false,
+      "artifact_src": null
+    },
+    {
+      "poll_number": 6,
+      "timestamp": "2026-08-16T10:39:14.733546+00:00",
+      "elapsed_sec": 73.823,
+      "elapsed_ms": 73822.99,
+      "detected_state": "GENERATING",
+      "active_indicator": "button[aria-label*=\"Stop response\"]",
+      "artifact_present": false,
+      "artifact_src": null
+    },
+    {
+      "poll_number": 7,
+      "timestamp": "2026-08-16T10:39:17.773696+00:00",
+      "elapsed_sec": 76.8631,
+      "elapsed_ms": 76863.14,
+      "detected_state": "GENERATING",
+      "active_indicator": "button[aria-label*=\"Stop response\"]",
+      "artifact_present": false,
+      "artifact_src": null
+    },
+    {
+      "poll_number": 8,
+      "timestamp": "2026-08-16T10:39:20.813988+00:00",
+      "elapsed_sec": 79.9034,
+      "elapsed_ms": 79903.43,
+      "detected_state": "GENERATING",
+      "active_indicator": "button[aria-label*=\"Stop response\"]",
+      "artifact_present": false,
+      "artifact_src": null
+    },
+    {
+      "poll_number": 9,
+      "timestamp": "2026-08-16T10:39:23.852872+00:00",
+      "elapsed_sec": 82.9423,
+      "elapsed_ms": 82942.32,
+      "detected_state": "GENERATING",
+      "active_indicator": "button[aria-label*=\"Stop response\"]",
+      "artifact_present": false,
+      "artifact_src": null
+    },
+    {
+      "poll_number": 10,
+      "timestamp": "2026-08-16T10:39:26.889158+00:00",
+      "elapsed_sec": 85.9786,
+      "elapsed_ms": 85978.6,
+      "detected_state": "GENERATING",
+      "active_indicator": "button[aria-label*=\"Stop response\"]",
+      "artifact_present": false,
+      "artifact_src": null
+    },
+    {
+      "poll_number": 11,
+      "timestamp": "2026-08-16T10:39:29.930684+00:00",
+      "elapsed_sec": 89.0201,
+      "elapsed_ms": 89020.13,
+      "detected_state": "GENERATING",
+      "active_indicator": "button[aria-label*=\"Stop response\"]",
+      "artifact_present": false,
+      "artifact_src": null
+    },
+    {
+      "poll_number": 12,
+      "timestamp": "2026-08-16T10:39:32.980894+00:00",
+      "elapsed_sec": 92.0703,
+      "elapsed_ms": 92070.34,
+      "detected_state": "GENERATING",
+      "active_indicator": "button[aria-label*=\"Stop response\"]",
+      "artifact_present": false,
+      "artifact_src": null
+    },
+    {
+      "poll_number": 13,
+      "timestamp": "2026-08-16T10:39:36.015833+00:00",
+      "elapsed_sec": 95.1053,
+      "elapsed_ms": 95105.28,
+      "detected_state": "GENERATING",
+      "active_indicator": "button[aria-label*=\"Stop response\"]",
+      "artifact_present": false,
+      "artifact_src": null
+    },
+    {
+      "poll_number": 14,
+      "timestamp": "2026-08-16T10:39:39.058565+00:00",
+      "elapsed_sec": 98.148,
+      "elapsed_ms": 98148.01,
+      "detected_state": "GENERATING",
+      "active_indicator": "button[aria-label*=\"Stop response\"]",
+      "artifact_present": false,
+      "artifact_src": null
+    },
+    {
+      "poll_number": 15,
+      "timestamp": "2026-08-16T10:39:42.096641+00:00",
+      "elapsed_sec": 101.1861,
+      "elapsed_ms": 101186.09,
+      "detected_state": "GENERATING",
+      "active_indicator": "button[aria-label*=\"Stop response\"]",
+      "artifact_present": false,
+      "artifact_src": null
+    },
+    {
+      "poll_number": 16,
+      "timestamp": "2026-08-16T10:39:45.154229+00:00",
+      "elapsed_sec": 104.2437,
+      "elapsed_ms": 104243.67,
+      "detected_state": "GENERATING",
+      "active_indicator": "button[aria-label*=\"Stop response\"]",
+      "artifact_present": false,
+      "artifact_src": null
+    },
+    {
+      "poll_number": 17,
+      "timestamp": "2026-08-16T10:39:48.209551+00:00",
+      "elapsed_sec": 107.299,
+      "elapsed_ms": 107299.0,
+      "detected_state": "GENERATING",
+      "active_indicator": "button[aria-label*=\"Stop response\"]",
+      "artifact_present": false,
+      "artifact_src": null
+    },
+    {
+      "poll_number": 18,
+      "timestamp": "2026-08-16T10:39:51.252109+00:00",
+      "elapsed_sec": 110.3416,
+      "elapsed_ms": 110341.55,
+      "detected_state": "GENERATING",
+      "active_indicator": "button[aria-label*=\"Stop response\"]",
+      "artifact_present": false,
+      "artifact_src": null
+    },
+    {
+      "poll_number": 19,
+      "timestamp": "2026-08-16T10:39:54.298291+00:00",
+      "elapsed_sec": 113.3877,
+      "elapsed_ms": 113387.74,
+      "detected_state": "GENERATING",
+      "active_indicator": "button[aria-label*=\"Stop response\"]",
+      "artifact_present": false,
+      "artifact_src": null
+    },
+    {
+      "poll_number": 20,
+      "timestamp": "2026-08-16T10:39:57.345475+00:00",
+      "elapsed_sec": 116.4349,
+      "elapsed_ms": 116434.92,
+      "detected_state": "GENERATING",
+      "active_indicator": "button[aria-label*=\"Stop response\"]",
+      "artifact_present": false,
+      "artifact_src": null
+    },
+    {
+      "poll_number": 21,
+      "timestamp": "2026-08-16T10:40:00.402649+00:00",
+      "elapsed_sec": 119.4921,
+      "elapsed_ms": 119492.09,
+      "detected_state": "GENERATING",
+      "active_indicator": "button[aria-label*=\"Stop response\"]",
+      "artifact_present": false,
+      "artifact_src": null
+    },
+    {
+      "poll_number": 22,
+      "timestamp": "2026-08-16T10:40:03.448759+00:00",
+      "elapsed_sec": 122.5382,
+      "elapsed_ms": 122538.2,
+      "detected_state": "GENERATING",
+      "active_indicator": "button[aria-label*=\"Stop response\"]",
+      "artifact_present": false,
+      "artifact_src": null
+    },
+    {
+      "poll_number": 23,
+      "timestamp": "2026-08-16T10:40:06.500149+00:00",
+      "elapsed_sec": 125.5896,
+      "elapsed_ms": 125589.59,
+      "detected_state": "GENERATING",
+      "active_indicator": "button[aria-label*=\"Stop response\"]",
+      "artifact_present": false,
+      "artifact_src": null
+    },
+    {
+      "poll_number": 24,
+      "timestamp": "2026-08-16T10:40:09.541193+00:00",
+      "elapsed_sec": 128.6306,
+      "elapsed_ms": 128630.64,
+      "detected_state": "GENERATING",
+      "active_indicator": "button[aria-label*=\"Stop response\"]",
+      "artifact_present": false,
+      "artifact_src": null
+    },
+    {
+      "poll_number": 25,
+      "timestamp": "2026-08-16T10:40:12.584652+00:00",
+      "elapsed_sec": 131.6741,
+      "elapsed_ms": 131674.1,
+      "detected_state": "GENERATING",
+      "active_indicator": "button[aria-label*=\"Stop response\"]",
+      "artifact_present": false,
+      "artifact_src": null
+    },
+    {
+      "poll_number": 26,
+      "timestamp": "2026-08-16T10:40:15.624511+00:00",
+      "elapsed_sec": 134.714,
+      "elapsed_ms": 134713.96,
+      "detected_state": "GENERATING",
+      "active_indicator": "button[aria-label*=\"Stop response\"]",
+      "artifact_present": false,
+      "artifact_src": null
+    },
+    {
+      "poll_number": 27,
+      "timestamp": "2026-08-16T10:40:18.665176+00:00",
+      "elapsed_sec": 137.7546,
+      "elapsed_ms": 137754.62,
+      "detected_state": "GENERATING",
+      "active_indicator": "button[aria-label*=\"Stop response\"]",
+      "artifact_present": false,
+      "artifact_src": null
+    },
+    {
+      "poll_number": 28,
+      "timestamp": "2026-08-16T10:40:21.741411+00:00",
+      "elapsed_sec": 140.8309,
+      "elapsed_ms": 140830.86,
+      "detected_state": "GENERATING",
+      "active_indicator": "button[aria-label*=\"Stop response\"]",
+      "artifact_present": true,
+      "artifact_src": "blob:https://gemini.google.com/14866c0f-6c85-47ce-ac70-542ded0228b9"
+    }
+  ]
+}

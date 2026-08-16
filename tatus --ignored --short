@@ -1,0 +1,300 @@
+warning: in the working copy of '.gitignore', LF will be replaced by CRLF the next time Git touches it
+[1mdiff --git a/.gitignore b/.gitignore[m
+[1mindex bfd289c..8b62f43 100644[m
+[1m--- a/.gitignore[m
+[1m+++ b/.gitignore[m
+[36m@@ -1,11 +1,10 @@[m
+ # ============================================================[m
+[31m-# AI Thumbnail Studio — Git Ignore[m
+[32m+[m[32m# AI Thumbnail Studio — Git Ignore Policy[m
+ # ============================================================[m
+ [m
+ # ------------------------------------------------------------[m
+[31m-# Python[m
+[32m+[m[32m# Python / Bytecode / Cache[m
+ # ------------------------------------------------------------[m
+[31m-[m
+ __pycache__/[m
+ *.py[cod][m
+ *$py.class[m
+[36m@@ -25,21 +24,19 @@[m [mcoverage.xml[m
+ *.py,cover[m
+ [m
+ # ------------------------------------------------------------[m
+[31m-# Virtual environments[m
+[32m+[m[32m# Virtual Environments[m
+ # ------------------------------------------------------------[m
+[31m-[m
+ .venv/[m
+ venv/[m
+ env/[m
+ ENV/[m
+[31m-.env[m
+[31m-.env.*[m
+[31m-!.env.example[m
+ [m
+ # ------------------------------------------------------------[m
+[31m-# Environment / secrets[m
+[32m+[m[32m# Environment / Secrets / Credentials[m
+ # ------------------------------------------------------------[m
+[31m-[m
+[32m+[m[32m.env[m
+[32m+[m[32m.env.*[m
+[32m+[m[32m!.env.example[m
+ *.secret[m
+ *.key[m
+ *.pem[m
+[36m@@ -55,88 +52,69 @@[m [msecrets.json[m
+ # ------------------------------------------------------------[m
+ # Logs[m
+ # ------------------------------------------------------------[m
+[31m-[m
+ *.log[m
+ logs/[m
+ data/logs/[m
+ [m
+ # ------------------------------------------------------------[m
+[31m-# Runtime locks / temporary files[m
+[31m-# ------------------------------------------------------------[m
+[31m-[m
+[31m-*.lock[m
+[31m-*.tmp[m
+[31m-*.temp[m
+[31m-*.bak[m
+[31m-*.swp[m
+[31m-*.swo[m
+[31m-[m
+[31m-# ------------------------------------------------------------[m
+[31m-# OS / editor files[m
+[32m+[m[32m# OS / System Junk / IDEs[m
+ # ------------------------------------------------------------[m
+[31m-[m
+ .DS_Store[m
+ Thumbs.db[m
+ desktop.ini[m
+[32m+[m[32m$RECYCLE.BIN/[m
+[32m+[m[32m*.lnk[m
+ [m
+ .vscode/[m
+ .idea/[m
+ *.code-workspace[m
+ [m
+[32m+[m[32m.pyright/[m
+[32m+[m[32m.pyrightconfig[m
+[32m+[m
+ # ------------------------------------------------------------[m
+[31m-# Local project data[m
+[32m+[m[32m# TAI Runtime Data & Generated Media[m
+ # ------------------------------------------------------------[m
+[31m-# These are generated/runtime artifacts and should NOT be[m
+[31m-# committed to Git.[m
+[31m-[m
+[32m+[m[32m# Runtime generated thumbnails & extracted frame assets[m
+[32m+[m[32mdata/generated_thumbnails/[m
+[32m+[m[32mdata/extracted_assets/[m
+[32m+[m[32mdata/compositions/[m
+ data/thumbnails/[m
+ data/metadata/[m
+ data/prompt_packages/[m
+[31m-data/generated_thumbnails/[m
+[32m+[m[32mdata/qa/[m
+[32m+[m[32mdata/experiments/[m
+[32m+[m[32mdata/analysis/[m
+[32m+[m[32mdata/redesign_strategies/[m
+[32m+[m[32mdata/gemini_creative_experiment/[m
+ [m
+ # ------------------------------------------------------------[m
+[31m-# Gemini browser automation[m
+[32m+[m[32m# Gemini Browser Automation & Chrome Profiles[m
+ # ------------------------------------------------------------[m
+[31m-# IMPORTANT:[m
+[31m-# This contains the persistent Chrome profile, cookies,[m
+[31m-# sessions, local browser state, etc.[m
+[31m-#[m
+[31m-# NEVER commit this directory.[m
+[31m-[m
+[32m+[m[32m# Persistent Chrome profiles, session state, cookies & databases[m
+ data/browser_profile/[m
+[31m-[m
+[31m-# Gemini debugging screenshots / HTML dumps / traces[m
+[31m-[m
+[32m+[m[32mdata/browser_profiles/[m
+ data/gemini_automation_debug/[m
+ [m
+ # Playwright artifacts[m
+[31m-[m
+ test-results/[m
+ playwright-report/[m
+ blob-report/[m
+ playwright/.cache/[m
+ [m
+ # ------------------------------------------------------------[m
+[31m-# Creator / lead data[m
+[32m+[m[32m# Creator & Lead Data (Private)[m
+ # ------------------------------------------------------------[m
+[31m-# May contain real creator emails and private lead information.[m
+[31m-[m
+ data/creators.csv[m
+ data/creators.csv.lock[m
+ [m
+ # ------------------------------------------------------------[m
+[31m-# Legacy generated data[m
+[31m-# ------------------------------------------------------------[m
+[31m-[m
+[31m-data/analysis/[m
+[31m-data/redesign_strategies/[m
+[31m-[m
+[31m-# ------------------------------------------------------------[m
+[31m-# Local ML / model files[m
+[32m+[m[32m# Local ML Models & Cache Weights[m
+ # ------------------------------------------------------------[m
+[31m-[m
+ data/models/[m
+ models/[m
+[32m+[m[32mollama/[m
+[32m+[m[32mdata/ollama/[m
+ [m
+ *.pt[m
+ *.pth[m
+[36m@@ -144,54 +122,26 @@[m [mmodels/[m
+ *.safetensors[m
+ *.onnx[m
+ *.bin[m
+[31m-[m
+[31m-# ------------------------------------------------------------[m
+[31m-# Ollama / local model artifacts[m
+[31m-# ------------------------------------------------------------[m
+[31m-[m
+[31m-# Do not commit locally downloaded model files[m
+[31m-ollama/[m
+[31m-data/ollama/[m
+ *.gguf[m
+ [m
+ # ------------------------------------------------------------[m
+[31m-# Generated / extracted media[m
+[32m+[m[32m# Temporary Diagnostics / Scratch Experiment Results[m
+ # ------------------------------------------------------------[m
+[32m+[m[32mscratch/w3_results/[m
+[32m+[m[32mscratch/w4_results/[m
+[32m+[m[32mscratch/w9_results/[m
+[32m+[m[32mscratch/w9_1_verification/[m
+[32m+[m[32moutput/phase*/[m
+ [m
+[31m-*.mp4[m
+[31m-*.webm[m
+[31m-*.mov[m
+[31m-*.avi[m
+[31m-*.mkv[m
+[31m-[m
+[31m-*.jpg[m
+[31m-*.jpeg[m
+[31m-*.png[m
+[31m-*.webp[m
+[31m-[m
+[31m-# ------------------------------------------------------------[m
+[31m-# IMPORTANT:[m
+[31m-# Keep source images that are intentionally committed in Git[m
+[31m-# by using an explicit ! rule if needed.[m
+[31m-#[m
+[31m-# Example:[m
+[31m-# !docs/images/example.png[m
+[31m-# ------------------------------------------------------------[m
+[31m-[m
+[31m-# ------------------------------------------------------------[m
+[31m-# Archives[m
+[31m-# ------------------------------------------------------------[m
+[31m-[m
+[31m-*.zip[m
+[31m-*.7z[m
+[31m-*.rar[m
+[31m-*.tar[m
+[31m-*.gz[m
+[32m+[m[32m# Temporary test outputs[m
+[32m+[m[32mtest_output/[m
+[32m+[m[32mtest_outputs/[m
+[32m+[m[32mtmp/[m
+[32m+[m[32mtemp/[m
+ [m
+ # ------------------------------------------------------------[m
+[31m-# Build / distribution[m
+[32m+[m[32m# Build & Archives[m
+ # ------------------------------------------------------------[m
+[31m-[m
+ build/[m
+ dist/[m
+ *.egg-info/[m
+[36m@@ -199,17 +149,15 @@[m [mdist/[m
+ [m
+ pip-wheel-metadata/[m
+ [m
+[31m-# ------------------------------------------------------------[m
+[31m-# Documentation-generated files[m
+[31m-# ------------------------------------------------------------[m
+[31m-[m
+[31m-_site/[m
+[31m-site/[m
+[32m+[m[32m*.zip[m
+[32m+[m[32m*.7z[m
+[32m+[m[32m*.rar[m
+[32m+[m[32m*.tar[m
+[32m+[m[32m*.gz[m
+ [m
+ # ------------------------------------------------------------[m
+[31m-# Node / frontend artifacts (if added later)[m
+[32m+[m[32m# Node / Frontend Artifacts[m
+ # ------------------------------------------------------------[m
+[31m-[m
+ node_modules/[m
+ npm-debug.log*[m
+ yarn-debug.log*[m
+[36m@@ -217,46 +165,20 @@[m [myarn-error.log*[m
+ pnpm-debug.log*[m
+ [m
+ # ------------------------------------------------------------[m
+[31m-# Temporary AI / prompt outputs[m
+[32m+[m[32m# Temporary AI / Prompt Output Dumps[m
+ # ------------------------------------------------------------[m
+[31m-[m
+ *_output.txt[m
+ *_response.txt[m
+ *_debug.txt[m
+ [m
+ # ------------------------------------------------------------[m
+[31m-# Local test artifacts[m
+[31m-# ------------------------------------------------------------[m
+[31m-[m
+[31m-test_output/[m
+[31m-test_outputs/[m
+[31m-tmp/[m
+[31m-temp/[m
+[31m-[m
+[31m-# ------------------------------------------------------------[m
+[31m-# Windows[m
+[32m+[m[32m# Local Configuration Overrides[m
+ # ------------------------------------------------------------[m
+[31m-[m
+[31m-$RECYCLE.BIN/[m
+[31m-*.lnk[m
+[31m-[m
+[31m-# ------------------------------------------------------------[m
+[31m-# Local configuration[m
+[31m-# ------------------------------------------------------------[m
+[31m-[m
+ config.local.py[m
+ config.local.json[m
+ settings.local.json[m
+ [m
+ # ------------------------------------------------------------[m
+[31m-# IDE / tooling[m
+[32m+[m[32m# Git Temporary Files[m
+ # ------------------------------------------------------------[m
+[31m-[m
+[31m-.pyright/[m
+[31m-.pyrightconfig[m
+[31m-[m
+[31m-# ------------------------------------------------------------[m
+[31m-# Git[m
+[31m-# ------------------------------------------------------------[m
+[31m-[m
+ *.orig[m
+\ No newline at end of file[m

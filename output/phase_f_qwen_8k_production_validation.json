@@ -1,0 +1,162 @@
+{
+  "video_id": "Ey_SfwEZPR0",
+  "context_size": 8192,
+  "qwen_calls": 1,
+  "status": "success",
+  "error_message": null,
+  "parser_passed": true,
+  "validation_passed": true,
+  "gemini_prompt_generated": true,
+  "gemini_called": false,
+  "total_stage_s": 45.448,
+  "telemetry": {
+    "wall_duration_s": 45.142,
+    "total_duration_s": 45.137,
+    "load_duration_s": 0.709,
+    "prompt_eval_duration_s": 0.2522,
+    "eval_duration_s": 44.0006,
+    "prompt_eval_tokens": 5545,
+    "eval_tokens": 948,
+    "tokens_per_second": 21.55
+  },
+  "substage_timings_ms": {
+    "1_input_preparation_ms": 0.6735999995726161,
+    "2_caption_preparation_ms": 0.0013999997463542968,
+    "3_asset_preparation_ms": 0.008799999704933725,
+    "production_stage_total_s": 45.447279799999706
+  },
+  "gpu_before": {
+    "gpu_name": "NVIDIA GeForce RTX 4060 Laptop GPU",
+    "memory_total_mb": 8188.0,
+    "memory_used_mb": 7858.0,
+    "memory_free_mb": 99.0,
+    "gpu_util_pct": 8.0,
+    "mem_util_pct": 9.0,
+    "temperature_c": 60.0
+  },
+  "gpu_after": {
+    "gpu_name": "NVIDIA GeForce RTX 4060 Laptop GPU",
+    "memory_total_mb": 8188.0,
+    "memory_used_mb": 7852.0,
+    "memory_free_mb": 105.0,
+    "gpu_util_pct": 47.0,
+    "mem_util_pct": 49.0,
+    "temperature_c": 82.0
+  },
+  "ollama_ps": {
+    "raw": "qwen3-vl:8b-instruct    0533d74300e4    6.9 GB    20%/80% CPU/GPU    8192       4 minutes from now",
+    "lines": [
+      "NAME                    ID              SIZE      PROCESSOR          CONTEXT    UNTIL",
+      "qwen3-vl:8b-instruct    0533d74300e4    6.9 GB    20%/80% CPU/GPU    8192       4 minutes from now"
+    ]
+  },
+  "blueprint": {
+    "schema_version": "1.3",
+    "source": {
+      "title": "Bike license trial nepal",
+      "thumbnail_type": "general",
+      "primary_subject": "A woman with dark hair tied back, wearing a pink top and patterned pants, riding a black motorcycle.",
+      "secondary_subjects": [],
+      "important_objects": [
+        "Black motorcycle",
+        "Orange traffic cones"
+      ],
+      "important_environment": [
+        "Paved area with yellow painted lines",
+        "Green bushes and stone wall in background"
+      ],
+      "existing_text": null,
+      "uncertainties": [],
+      "tier1_immutable_assets": [
+        "Woman's face and body",
+        "Black motorcycle"
+      ],
+      "tier2_preserve_if_useful": [
+        "Orange traffic cones",
+        "Yellow painted lines"
+      ],
+      "tier3_deemphasized_or_cropped": [
+        "Distant person in white clothing",
+        "Stone wall and green bushes in background",
+        "Empty pavement space around the cones"
+      ]
+    },
+    "story": null,
+    "creative_brief": null,
+    "preservation": {
+      "preserve_people": true,
+      "preserve_faces": true,
+      "preserve_identity": true,
+      "preserve_clothing": true,
+      "preserve_main_objects": true,
+      "preserve_vehicles": true,
+      "preserve_scene_context": true,
+      "preserve_original_relationships": true,
+      "source_immutable_rules": [
+        "Keep exact person identity, face, and clothing unchanged",
+        "Keep exact motorcycle make and key parts unchanged"
+      ],
+      "notes": "Ensure the woman's face and the motorcycle remain fully visible and unaltered."
+    },
+    "composition": {
+      "current_problem": "The original thumbnail has a wide, unbalanced composition with excessive background clutter and low subject prominence. The hero is partially cut off by the frame and the background elements distract from the core action.",
+      "recommended_crop": "Crop the image to focus on the woman and motorcycle, removing the distant background elements and empty pavement space. Keep the woman's face and the motorcycle fully visible.",
+      "critical_visible_assets": [],
+      "allow_rotation": false,
+      "subject_position": "Center-left",
+      "subject_scale": "Prominent in frame",
+      "negative_space": "Top-right area for text",
+      "safe_text_area": null,
+      "visual_flow": "Viewer's eye moves from the woman's face to the motorcycle and then to the traffic cones, guiding attention to the action.",
+      "hero_bbox": null,
+      "hero_asset_ids": []
+    },
+    "visual_changes": {
+      "lighting": "Natural daylight exposure, enhance contrast between subject and background",
+      "contrast": "Increase contrast to make the woman and motorcycle stand out",
+      "color": "Natural color grading, slightly increase saturation for vibrancy",
+      "background": "Darken and soften the background to reduce clutter",
+      "depth_of_field": "Apply natural background blur to emphasize the subject",
+      "sharpening": "Sharpen the woman's face and motorcycle details",
+      "allow_rim_lighting": false
+    },
+    "typography": {
+      "add_text": true,
+      "headline": "Bike License Trial Nepal",
+      "secondary_text": "Real Test",
+      "placement": "Top-center",
+      "style": "Bold white sans-serif font with black outline and subtle shadow",
+      "reason": "Text clearly communicates the video's topic and adds urgency without obscuring the subject."
+    },
+    "allowed_changes": [
+      "Crop and reframe without removing Tier 1 critical visible assets",
+      "De-emphasize or crop Tier 3 background clutter",
+      "Natural exposure and contrast adjustment",
+      "Natural color grading optimized for mobile",
+      "Subtle background softening and depth separation"
+    ],
+    "forbidden_changes": [
+      "different faces or identities",
+      "different people or bodies",
+      "different clothing",
+      "different main vehicle",
+      "invented objects, props, or events",
+      "unsupported clickbait claims",
+      "cartoon or CGI styling"
+    ],
+    "forbidden_transformations": [
+      "image rotation or tilt",
+      "artificial rim lighting or glowing outlines",
+      "face regeneration or beautification",
+      "recreating the scene from scratch",
+      "removing any Tier 1 immutable asset"
+    ],
+    "gemini_prompt": "You are an expert professional YouTube thumbnail designer.\n\n==================================================\nSOURCE IMAGE REFERENCE & CREATIVE AUTHORITY\n==================================================\nStudy the supplied original thumbnail together with the verified video information and story brief.\nThe supplied original thumbnail is a FACTUAL VISUAL REFERENCE for authentic subject appearance, physical details, and genuine scene context.\nIt is NOT a composition template, fixed layout, required crop, or typography arrangement.\nYou have complete creative authority to substantially redesign the visual composition, framing, crop, subject scale, visual hierarchy, lighting, contrast, color grading, and negative space to achieve the strongest YouTube thumbnail.\n\n==================================================\nVIDEO INFORMATION & STORY UNDERSTANDING\n==================================================\nVideo Title: Bike license trial nepal\n\nVisual Subject from Source Reference:\n- Primary Subject: A woman with dark hair tied back, wearing a pink top and patterned pants, riding a black motorcycle.\n- Key Objects: Black motorcycle, Orange traffic cones\n- Scene Context: Paved area with yellow painted lines, Green bushes and stone wall in background\n\n==================================================\nCREATIVE OBJECTIVE & DESIGN PRINCIPLES\n==================================================\nFirst understand what the video is actually about and identify the core visual story.\nIndependently redesign the thumbnail into the strongest professional YouTube thumbnail that makes viewers immediately understand the video's subject and want to click.\nYou have creative freedom to redesign the composition.\nDecide independently:\n- which visual elements should dominate\n- what should be cropped\n- how subjects should be framed\n- how large important subjects should appear\n- what background treatment is appropriate\n- whether typography is useful\n- what short text, if any, should appear\n- where typography should be placed\n- what visual hierarchy is strongest\n- what color and contrast treatment is appropriate\n- what overall thumbnail style best communicates the story\nDo not simply retouch the original photograph or add text to the original image; create a genuinely redesigned YouTube thumbnail.\nThe result should look intentionally designed for YouTube, not like an ordinary photograph with text added.\nYou are responsible for deciding the creative solution.\n\n==================================================\nFACTUAL BOUNDARIES\n==================================================\nUse the original image as factual visual reference and the title and context as story context.\nPreserve the authentic identity and real physical appearance of important subjects when they are used.\nPreserve the authentic real details of 'Woman's face and body', 'Black motorcycle'.\nDo not invent false events, unrelated people, unsupported objects, or misleading claims.\nNon-essential background elements and visual clutter may be freely cropped, simplified, or de-emphasized.\n\n==================================================\nCANVAS SPECIFICATION\n==================================================\nTarget canvas: 1280x720 16:9 widescreen landscape."
+  },
+  "16k_baseline_comparison": {
+    "old_16k_duration_s": 45.4371,
+    "new_8k_duration_s": 45.14,
+    "old_16k_prompt_chars": 3241,
+    "new_8k_prompt_chars": 3241
+  }
+}

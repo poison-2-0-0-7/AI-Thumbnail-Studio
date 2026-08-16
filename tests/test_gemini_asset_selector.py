@@ -66,8 +66,8 @@ def mock_manifest_with_files(tmp_path: Path) -> AssetManifest:
 
 
 def test_select_assets_prioritizes_interaction_and_avoids_redundancy(mock_manifest_with_files: AssetManifest):
-    """Verify interaction_001 is prioritized and separate person/vehicle are omitted to avoid redundancy."""
-    selected = select_assets_for_upload(None, mock_manifest_with_files, max_assets=4)
+    """Verify interaction_001 is prioritized and separate person/vehicle are omitted to avoid redundancy in mode='all'."""
+    selected = select_assets_for_upload(None, mock_manifest_with_files, max_assets=4, mode="all")
     selected_ids = [a.asset_id for a in selected]
 
     assert "interaction_001" in selected_ids
@@ -80,7 +80,7 @@ def test_select_assets_prioritizes_interaction_and_avoids_redundancy(mock_manife
 
 
 def test_select_assets_without_interaction(mock_manifest_with_files: AssetManifest, tmp_path: Path):
-    """Verify fallback selection of individual person, face, and vehicle when interaction_001 is absent."""
+    """Verify fallback selection of individual person, face, and vehicle when interaction_001 is absent in mode='all'."""
     non_interaction_assets = [a for a in mock_manifest_with_files.assets if a.type != "interaction"]
     manifest = AssetManifest(
         schema_version="1.0",
@@ -91,7 +91,7 @@ def test_select_assets_without_interaction(mock_manifest_with_files: AssetManife
         assets=non_interaction_assets,
     )
 
-    selected = select_assets_for_upload(None, manifest, max_assets=4)
+    selected = select_assets_for_upload(None, manifest, max_assets=4, mode="all")
     selected_ids = [a.asset_id for a in selected]
 
     assert "person_001" in selected_ids
@@ -101,27 +101,27 @@ def test_select_assets_without_interaction(mock_manifest_with_files: AssetManife
 
 
 def test_select_assets_respects_max_assets(mock_manifest_with_files: AssetManifest):
-    """Verify asset selection strictly caps at max_assets limit."""
-    selected_2 = select_assets_for_upload(None, mock_manifest_with_files, max_assets=2)
+    """Verify asset selection strictly caps at max_assets limit in mode='all'."""
+    selected_2 = select_assets_for_upload(None, mock_manifest_with_files, max_assets=2, mode="all")
     assert len(selected_2) == 2
 
-    selected_3 = select_assets_for_upload(None, mock_manifest_with_files, max_assets=3)
+    selected_3 = select_assets_for_upload(None, mock_manifest_with_files, max_assets=3, mode="all")
     assert len(selected_3) == 3
 
 
 def test_select_assets_skips_missing_files(mock_manifest_with_files: AssetManifest, tmp_path: Path):
-    """Verify assets whose files are missing or empty on disk are ignored."""
+    """Verify assets whose files are missing or empty on disk are ignored in mode='all'."""
     (tmp_path / "crops/interaction_001.png").unlink()
 
-    selected = select_assets_for_upload(None, mock_manifest_with_files, max_assets=4)
+    selected = select_assets_for_upload(None, mock_manifest_with_files, max_assets=4, mode="all")
     selected_ids = [a.asset_id for a in selected]
 
     assert "interaction_001" not in selected_ids
 
 
 def test_compile_asset_aware_gemini_prompt(mock_manifest_with_files: AssetManifest):
-    """Verify prompt compiler embeds structured image mapping and preservation rules."""
-    selected = select_assets_for_upload(None, mock_manifest_with_files, max_assets=4)
+    """Verify prompt compiler embeds structured image mapping and preservation rules when assets are uploaded."""
+    selected = select_assets_for_upload(None, mock_manifest_with_files, max_assets=4, mode="all")
     base_prompt = "Redesign this YouTube thumbnail by tightening the crop around the motorcycle."
 
     compiled = compile_asset_aware_gemini_prompt(base_prompt, None, selected)
@@ -134,7 +134,8 @@ def test_compile_asset_aware_gemini_prompt(mock_manifest_with_files: AssetManife
 
 
 def test_compile_asset_aware_gemini_prompt_empty_assets():
-    """Verify empty assets list returns original prompt untouched."""
+    """Verify empty assets list enforces canvas contract and includes base prompt."""
     base_prompt = "Original standalone prompt"
     compiled = compile_asset_aware_gemini_prompt(base_prompt, None, [])
-    assert compiled == base_prompt
+    assert "FINAL OUTPUT CANVAS:" in compiled
+    assert base_prompt in compiled

@@ -429,7 +429,8 @@ def test_extract_source_assets_end_to_end_with_interaction_and_debug(
         # Check for interaction crop
         interaction_assets = [a for a in manifest.assets if a.type == "interaction"]
         assert len(interaction_assets) == 1
-        assert interaction_assets[0].method == "interaction_region_crop"
+        assert interaction_assets[0].method in ("grabcut_interaction_segmentation", "interaction_region_crop")
+        assert interaction_assets[0].is_hero is True
 
 
 def test_create_debug_visualization(synthetic_source_image: Path, tmp_path: Path):
@@ -468,3 +469,42 @@ def test_create_debug_visualization(synthetic_source_image: Path, tmp_path: Path
     assert result is not None
     assert out_debug.exists()
     assert out_debug.stat().st_size > 500
+
+
+def test_segment_interaction_hero_creates_alpha_cutout():
+    """Verify segment_interaction_hero creates valid 4-channel BGRA cutout."""
+    from modules.source_asset_extractor import segment_interaction_hero
+    img = np.zeros((480, 640, 3), dtype=np.uint8)
+    # Draw person and vehicle regions
+    img[100:300, 150:250] = (200, 150, 150)  # person
+    img[250:420, 120:320] = (50, 50, 50)     # vehicle
+
+    p_box = [150.0, 100.0, 250.0, 300.0]
+    v_box = [120.0, 250.0, 320.0, 420.0]
+    res = segment_interaction_hero(img, p_box, v_box)
+    assert res is not None
+    bgra, union_bbox = res
+    assert bgra.shape[2] == 4  # RGBA with alpha channel
+    assert union_bbox[0] <= 120.0
+    assert union_bbox[1] <= 100.0
+    assert union_bbox[2] >= 320.0
+    assert union_bbox[3] >= 420.0
+
+
+def test_interaction_hero_excludes_distributed_cones_and_distant_person():
+    """Verify interaction hero bbox does NOT expand to distant objects."""
+    from modules.source_asset_extractor import segment_interaction_hero
+    img = np.zeros((480, 640, 3), dtype=np.uint8)
+    img[100:300, 150:250] = (200, 150, 150)  # hero person
+    img[250:420, 120:320] = (50, 50, 50)     # hero vehicle
+    img[50:100, 550:600] = (255, 255, 255)   # distant background person (right side)
+    img[350:400, 500:550] = (0, 140, 255)    # distant cone (right side)
+
+    p_box = [150.0, 100.0, 250.0, 300.0]
+    v_box = [120.0, 250.0, 320.0, 420.0]
+    res = segment_interaction_hero(img, p_box, v_box)
+    assert res is not None
+    _, union_bbox = res
+    # Hero bbox should NOT reach x > 500
+    assert union_bbox[2] < 400.0
+

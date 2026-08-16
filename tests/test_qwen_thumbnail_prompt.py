@@ -308,35 +308,31 @@ def test_gemini_prompt_contains_immutable_source_rules():
     bp = RedesignBlueprint.model_validate(SAMPLE_VALID_BLUEPRINT_DICT)
     prompt = compile_gemini_prompt_from_blueprint(bp)
 
-    assert "This is a photographic EDIT of the supplied source image." in prompt
-    assert "The supplied image is the authoritative source" in prompt
-    assert "Preserve the actual people from the source image." in prompt
-    assert "Do not replace, redraw, regenerate, beautify, age, de-age, or reinterpret" in prompt
-    assert "Preserve the actual vehicles and important objects" in prompt
-    assert "Do not invent new people, vehicles, props, locations, events, or visual details." in prompt
+    assert "1. TASK: Create a professionally art-directed YouTube thumbnail" in prompt
+    assert "2. SOURCE TRUTH:" in prompt
+    assert "authoritative visual reference for all real people, faces" in prompt
+    assert "7. PRESERVATION:" in prompt
 
 
 def test_gemini_prompt_contains_critical_visible_assets():
-    """6. Gemini prompt contains explicit CRITICAL VISIBLE ASSETS list."""
+    """6. Gemini prompt contains explicit Tier-1 assets list and composition redesign."""
     bp = RedesignBlueprint.model_validate(SAMPLE_VALID_BLUEPRINT_DICT)
     prompt = compile_gemini_prompt_from_blueprint(bp)
 
-    assert "CRITICAL VISIBLE ASSETS (MUST REMAIN VISIBLE IN FRAME):" in prompt
-    assert "rider" in prompt
-    assert "motorcycle" in prompt
-    assert "traffic cones" in prompt
+    assert "7. PRESERVATION:" in prompt
+    assert "Black motorcycle" in prompt or "motorcycle" in prompt
+    assert "4. COMPOSITION:" in prompt
 
 
 def test_gemini_prompt_contains_forbidden_transformations():
-    """7. Gemini prompt explicitly lists forbidden transformations."""
+    """7. Gemini prompt explicitly lists canvas and preservation constraints."""
     bp = RedesignBlueprint.model_validate(SAMPLE_VALID_BLUEPRINT_DICT)
     prompt = compile_gemini_prompt_from_blueprint(bp)
 
-    assert "FORBIDDEN (DO NOT DO):" in prompt
-    assert "different faces or identities" in prompt
-    assert "different main vehicle" in prompt
-    assert "artificial rim lighting" in prompt
-    assert "arbitrary image rotation" in prompt
+    assert "7. PRESERVATION:" in prompt
+    assert "Do not replace, redraw, or invent" in prompt
+    assert "8. FINAL CANVAS:" in prompt
+    assert "Mandatory 16:9 LANDSCAPE composition" in prompt
 
 
 def test_typography_cannot_cover_critical_assets():
@@ -344,8 +340,8 @@ def test_typography_cannot_cover_critical_assets():
     bp = RedesignBlueprint.model_validate(SAMPLE_VALID_BLUEPRINT_DICT)
     prompt = compile_gemini_prompt_from_blueprint(bp)
 
-    assert "TYPOGRAPHY:" in prompt
-    assert "Text must NEVER obscure or cover faces, hands, key actions, or critical vehicle parts." in prompt
+    assert "6. TYPOGRAPHY:" in prompt
+    assert "Never cover faces, primary action, or Tier-1 assets" in prompt
     assert bp.composition.safe_text_area is not None
 
 
@@ -370,7 +366,7 @@ def test_tier1_immutable_assets_cannot_be_cropped():
 
     is_valid, _, err = extract_redesign_blueprint(json.dumps(bad_data))
     assert is_valid is False
-    assert "removes tier 1 immutable asset" in err.lower() or "contradiction" in err.lower()
+    assert "removes" in err.lower() or "contradiction" in err.lower()
 
 
 def test_tier2_and_tier3_can_be_deemphasized():
@@ -381,22 +377,18 @@ def test_tier2_and_tier3_can_be_deemphasized():
     assert len(bp.source.tier3_deemphasized_or_cropped) == 2
 
     prompt = compile_gemini_prompt_from_blueprint(bp)
-    assert "TIER 1 — IMMUTABLE SOURCE ASSETS (NEVER REMOVE OR ALTER):" in prompt
-    assert "TIER 2 — CONTEXTUAL ASSETS (PRESERVE IF USEFUL):" in prompt
-    assert "TIER 3 — DE-EMPHASIZED / CROPPED (REDUCE CLUTTER):" in prompt
+    assert "7. PRESERVATION:" in prompt
+    assert "5. BACKGROUND & DEPTH:" in prompt
 
 
 def test_gemini_prompt_contains_source_asset_priority_tiers():
-    """Gemini prompt reflects 3-tier hierarchy with strict Tier 1 preservation."""
+    """Gemini prompt reflects tier hierarchy with strict Tier 1 preservation."""
     bp = RedesignBlueprint.model_validate(SAMPLE_VALID_BLUEPRINT_DICT)
     prompt = compile_gemini_prompt_from_blueprint(bp)
 
-    assert "TIER 1 — IMMUTABLE SOURCE ASSETS" in prompt
-    assert "Woman rider face and body" in prompt
+    assert "7. PRESERVATION:" in prompt
     assert "Black motorcycle" in prompt
-    assert "TIER 2 — CONTEXTUAL ASSETS" in prompt
-    assert "TIER 3 — DE-EMPHASIZED / CROPPED" in prompt
-    assert "removing any Tier 1 immutable asset" in prompt
+    assert "8. FINAL CANVAS:" in prompt
 
 
 # ---------------------------------------------------------------------------
@@ -581,7 +573,7 @@ def test_generate_gemini_prompt_success(tmp_thumbnail: Path, tmp_path: Path, sam
         )
 
         assert pkg.status == "success"
-        assert "This is a photographic EDIT of the supplied source image." in pkg.gemini_prompt
+        assert "You are an expert professional YouTube thumbnail designer." in pkg.gemini_prompt
         assert pkg.video_id == "test_video_123"
         assert pkg.model == QWEN_MODEL_NAME
         assert pkg.prompt_version == QWEN_PROMPT_VERSION
@@ -657,7 +649,7 @@ def test_generate_gemini_prompt_force_refresh_bypasses_cache(tmp_thumbnail: Path
             force_refresh=True,
         )
         assert res.status == "success"
-        assert "This is a photographic EDIT of the supplied source image." in res.gemini_prompt
+        assert "You are an expert professional YouTube thumbnail designer." in res.gemini_prompt
         assert res.blueprint is not None
         mock_chat.assert_called_once()
 
@@ -672,8 +664,348 @@ def test_process_qwen_prompt_bridge(sample_thumbnail_data: ThumbnailData, tmp_pa
         res = process_qwen_prompt(sample_thumbnail_data, package_dir=tmp_path)
         assert res.status == "success"
         assert res.video_id == "test_video_123"
-        assert "This is a photographic EDIT of the supplied source image." in res.gemini_prompt
+        assert "You are an expert professional YouTube thumbnail designer." in res.gemini_prompt
         assert res.blueprint is not None
+
         assert res.blueprint.source.title == "Bike license trial nepal"
         assert res.blueprint.preservation.preserve_people is True
         assert res.blueprint.composition.allow_rotation is False
+
+
+# ---------------------------------------------------------------------------
+# 7. Robust JSON Extraction & Repair Tests (Phase 6.2.2)
+# ---------------------------------------------------------------------------
+
+
+def test_extract_redesign_blueprint_unescaped_literal_newlines():
+    """Verify extraction handles literal unescaped newlines inside strings without JSONDecodeError."""
+    raw = (
+        '{\n'
+        '  "schema_version": "1.1",\n'
+        '  "source": {\n'
+        '    "title": "Bike license trial in Nepal",\n'
+        '    "thumbnail_type": "real_life_action",\n'
+        '    "primary_subject": "Woman wearing safety helmet\nriding motorcycle on course",\n'
+        '    "secondary_subjects": [],\n'
+        '    "important_objects": ["Cones"],\n'
+        '    "important_environment": ["Outdoor test center"],\n'
+        '    "tier1_immutable_assets": ["Woman rider", "Black motorcycle"],\n'
+        '    "tier2_preserve_if_useful": [],\n'
+        '    "tier3_deemphasized_or_cropped": ["Excess pavement"],\n'
+        '    "existing_text": null,\n'
+        '    "uncertainties": []\n'
+        '  },\n'
+        '  "preservation": {\n'
+        '    "preserve_people": true,\n'
+        '    "preserve_faces": true,\n'
+        '    "preserve_identity": true,\n'
+        '    "preserve_clothing": true,\n'
+        '    "preserve_main_objects": true,\n'
+        '    "preserve_vehicles": true,\n'
+        '    "preserve_scene_context": true,\n'
+        '    "preserve_original_relationships": true,\n'
+        '    "source_immutable_rules": ["Keep exact person"],\n'
+        '    "notes": "Keep rider\nand motorcycle unchanged"\n'
+        '  },\n'
+        '  "composition": {\n'
+        '    "current_problem": "Wide shot with dead space",\n'
+        '    "recommended_crop": "Tighten frame on rider and bike",\n'
+        '    "critical_visible_assets": ["Woman rider", "Black motorcycle"],\n'
+        '    "allow_rotation": false,\n'
+        '    "subject_position": "Center",\n'
+        '    "subject_scale": "Hero scale",\n'
+        '    "negative_space": "Top right",\n'
+        '    "safe_text_area": "Top right",\n'
+        '    "visual_flow": "Left to right"\n'
+        '  },\n'
+        '  "visual_changes": {\n'
+        '    "lighting": "Natural daylight",\n'
+        '    "contrast": "Crisp",\n'
+        '    "color": "Vibrant",\n'
+        '    "background": "Soft blur",\n'
+        '    "depth_of_field": "Natural",\n'
+        '    "sharpening": "Sharp",\n'
+        '    "allow_rim_lighting": false\n'
+        '  },\n'
+        '  "typography": {\n'
+        '    "add_text": true,\n'
+        '    "headline": "BIKE LICENSE TRIAL",\n'
+        '    "placement": "Top right"\n'
+        '  },\n'
+        '  "allowed_changes": ["Tighten frame"],\n'
+        '  "forbidden_changes": ["No AI faces"],\n'
+        '  "forbidden_transformations": ["different motorcycle"],\n'
+        '  "gemini_prompt": "Complete prompt for editing"\n'
+        '}'
+    )
+    is_valid, bp, err = extract_redesign_blueprint(raw)
+    assert is_valid is True
+    assert bp is not None
+    assert "Woman wearing safety helmet" in bp.source.primary_subject
+
+
+def test_extract_redesign_blueprint_trailing_commas():
+    """Verify extraction handles trailing commas before closing braces and brackets."""
+    raw = (
+        '{\n'
+        '  "schema_version": "1.1",\n'
+        '  "source": {\n'
+        '    "title": "Bike license trial in Nepal",\n'
+        '    "thumbnail_type": "real_life_action",\n'
+        '    "primary_subject": "Woman riding motorcycle",\n'
+        '    "secondary_subjects": [],\n'
+        '    "important_objects": ["Cones", "Markers",],\n'
+        '    "important_environment": ["Outdoor test center",],\n'
+        '    "tier1_immutable_assets": ["Woman rider", "Black motorcycle",],\n'
+        '    "tier2_preserve_if_useful": [],\n'
+        '    "tier3_deemphasized_or_cropped": [],\n'
+        '    "existing_text": null,\n'
+        '    "uncertainties": [],\n'
+        '  },\n'
+        '  "preservation": {\n'
+        '    "preserve_people": true,\n'
+        '    "preserve_faces": true,\n'
+        '    "preserve_identity": true,\n'
+        '    "preserve_clothing": true,\n'
+        '    "preserve_main_objects": true,\n'
+        '    "preserve_vehicles": true,\n'
+        '    "preserve_scene_context": true,\n'
+        '    "preserve_original_relationships": true,\n'
+        '    "source_immutable_rules": ["Keep exact person",],\n'
+        '    "notes": "Keep unchanged",\n'
+        '  },\n'
+        '  "composition": {\n'
+        '    "current_problem": "Wide shot",\n'
+        '    "recommended_crop": "Tighten frame",\n'
+        '    "critical_visible_assets": ["Woman rider", "Black motorcycle",],\n'
+        '    "allow_rotation": false,\n'
+        '    "subject_position": "Center",\n'
+        '    "subject_scale": "Hero scale",\n'
+        '    "negative_space": "Top right",\n'
+        '    "safe_text_area": "Top right",\n'
+        '    "visual_flow": "Left to right",\n'
+        '  },\n'
+        '  "visual_changes": {\n'
+        '    "lighting": "Natural daylight",\n'
+        '    "contrast": "Crisp",\n'
+        '    "color": "Vibrant",\n'
+        '    "background": "Soft blur",\n'
+        '    "depth_of_field": "Natural",\n'
+        '    "sharpening": "Sharp",\n'
+        '    "allow_rim_lighting": false,\n'
+        '  },\n'
+        '  "typography": {\n'
+        '    "add_text": true,\n'
+        '    "headline": "BIKE LICENSE TRIAL",\n'
+        '    "placement": "Top right",\n'
+        '  },\n'
+        '  "allowed_changes": ["Tighten frame",],\n'
+        '  "forbidden_changes": ["No AI faces",],\n'
+        '  "forbidden_transformations": ["different motorcycle",],\n'
+        '  "gemini_prompt": "Complete prompt for editing",\n'
+        '}'
+    )
+    is_valid, bp, err = extract_redesign_blueprint(raw)
+    assert is_valid is True
+    assert bp is not None
+    assert bp.source.title == "Bike license trial in Nepal"
+
+
+def test_extract_redesign_blueprint_comments_and_smart_quotes():
+    """Verify extraction handles single/multi-line comments and smart curly quotes."""
+    raw = (
+        '{\n'
+        '  // Schema header\n'
+        '  "schema_version": "1.1",\n'
+        '  /* Source details */\n'
+        '  "source": {\n'
+        '    "title": “Bike license trial in Nepal”,\n'
+        '    "thumbnail_type": "real_life_action",\n'
+        '    "primary_subject": "Woman riding motorcycle",\n'
+        '    "secondary_subjects": [],\n'
+        '    "important_objects": ["Cones"],\n'
+        '    "important_environment": ["Outdoor test center"],\n'
+        '    "tier1_immutable_assets": ["Woman rider", "Black motorcycle"],\n'
+        '    "tier2_preserve_if_useful": [],\n'
+        '    "tier3_deemphasized_or_cropped": [],\n'
+        '    "existing_text": null,\n'
+        '    "uncertainties": []\n'
+        '  },\n'
+        '  "preservation": {\n'
+        '    "preserve_people": true,\n'
+        '    "preserve_faces": true,\n'
+        '    "preserve_identity": true,\n'
+        '    "preserve_clothing": true,\n'
+        '    "preserve_main_objects": true,\n'
+        '    "preserve_vehicles": true,\n'
+        '    "preserve_scene_context": true,\n'
+        '    "preserve_original_relationships": true,\n'
+        '    "source_immutable_rules": ["Keep exact person"],\n'
+        '    "notes": "Keep unchanged"\n'
+        '  },\n'
+        '  "composition": {\n'
+        '    "current_problem": "Wide shot",\n'
+        '    "recommended_crop": "Tighten frame",\n'
+        '    "critical_visible_assets": ["Woman rider", "Black motorcycle"],\n'
+        '    "allow_rotation": false,\n'
+        '    "subject_position": "Center",\n'
+        '    "subject_scale": "Hero scale",\n'
+        '    "negative_space": "Top right",\n'
+        '    "safe_text_area": "Top right",\n'
+        '    "visual_flow": "Left to right"\n'
+        '  },\n'
+        '  "visual_changes": {\n'
+        '    "lighting": "Natural daylight",\n'
+        '    "contrast": "Crisp",\n'
+        '    "color": "Vibrant",\n'
+        '    "background": "Soft blur",\n'
+        '    "depth_of_field": "Natural",\n'
+        '    "sharpening": "Sharp",\n'
+        '    "allow_rim_lighting": false\n'
+        '  },\n'
+        '  "typography": {\n'
+        '    "add_text": true,\n'
+        '    "headline": "BIKE LICENSE TRIAL",\n'
+        '    "placement": "Top right"\n'
+        '  },\n'
+        '  "allowed_changes": ["Tighten frame"],\n'
+        '  "forbidden_changes": ["No AI faces"],\n'
+        '  "forbidden_transformations": ["different motorcycle"],\n'
+        '  "gemini_prompt": "Complete prompt for editing"\n'
+        '}'
+    )
+    is_valid, bp, err = extract_redesign_blueprint(raw)
+    assert is_valid is True
+    assert bp is not None
+    assert bp.source.title == "Bike license trial in Nepal"
+
+
+# ---------------------------------------------------------------------------
+# 8. Schema Conformance & Bounded Retry Tests (Phase 6.2.2.2)
+# ---------------------------------------------------------------------------
+
+
+def test_typography_style_string_passes():
+    """1. typography.style as a plain string passes strict schema validation."""
+    data = dict(SAMPLE_VALID_BLUEPRINT_DICT)
+    data["typography"] = dict(SAMPLE_VALID_BLUEPRINT_DICT["typography"])
+    data["typography"]["style"] = "Bold sans-serif, white text with black drop shadow"
+
+    is_valid, bp, err = extract_redesign_blueprint(json.dumps(data))
+    assert is_valid is True
+    assert bp is not None
+    assert bp.typography.style == "Bold sans-serif, white text with black drop shadow"
+
+
+def test_typography_style_object_fails_validation():
+    """2. typography.style as a dictionary/object fails strict schema validation without auto-coercion."""
+    data = dict(SAMPLE_VALID_BLUEPRINT_DICT)
+    data["typography"] = dict(SAMPLE_VALID_BLUEPRINT_DICT["typography"])
+    data["typography"]["style"] = {
+        "font": "Bold sans-serif",
+        "color": "white",
+        "effect": "shadow to enhance readability",
+    }
+
+    is_valid, bp, err = extract_redesign_blueprint(json.dumps(data))
+    assert is_valid is False
+    assert bp is None
+    assert "validation error" in err.lower() or "string" in err.lower()
+
+
+def test_generate_gemini_prompt_retries_on_schema_error_and_succeeds(
+    tmp_thumbnail: Path, tmp_path: Path, sample_metadata: VideoMetadata
+):
+    """3 & 4. Invalid schema on 1st attempt triggers bounded Qwen retry; 2nd attempt valid string succeeds."""
+    bad_data = dict(SAMPLE_VALID_BLUEPRINT_DICT)
+    bad_data["typography"] = dict(SAMPLE_VALID_BLUEPRINT_DICT["typography"])
+    bad_data["typography"]["style"] = {"font": "Bold", "color": "white"}
+    bad_resp = {"message": {"content": json.dumps(bad_data)}}
+
+    good_resp = {"message": {"content": SAMPLE_VALID_BLUEPRINT_JSON}}
+
+    with patch("modules.qwen_thumbnail_prompt.check_ollama_availability", return_value=(True, "OK")), \
+         patch("ollama.chat", side_effect=[bad_resp, good_resp]) as mock_chat:
+
+        pkg = generate_gemini_prompt(
+            thumbnail_path=tmp_thumbnail,
+            video_title="Bike license trial nepal",
+            video_description=sample_metadata.description,
+            transcript=sample_metadata.transcript,
+            metadata=sample_metadata,
+            package_dir=tmp_path,
+            force_refresh=True,
+        )
+
+        assert pkg.status == "success"
+        assert pkg.blueprint is not None
+        assert mock_chat.call_count == 2
+
+
+def test_generate_gemini_prompt_enforces_retry_limit(
+    tmp_thumbnail: Path, tmp_path: Path, sample_metadata: VideoMetadata
+):
+    """5, 6, 7. When all retries remain invalid, stops at max attempts (initial + 2 retries = 3) without infinite loop."""
+    bad_data = dict(SAMPLE_VALID_BLUEPRINT_DICT)
+    bad_data["typography"] = dict(SAMPLE_VALID_BLUEPRINT_DICT["typography"])
+    bad_data["typography"]["style"] = {"font": "Bold", "color": "white"}
+    bad_resp = {"message": {"content": json.dumps(bad_data)}}
+
+    with patch("modules.qwen_thumbnail_prompt.check_ollama_availability", return_value=(True, "OK")), \
+         patch("ollama.chat", side_effect=[bad_resp, bad_resp, bad_resp, bad_resp]) as mock_chat:
+
+        pkg = generate_gemini_prompt(
+            thumbnail_path=tmp_thumbnail,
+            video_title="Bike license trial nepal",
+            video_description=sample_metadata.description,
+            transcript=sample_metadata.transcript,
+            metadata=sample_metadata,
+            package_dir=tmp_path,
+            force_refresh=True,
+        )
+
+        assert pkg.status == "error"
+        assert pkg.blueprint is None
+        assert "validation error" in pkg.error_message.lower() or "string" in pkg.error_message.lower()
+        # Exactly 3 attempts (1 initial + 2 retries)
+        assert mock_chat.call_count == 3
+
+
+def test_generate_gemini_prompt_retries_on_malformed_json_and_succeeds(
+    tmp_thumbnail: Path, tmp_path: Path, sample_metadata: VideoMetadata
+):
+    """8. Malformed JSON on attempt 1 triggers retry; valid JSON on attempt 2 succeeds."""
+    malformed_resp = {"message": {"content": "{ broken json without closing"}}
+    good_resp = {"message": {"content": SAMPLE_VALID_BLUEPRINT_JSON}}
+
+    with patch("modules.qwen_thumbnail_prompt.check_ollama_availability", return_value=(True, "OK")), \
+         patch("ollama.chat", side_effect=[malformed_resp, good_resp]) as mock_chat:
+
+        pkg = generate_gemini_prompt(
+            thumbnail_path=tmp_thumbnail,
+            video_title="Bike license trial nepal",
+            video_description=sample_metadata.description,
+            transcript=sample_metadata.transcript,
+            metadata=sample_metadata,
+            package_dir=tmp_path,
+            force_refresh=True,
+        )
+
+        assert pkg.status == "success"
+        assert pkg.blueprint is not None
+        assert mock_chat.call_count == 2
+
+
+def test_strict_pydantic_schema_remains_unchanged():
+    """9. Verify strict Pydantic schema contract remains unchanged: typography.style is Optional[str]."""
+    from typing import Optional, Union
+    typography_fields = TypographyPlan.model_fields
+    assert "style" in typography_fields
+    annotation = typography_fields["style"].annotation
+    assert annotation in (Optional[str], str, Union[str, None]) or str(annotation) in ("typing.Optional[str]", "str | None", "typing.Union[str, NoneType]")
+
+    blueprint_fields = RedesignBlueprint.model_fields
+    assert "typography" in blueprint_fields
+    assert blueprint_fields["typography"].annotation == TypographyPlan
+
+

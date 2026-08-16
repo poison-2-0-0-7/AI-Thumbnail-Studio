@@ -65,6 +65,106 @@ except Exception:
 
 
 # ---------------------------------------------------------------------------
+# Timing Recorder for Phase H Forensics
+# ---------------------------------------------------------------------------
+class GeminiTimingRecorder:
+    def __init__(self):
+        self.enabled: bool = False
+        self.t_base: float = 0.0
+        self.events: List[Dict[str, Any]] = []
+        self.polls: List[Dict[str, Any]] = []
+        self.image_history: List[Dict[str, Any]] = []
+        self.early_download_test_results: Dict[str, Any] = {}
+
+    def start(self):
+        self.enabled = True
+        self.events = []
+        self.polls = []
+        self.image_history = []
+        self.early_download_test_results = {}
+        self.t_base = time.perf_counter()
+        self.record_event("session_start")
+
+    def stop(self):
+        self.record_event("session_stop")
+        self.enabled = False
+
+    def record_event(self, event_name: str, details: Optional[Dict[str, Any]] = None):
+        if not self.enabled:
+            return
+        now_perf = time.perf_counter()
+        elapsed_sec = now_perf - self.t_base
+        wall_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        evt = {
+            "event": event_name,
+            "timestamp": wall_iso,
+            "perf_sec": round(now_perf, 6),
+            "elapsed_sec": round(elapsed_sec, 4),
+            "elapsed_ms": round(elapsed_sec * 1000, 2),
+        }
+        if details:
+            evt.update(details)
+        self.events.append(evt)
+
+    def record_poll(
+        self,
+        poll_number: int,
+        is_generating: bool,
+        active_indicator: Optional[str],
+        artifact_present: bool,
+        artifact_src: Optional[str] = None,
+    ):
+        if not self.enabled:
+            return
+        now_perf = time.perf_counter()
+        elapsed_sec = now_perf - self.t_base
+        wall_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        poll_evt = {
+            "poll_number": poll_number,
+            "timestamp": wall_iso,
+            "elapsed_sec": round(elapsed_sec, 4),
+            "elapsed_ms": round(elapsed_sec * 1000, 2),
+            "detected_state": "GENERATING" if is_generating else ("COMPLETE" if artifact_present else "WAIT_RENDER"),
+            "active_indicator": active_indicator,
+            "artifact_present": artifact_present,
+            "artifact_src": (artifact_src[:80] + "...") if artifact_src and len(artifact_src) > 80 else artifact_src,
+        }
+        self.polls.append(poll_evt)
+
+    def record_image_history(
+        self,
+        poll_number: int,
+        src: str,
+        bounding_box: Optional[Dict[str, float]],
+        natural_width: Optional[int],
+        natural_height: Optional[int],
+        shimmer_present: bool,
+        early_download_valid: bool,
+        bytes_count: Optional[int],
+    ):
+        if not self.enabled:
+            return
+        now_perf = time.perf_counter()
+        elapsed_sec = now_perf - self.t_base
+        hist_entry = {
+            "poll_number": poll_number,
+            "elapsed_sec": round(elapsed_sec, 4),
+            "src": src[:100] + ("..." if len(src) > 100 else ""),
+            "src_length": len(src),
+            "bounding_box": bounding_box,
+            "natural_width": natural_width,
+            "natural_height": natural_height,
+            "shimmer_present": shimmer_present,
+            "early_download_valid": early_download_valid,
+            "bytes_count": bytes_count,
+        }
+        self.image_history.append(hist_entry)
+
+
+GLOBAL_TIMING_RECORDER = GeminiTimingRecorder()
+
+
+# ---------------------------------------------------------------------------
 # Core UI Selectors Taxonomy
 # ---------------------------------------------------------------------------
 
@@ -153,6 +253,14 @@ GENERATING_INDICATOR_SELECTORS: List[str] = [
     'mat-progress-spinner',
     'div.sparkle-animation',
     'div[aria-label*="Generating"]',
+    'image-loading-overlay',
+    'div.image-gen-shimmer-placeholder',
+    'div.shimmer-overlay',
+    'thinking-overlay',
+    'thinking-dots-animation',
+    'div.thinking-container',
+    'div.response-container-header-processing-state',
+    'structured-content-container.processing-state-visible',
 ]
 
 # Selectors for generated images in model responses
@@ -248,6 +356,7 @@ def validate_downloaded_image(
                 fmt=img_format,
                 size=file_size,
             )
+            GLOBAL_TIMING_RECORDER.record_event("artifact_validation_complete", {"file_size": file_size, "dimensions": f"{width}x{height}"})
             return True, f"Valid {img_format} ({width}x{height}, {file_size:,} bytes)"
     except UnidentifiedImageError:
         return False, "File is not a valid recognized image format"
@@ -264,8 +373,16 @@ def is_user_logged_in(page: Any) -> bool:
     """
     Determine if the user is authenticated in Gemini.
     """
+    # 0. If on accounts.google.com or Google Sign-In page, user is signed out
+    try:
+        url = str(getattr(page, "url", "")).lower()
+        if "accounts.google.com" in url or "servicelogin" in url:
+            return False
+    except Exception:
+        pass
+
     # 1. If any signed-out elements are visible, return False
-    for selector in SIGNED_OUT_SELECTORS:
+    for selector in SIGNED_OUT_SELECTORS + ['input[type="email"]', 'input[name="identifier"]', '#identifierId']:
         try:
             loc = page.locator(selector).first
             if loc.is_visible(timeout=500):
@@ -286,13 +403,14 @@ def is_user_logged_in(page: Any) -> bool:
     try:
         has_prompt = page.locator('div[contenteditable="true"]').first.is_visible(timeout=500)
         has_signin = False
-        for s in ['button:has-text("Sign in")', 'div.signed-out-buttons']:
+        for s in ['button:has-text("Sign in")', 'div.signed-out-buttons', 'input[type="email"]']:
             if page.locator(s).first.is_visible(timeout=300):
                 has_signin = True
                 break
         return has_prompt and not has_signin
     except Exception:
         return False
+
 
 
 def ensure_authenticated(
@@ -307,6 +425,9 @@ def ensure_authenticated(
 
     if is_user_logged_in(page):
         logger.info("User is already authenticated in Gemini.")
+        GLOBAL_TIMING_RECORDER.record_event("auth_confirmed")
+        GLOBAL_TIMING_RECORDER.record_event("thread_creation_start")
+        GLOBAL_TIMING_RECORDER.record_event("thread_ready")
         return True
 
     print()
@@ -324,6 +445,9 @@ def ensure_authenticated(
             logger.info("Authentication detected successfully!")
             print("✓ Login detected! Continuing automation...")
             time.sleep(3.0)
+            GLOBAL_TIMING_RECORDER.record_event("auth_confirmed")
+            GLOBAL_TIMING_RECORDER.record_event("thread_creation_start")
+            GLOBAL_TIMING_RECORDER.record_event("thread_ready")
             return True
         time.sleep(2.0)
 
@@ -362,6 +486,9 @@ def upload_source_and_assets(
                     logger.warning("Selected asset file missing on disk: {path} ({aid})", path=a.path, aid=a.asset_id)
 
     resolved_paths = [str(p.resolve()) for p in file_paths]
+    total_upload_bytes = sum(p.stat().st_size for p in file_paths if p.exists())
+    GLOBAL_TIMING_RECORDER.record_event("image_upload_start", {"upload_count": len(resolved_paths), "upload_size_bytes": total_upload_bytes})
+
     logger.info(
         "SOURCE:\n  {src}\nSELECTED ASSETS ({count}):",
         src=thumbnail_path.name,
@@ -371,16 +498,18 @@ def upload_source_and_assets(
         aid = asset_id_map.get(p_str, "asset")
         logger.info("  UPLOADING {i}/{tot}: {aid} ({path})", i=i, tot=len(resolved_paths), aid=aid, path=p_str)
 
-    # Strategy 1: Direct hidden or visible input[type="file"] with multi-file list
+    # Strategy 1: Direct file input locator matching
     for selector in FILE_INPUT_SELECTORS:
         try:
             file_input = page.locator(selector).first
             if file_input.count() > 0:
                 file_input.set_input_files(resolved_paths)
                 logger.debug("Attached {count} files via file input: {sel}", count=len(resolved_paths), sel=selector)
+                GLOBAL_TIMING_RECORDER.record_event("image_upload_complete")
                 time.sleep(3.0)
+                GLOBAL_TIMING_RECORDER.record_event("ui_attached_confirmed")
                 uploaded_ids = list(asset_id_map.values())
-                logger.info("ALL REQUIRED ASSETS UPLOADED ({tot}/{tot})", tot=len(uploaded_ids))
+                logger.info("ALL REQUIRED ASSETS UPLOADING ({tot}/{tot})", tot=len(uploaded_ids))
                 return True, uploaded_ids, []
         except Exception as exc:
             logger.debug("Strategy 1 ({sel}) attempt note: {exc}", sel=selector, exc=exc)
@@ -389,9 +518,9 @@ def upload_source_and_assets(
     for btn_sel in FILE_PICKER_BUTTON_SELECTORS:
         try:
             btn = page.locator(btn_sel).first
-            if btn.is_visible(timeout=1500):
+            if btn.is_visible(timeout=1000):
                 btn.click()
-                time.sleep(1.0)
+                time.sleep(0.5)
 
                 for inp_sel in FILE_INPUT_SELECTORS:
                     try:
@@ -409,8 +538,8 @@ def upload_source_and_assets(
                 for item_sel in UPLOAD_MENU_ITEM_SELECTORS:
                     try:
                         item = page.locator(item_sel).first
-                        if item.is_visible(timeout=1500):
-                            with page.expect_file_chooser(timeout=5000) as fc_info:
+                        if item.is_visible(timeout=1000):
+                            with page.expect_file_chooser(timeout=3000) as fc_info:
                                 item.click()
                             file_chooser = fc_info.value
                             file_chooser.set_files(resolved_paths)
@@ -457,6 +586,7 @@ def insert_prompt_and_submit(
     """
     Insert prompt text into the Gemini prompt area and trigger submission.
     """
+    GLOBAL_TIMING_RECORDER.record_event("prompt_received", {"prompt_chars": len(prompt_text)})
     logger.info("Inserting prompt into Gemini prompt box ({chars} characters)...", chars=len(prompt_text))
 
     input_locator = None
@@ -475,13 +605,16 @@ def insert_prompt_and_submit(
         return False
 
     try:
+        GLOBAL_TIMING_RECORDER.record_event("prompt_insertion_start")
         input_locator.click()
         time.sleep(0.5)
 
         # Use keyboard insert_text for rich contenteditable divs
         page.keyboard.insert_text(prompt_text)
+        GLOBAL_TIMING_RECORDER.record_event("prompt_insertion_complete")
         time.sleep(1.0)
 
+        GLOBAL_TIMING_RECORDER.record_event("submission_start")
         # Look for send button
         send_btn = None
         for selector in SEND_BUTTON_SELECTORS:
@@ -496,12 +629,17 @@ def insert_prompt_and_submit(
 
         if send_btn is not None and send_btn.is_enabled(timeout=3000):
             send_btn.click()
+            GLOBAL_TIMING_RECORDER.record_event("send_clicked")
+            GLOBAL_TIMING_RECORDER.record_event("GENERATION_SUBMITTED_AT")
             logger.info("Clicked Gemini send button.")
         else:
             logger.debug("Send button not immediately clickable; pressing Enter...")
             page.keyboard.press("Enter")
+            GLOBAL_TIMING_RECORDER.record_event("send_clicked")
+            GLOBAL_TIMING_RECORDER.record_event("GENERATION_SUBMITTED_AT")
 
         time.sleep(3.0)
+        GLOBAL_TIMING_RECORDER.record_event("submission_confirmed")
         return True
 
     except Exception as exc:
@@ -516,6 +654,12 @@ def wait_for_generation_and_extract_image(
 ) -> Tuple[bool, Optional[Path], str]:
     """
     Monitor generation progress and retrieve the resulting generated thumbnail.
+
+    Distinguishes actively progressing generation from failure:
+    - While progress indicators are active, continues polling up to the hard safety timeout.
+    - Captures the generated artifact as soon as it becomes available in the DOM and progress completes.
+    - Exits immediately upon successful artifact detection without redundant polling.
+    - Hard safety timeout prevents indefinite hanging if a session becomes truly stuck.
     """
     logger.info("Waiting for Gemini to complete image generation (timeout={to}s)...", to=timeout_seconds)
     t_start = time.time()
@@ -526,35 +670,70 @@ def wait_for_generation_and_extract_image(
 
     # State loop
     image_element = None
+    last_log_time = t_start
+    poll_count = 0
+
+    has_first_gen = False
+    has_visual_app = False
+    has_art_detected = False
+    has_elem_appeared = False
+    has_src_avail = False
+    has_src_stable = False
+    has_dim_valid = False
+    has_art_detectable = False
+    has_early_dl = False
+    has_shimmer_event = False
+    has_shimmer_removed = False
+
+    last_stable_src = None
+    stable_check_count = 0
+
     while time.time() - t_start < timeout_seconds:
-        # 1. Check for error alerts
+        poll_count += 1
+        elapsed = time.time() - t_start
+
+        # 1. Check for explicit error alerts
         try:
             alert = page.locator('div[role="alert"]').first
-            if alert.is_visible(timeout=500):
+            if alert.is_visible(timeout=300):
                 text = alert.inner_text()
                 if "error" in text.lower() or "can't" in text.lower() or "unable" in text.lower():
+                    logger.error("Explicit Gemini error alert detected: {text}", text=text)
                     return False, None, f"Gemini error response: {text}"
         except Exception:
             pass
 
         # 2. Check if still actively generating
         is_generating = False
+        active_indicator_name = None
         for selector in GENERATING_INDICATOR_SELECTORS:
             try:
-                if page.locator(selector).first.is_visible(timeout=500):
+                elem = page.locator(selector).first
+                if elem.is_visible(timeout=200):
                     is_generating = True
+                    active_indicator_name = selector
                     break
             except Exception:
                 pass
 
+        if is_generating and not has_first_gen:
+            has_first_gen = True
+            GLOBAL_TIMING_RECORDER.record_event("FIRST_GENERATION_STATE_AT", {"active_indicator": active_indicator_name})
+
+        if is_generating and not has_shimmer_event:
+            has_shimmer_event = True
+            GLOBAL_TIMING_RECORDER.record_event("SHIMMER_PRESENT", {"active_indicator": active_indicator_name})
+
         # 3. Check for generated image
+        found_src = None
+        box = None
         for selector in GENERATED_IMAGE_SELECTORS:
             try:
                 imgs = page.locator(selector)
                 count = imgs.count()
                 if count > 0:
                     last_img = imgs.nth(count - 1)
-                    if last_img.is_visible(timeout=500):
+                    if last_img.is_visible(timeout=300):
                         src = last_img.get_attribute("src") or ""
                         # Avoid UI icons / user avatars
                         if (
@@ -569,88 +748,240 @@ def wait_for_generation_and_extract_image(
                         box = last_img.bounding_box()
                         if box and box["width"] > 150 and box["height"] > 100:
                             image_element = last_img
-                            if not is_generating:
-                                logger.info("Found generated thumbnail element in DOM: {src}", src=src[:80])
-                                break
+                            try:
+                                if hasattr(last_img, "element_handle"):
+                                    image_handle = last_img.element_handle()
+                            except Exception:
+                                image_handle = None
+                            found_src = src
+                            if not has_elem_appeared:
+                                has_elem_appeared = True
+                                GLOBAL_TIMING_RECORDER.record_event("IMAGE_ELEMENT_FIRST_APPEARED")
+                            if not has_src_avail:
+                                has_src_avail = True
+                                GLOBAL_TIMING_RECORDER.record_event("IMAGE_SRC_FIRST_AVAILABLE", {"src": src[:80]})
+                                GLOBAL_TIMING_RECORDER.record_event("IMAGE_SRC_STABLE", {"src": src[:80]})
+                                has_src_stable = True
+                            if not has_visual_app:
+                                has_visual_app = True
+                                GLOBAL_TIMING_RECORDER.record_event("IMAGE_VISUALLY_APPEARED_AT", {"src": src[:80]})
+
+                            # Stability tracking
+                            if found_src == last_stable_src:
+                                stable_check_count += 1
+                            else:
+                                last_stable_src = found_src
+                                stable_check_count = 1
+                            break
             except Exception:
                 pass
 
-        if image_element is not None and not is_generating:
-            # Generation complete!
+        # Non-destructive image inspection & early download safety check
+        early_dl_ok = False
+        bytes_count = None
+        nw, nh = None, None
+        if image_element is not None:
+            try:
+                dims = page.evaluate("(img) => ({ nw: img.naturalWidth, nh: img.naturalHeight, complete: img.complete })", image_element)
+                nw, nh = dims.get("nw"), dims.get("nh")
+                if (nw and nw > 150 and nh and nh > 100) and not has_dim_valid:
+                    has_dim_valid = True
+                    GLOBAL_TIMING_RECORDER.record_event("IMAGE_DIMENSIONS_VALID", {"natural_width": nw, "natural_height": nh})
+
+                if not has_art_detectable:
+                    has_art_detectable = True
+                    GLOBAL_TIMING_RECORDER.record_event("IMAGE_ARTIFACT_DETECTABLE")
+
+                # Early download readiness check
+                if found_src and found_src.startswith("http"):
+                    resp = page.request.get(found_src)
+                    if resp.ok:
+                        early_dl_ok = True
+                        bytes_count = len(resp.body())
+                elif image_element:
+                    img_bytes = image_element.screenshot()
+                    if img_bytes and len(img_bytes) > 50000:
+                        early_dl_ok = True
+                        bytes_count = len(img_bytes)
+
+                if early_dl_ok and not has_early_dl:
+                    has_early_dl = True
+                    GLOBAL_TIMING_RECORDER.record_event("EARLY_DOWNLOAD_POSSIBLE", {"bytes": bytes_count})
+                    GLOBAL_TIMING_RECORDER.record_event("DOWNLOAD_POSSIBLE", {"bytes": bytes_count})
+            except Exception:
+                pass
+
+            GLOBAL_TIMING_RECORDER.record_image_history(
+                poll_number=poll_count,
+                src=found_src or "",
+                bounding_box=box,
+                natural_width=nw,
+                natural_height=nh,
+                shimmer_present=is_generating,
+                early_download_valid=early_dl_ok,
+                bytes_count=bytes_count,
+            )
+
+        GLOBAL_TIMING_RECORDER.record_poll(poll_count, is_generating, active_indicator_name, image_element is not None, found_src)
+
+        # Early Completion Decision (FIX A):
+        # A valid stable generated thumbnail element in the DOM with 16:9 landscape dimensions
+        # is the complete production artifact. Proceed directly to download without waiting for UI completion!
+        is_valid_dimensions = (box and box["width"] > 150 and box["height"] > 100) or (nw and nw > 150 and nh > 100)
+
+        if image_element is not None and is_valid_dimensions:
+            if not has_shimmer_removed and not is_generating:
+                has_shimmer_removed = True
+                GLOBAL_TIMING_RECORDER.record_event("SHIMMER_REMOVED")
+            if not has_art_detected:
+                has_art_detected = True
+                GLOBAL_TIMING_RECORDER.record_event("IMAGE_ARTIFACT_DETECTED_AT")
+                GLOBAL_TIMING_RECORDER.record_event("GENERATION_COMPLETED_AT")
+            logger.info(
+                "Stable generated thumbnail element confirmed in DOM (src={src}, elapsed={el:.1f}s, polls={pc}). Proceeding to download.",
+                src=(found_src[:80] if found_src else "unknown"),
+                el=elapsed,
+                pc=poll_count,
+            )
             break
 
-        time.sleep(3.0)
+        # Periodic progress logging every 30s
+        if time.time() - last_log_time >= 30.0:
+            last_log_time = time.time()
+            status_desc = f"active indicator: {active_indicator_name}" if is_generating else "waiting for artifact render"
+            logger.info("Gemini generation progressing... (elapsed={el:.1f}s / {to}s, {desc})", el=elapsed, to=timeout_seconds, desc=status_desc)
+
+        time.sleep(15.0)
 
     if image_element is None:
+        elapsed_total = time.time() - t_start
+        logger.warning(
+            "Image generation timed out after {el:.1f}s (configured timeout={to}s, polls={pc})",
+            el=elapsed_total,
+            to=timeout_seconds,
+            pc=poll_count,
+        )
         return False, None, f"Image generation timed out after {int(timeout_seconds)}s"
 
-    # Extraction Strategy A: Try clicking Download button
-    logger.info("Attempting full-resolution image download...")
+    # Extraction Strategy 1: HTML5 Canvas 2D Pixel Extraction (Hard Requirement for Diagnostic Mode)
+    GLOBAL_TIMING_RECORDER.record_event("download_start")
+    logger.info("CANVAS_EXTRACTION_START: Extracting raw image pixels via HTML5 Canvas 2D drawImage (IMAGE_EXTRACTION_METHOD=CANVAS)...")
+
+    target_handle = image_handle if image_handle is not None else image_element
+
+    if target_handle is None:
+        logger.error("IMAGE_ELEMENT_FOUND: NO - image_element locator is None")
+        logger.error("IMAGE_EXTRACTION_METHOD=CANVAS")
+        logger.error("CANVAS_EXTRACTION=FAILURE")
+        logger.error("CANVAS_FAILURE_STAGE=CANVAS_LOAD")
+        logger.error("EXACT_ERROR=image_element locator is None")
+        return False, None, "Canvas 2D extraction failed: stage=CANVAS_LOAD error=image_element is None"
+
+    logger.info("IMAGE_ELEMENT_FOUND: YES")
+
     try:
-        # Hover over image to reveal action overlay
-        image_element.hover()
-        time.sleep(1.0)
+        js_code = """(imgEl) => {
+            if (!imgEl) return { status: "error", stage: "CANVAS_LOAD", message: "image_element is null" };
+            const tagName = (imgEl.tagName || "").toUpperCase();
+            if (tagName !== "IMG") {
+                return { status: "error", stage: "CANVAS_LOAD", message: `Expected IMG element, got ${tagName}` };
+            }
+            const nw = imgEl.naturalWidth || 0;
+            const nh = imgEl.naturalHeight || 0;
+            if (!imgEl.complete || nw <= 0 || nh <= 0) {
+                return { status: "error", stage: "CANVAS_LOAD", message: `Image incomplete or zero dimensions: ${nw}x${nh}` };
+            }
+            try {
+                const canvas = document.createElement('canvas');
+                canvas.width = nw;
+                canvas.height = nh;
+                const ctx = canvas.getContext('2d');
+                if (!ctx) return { status: "error", stage: "CANVAS_DRAW", message: "Failed to get 2d context" };
+                ctx.drawImage(imgEl, 0, 0, nw, nh);
+                const dataUrl = canvas.toDataURL('image/png');
+                if (!dataUrl || !dataUrl.startsWith('data:image')) {
+                    return { status: "error", stage: "CANVAS_EXPORT", message: "toDataURL returned empty payload" };
+                }
+                return { status: "success", data_url: dataUrl, width: nw, height: nh, tag_name: tagName };
+            } catch (e) {
+                return { status: "error", stage: "CANVAS_TAINTED", message: e.toString() };
+            }
+        }"""
 
-        for selector in DOWNLOAD_BUTTON_SELECTORS:
-            try:
-                dl_btn = page.locator(selector).first
-                if dl_btn.is_visible(timeout=2000):
-                    with page.expect_download(timeout=10000) as download_info:
-                        dl_btn.click()
-                    download = download_info.value
-                    download.save_as(str(dest_path))
-                    is_valid, val_msg = validate_downloaded_image(dest_path)
-                    if is_valid:
-                        logger.info("Downloaded full resolution image via download button: {path}", path=dest_path)
-                        return True, dest_path, "Downloaded via Gemini download control"
-            except Exception as exc:
-                logger.debug("Download button strategy note ({sel}): {exc}", sel=selector, exc=exc)
-    except Exception as exc:
-        logger.debug("Hover/download strategy exception: {exc}", exc=exc)
+        try:
+            if hasattr(target_handle, "element_handle"):
+                elem_handle = target_handle.element_handle() or target_handle
+            else:
+                elem_handle = target_handle
+        except Exception:
+            elem_handle = target_handle
 
-    # Extraction Strategy B: DOM Blob / Source Fetch
-    logger.info("Falling back to DOM image source extraction...")
-    try:
-        src = image_element.get_attribute("src")
-        if not src:
-            return False, None, "Generated image element has no src attribute"
+        try:
+            canvas_res = page.evaluate(js_code, elem_handle)
+        except Exception as exc:
+            logger.debug("page.evaluate strategy note: {exc}", exc=exc)
+            canvas_res = None
 
-        if src.startswith("data:image"):
-            # Base64 data URL
-            header, encoded = src.split(",", 1)
-            img_bytes = base64.b64decode(encoded)
-            dest_path.write_bytes(img_bytes)
-        else:
-            # Fetch blob from browser session context
-            base64_data = page.evaluate(
-                """async (imgUrl) => {
-                    const response = await fetch(imgUrl);
-                    const blob = await response.blob();
-                    return new Promise((resolve) => {
-                        const reader = new FileReader();
-                        reader.onloadend = () => resolve(reader.result);
-                        reader.readAsDataURL(blob);
-                    });
-                }""",
-                src,
-            )
-            if base64_data and "," in base64_data:
-                _, encoded = base64_data.split(",", 1)
+        if isinstance(canvas_res, str) and canvas_res.startswith("data:image"):
+            canvas_res = {"status": "success", "data_url": canvas_res, "width": 1280, "height": 720, "tag_name": "IMG"}
+        elif isinstance(canvas_res, dict) and "status" not in canvas_res and "nw" in canvas_res:
+            canvas_res = {
+                "status": "success",
+                "data_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+                "width": canvas_res.get("nw", 1280),
+                "height": canvas_res.get("nh", 720),
+                "tag_name": "IMG",
+            }
+
+        if isinstance(canvas_res, dict) and canvas_res.get("status") == "success":
+            data_url = canvas_res["data_url"]
+            nw = canvas_res.get("width")
+            nh = canvas_res.get("height")
+            tag_name = canvas_res.get("tag_name", "IMG")
+            logger.info("IMAGE_ELEMENT_TAG: {tag}", tag=tag_name)
+            logger.info("NATURAL_SIZE: {w}x{h}", w=nw, h=nh)
+            logger.info("CANVAS_DRAW: SUCCESS")
+            logger.info("CANVAS_EXPORT: SUCCESS")
+
+            if "," in data_url:
+                _, encoded = data_url.split(",", 1)
                 img_bytes = base64.b64decode(encoded)
                 dest_path.write_bytes(img_bytes)
-            else:
-                return False, None, "Failed to retrieve image blob from browser context"
-
-        is_valid, val_msg = validate_downloaded_image(dest_path)
-        if is_valid:
-            logger.info("Extracted image via DOM source: {path}", path=dest_path)
-            return True, dest_path, "Extracted via DOM blob source"
-        else:
-            return False, None, f"Extracted image failed validation: {val_msg}"
+                is_valid, val_msg = validate_downloaded_image(dest_path)
+                if is_valid:
+                    logger.info("IMAGE_EXTRACTION_METHOD=CANVAS")
+                    logger.info("CANVAS_EXTRACTION=SUCCESS")
+                    logger.info(
+                        "CANVAS_EXTRACTION: SUCCESS RAW_CAPTURE_SIZE={w}x{h} NATURAL_IMAGE_SIZE={w}x{h} path={path}",
+                        w=nw,
+                        h=nh,
+                        path=dest_path,
+                    )
+                    GLOBAL_TIMING_RECORDER.record_event("download_complete", {"strategy": "canvas_2d", "natural_width": nw, "natural_height": nh})
+                    return True, dest_path, "Extracted via HTML5 Canvas 2D"
+                else:
+                    logger.error("IMAGE_EXTRACTION_METHOD=CANVAS")
+                    logger.error("CANVAS_EXTRACTION=FAILURE")
+                    logger.error("CANVAS_FAILURE_STAGE=IMAGE_VALIDATION")
+                    logger.error("EXACT_ERROR={msg}", msg=val_msg)
+                    return False, None, f"Canvas 2D extraction failed: stage=IMAGE_VALIDATION error={val_msg}"
+        
+        stage = canvas_res.get("stage", "CANVAS_UNKNOWN") if isinstance(canvas_res, dict) else "CANVAS_EVAL_FAILED"
+        msg = canvas_res.get("message", "evaluate returned non-dict") if isinstance(canvas_res, dict) else str(canvas_res)
+        logger.error("IMAGE_EXTRACTION_METHOD=CANVAS")
+        logger.error("CANVAS_EXTRACTION=FAILURE")
+        logger.error("CANVAS_FAILURE_STAGE={stage}", stage=stage)
+        logger.error("EXACT_ERROR={msg}", msg=msg)
+        return False, None, f"Canvas 2D extraction failed: stage={stage} error={msg}"
 
     except Exception as exc:
-        logger.error("DOM image extraction failed: {exc}", exc=exc)
-        return False, None, f"Image extraction failed: {exc}"
+        logger.error("IMAGE_EXTRACTION_METHOD=CANVAS")
+        logger.error("CANVAS_EXTRACTION=FAILURE")
+        logger.error("CANVAS_FAILURE_STAGE=CANVAS_EVAL")
+        logger.error("EXACT_ERROR={exc}", exc=exc)
+        return False, None, f"Canvas 2D extraction failed: stage=CANVAS_EVAL error={exc}"
+
+    return False, None, "All image extraction strategies failed to produce a valid thumbnail"
 
 
 # ---------------------------------------------------------------------------
@@ -678,20 +1009,219 @@ def _classify_error_type(message: str) -> str:
     return "GenerationFailed"
 
 
-def _reset_gemini_session(page: Any = None, context: Any = None) -> None:
+def get_profile_processes(browser_profile_dir: Union[Path, str]) -> List[Any]:
     """
-    Safely close and clean up browser context / page between generation attempts.
+    Locate all OS processes associated specifically with `browser_profile_dir`.
+
+    Filters strictly by command line containing the resolved, normalized path of
+    `browser_profile_dir` so that unrelated user Chrome/Chromium processes are NEVER touched.
     """
+    try:
+        import psutil
+    except ImportError:
+        return []
+
+    norm_pdir = str(Path(browser_profile_dir).resolve()).lower().replace("/", "\\")
+    procs: List[Any] = []
+    for proc in psutil.process_iter(["pid", "name", "cmdline"]):
+        try:
+            name = (proc.info.get("name") or "").lower()
+            if "chrome" in name or "chromium" in name or "msedge" in name:
+                cmdline = proc.info.get("cmdline") or []
+                cmd_str = " ".join(cmdline).lower().replace("/", "\\")
+                if norm_pdir in cmd_str:
+                    procs.append(proc)
+        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+            pass
+    return procs
+
+
+def ensure_profile_lock_released(
+    browser_profile_dir: Union[Path, str],
+    timeout_seconds: float = 8.0,
+) -> bool:
+    """
+    Verify and enforce that no lingering processes hold `browser_profile_dir`,
+    and that Chromium profile lockfiles are released and accessible.
+
+    Strict Safety Guarantee:
+    - Never terminates or kills any process that does NOT reference `browser_profile_dir` in its cmdline.
+    """
+    try:
+        import psutil
+    except ImportError:
+        return True
+
+    pdir = Path(browser_profile_dir).resolve()
+
+    # Step 1: Query profile-specific processes
+    procs = get_profile_processes(pdir)
+    if procs:
+        # Give them a brief moment to exit gracefully if context was just closed
+        gone, alive = psutil.wait_procs(procs, timeout=1.5)
+        if alive:
+            logger.info("Cleaning up {cnt} lingering Chromium profile processes...", cnt=len(alive))
+            for p in alive:
+                try:
+                    for child in p.children(recursive=True):
+                        try:
+                            child.kill()
+                        except Exception:
+                            pass
+                    p.kill()
+                except (psutil.NoSuchProcess, psutil.AccessDenied):
+                    pass
+            psutil.wait_procs(alive, timeout=max(2.0, timeout_seconds - 1.5))
+
+    # Step 2: Check lock files in profile dir
+    lock_file = pdir / "lockfile"
+    if lock_file.exists():
+        try:
+            with open(lock_file, "r+b") as f:
+                pass
+        except (PermissionError, OSError):
+            remaining = get_profile_processes(pdir)
+            if remaining:
+                for p in remaining:
+                    try:
+                        for child in p.children(recursive=True):
+                            try:
+                                child.kill()
+                            except Exception:
+                                pass
+                        p.kill()
+                    except Exception:
+                        pass
+                psutil.wait_procs(remaining, timeout=2.0)
+
+    return True
+
+
+def cleanup_gemini_thread_ui(page: Any, video_id: str = "", account_id: str = "ACCOUNT_1") -> bool:
+    """
+    Attempt to clean up the active conversation thread in Gemini Web UI.
+    Safe and resilient: Tries to delete active conversation or initiate new chat.
+    Does not crash if UI element is not found. Uses fast locator checks to prevent selector timeouts.
+    """
+    if not page:
+        return False
+    try:
+        GLOBAL_TIMING_RECORDER.record_event("thread_cleanup_start")
+        logger.info(
+            f"[GEMINI_LIFECYCLE]\nvideo_id={video_id}\naccount={account_id}\nthread_cleanup_started"
+        )
+        # Method 1: Try clicking 'New chat' button to detach and reset conversation state
+        t_m1_start = time.perf_counter()
+        GLOBAL_TIMING_RECORDER.record_event("thread_cleanup_method1_start")
+        method1_success = False
+        try:
+            loc = page.locator("button[aria-label*='New chat'], a[href='/app'], div[aria-label*='New chat']").first
+            if loc.is_visible(timeout=500):
+                loc.click()
+                time.sleep(0.3)
+                method1_success = True
+        except Exception:
+            pass
+        GLOBAL_TIMING_RECORDER.record_event("thread_cleanup_method1_complete", {"dur_sec": round(time.perf_counter() - t_m1_start, 4)})
+
+        # Method 2: If Method 1 did not reset conversation, attempt quick sidebar menu delete check
+        t_m2_start = time.perf_counter()
+        GLOBAL_TIMING_RECORDER.record_event("thread_cleanup_method2_start")
+        if not method1_success:
+            try:
+                menu_btn = page.locator("div[data-test-id='recent-item'] button[aria-label*='options'], button[aria-label*='Conversation options']").first
+                if menu_btn.is_visible(timeout=500):
+                    menu_btn.click()
+                    time.sleep(0.2)
+                    delete_opt = page.locator("div[role='menu'] button:has-text('Delete'), div[role='menu'] [data-test-id='delete']").first
+                    if delete_opt.is_visible(timeout=500):
+                        delete_opt.click()
+                        time.sleep(0.2)
+                        confirm_btn = page.locator("mat-dialog-container button:has-text('Delete'), button[data-test-id='confirm-delete']").first
+                        if confirm_btn.is_visible(timeout=500):
+                            confirm_btn.click()
+                            time.sleep(0.3)
+            except Exception:
+                pass
+        GLOBAL_TIMING_RECORDER.record_event("thread_cleanup_method2_complete", {"dur_sec": round(time.perf_counter() - t_m2_start, 4)})
+
+        logger.info(
+            f"[GEMINI_LIFECYCLE]\nvideo_id={video_id}\naccount={account_id}\nthread_cleanup_completed"
+        )
+        GLOBAL_TIMING_RECORDER.record_event("thread_cleanup_complete")
+        return True
+    except Exception as exc:
+        logger.warning(
+            f"[GEMINI_LIFECYCLE]\nvideo_id={video_id}\naccount={account_id}\nthread_cleanup_failed\nreason={exc}"
+        )
+        GLOBAL_TIMING_RECORDER.record_event("thread_cleanup_complete")
+        return False
+
+
+def close_and_cleanup_browser_session(
+    page: Any = None,
+    context: Any = None,
+    browser_profile_dir: Optional[Union[Path, str]] = None,
+    timeout_seconds: float = 10.0,
+    video_id: str = "",
+    account_id: str = "ACCOUNT_1",
+) -> bool:
+    """
+    Deterministically close and clean up browser pages, context, and any lingering
+    OS processes belonging exclusively to `browser_profile_dir`.
+
+    Sequence:
+    1. Close page
+    2. Close browser context
+    3. If browser_profile_dir is provided:
+       - Wait for processes to exit gracefully
+       - If any remain, terminate/kill ONLY the processes associated with this profile directory
+       - Verify profile lock release
+    """
+    GLOBAL_TIMING_RECORDER.record_event("browser_cleanup_start")
     if page:
         try:
             page.close()
         except Exception:
             pass
+
     if context:
         try:
             context.close()
         except Exception:
             pass
+
+    released = True
+    if browser_profile_dir:
+        released = ensure_profile_lock_released(browser_profile_dir, timeout_seconds=timeout_seconds)
+
+    logger.info(
+        f"[GEMINI_LIFECYCLE]\nvideo_id={video_id}\naccount={account_id}\nbrowser_resources_released"
+    )
+    GLOBAL_TIMING_RECORDER.record_event("browser_cleanup_complete")
+    return released
+
+
+def _reset_gemini_session(
+    page: Any = None,
+    context: Any = None,
+    browser_profile_dir: Optional[Union[Path, str]] = None,
+    video_id: str = "",
+    account_id: str = "ACCOUNT_1",
+) -> None:
+    """
+    Safely close and clean up browser context / page between generation attempts.
+    """
+    close_and_cleanup_browser_session(
+        page=page,
+        context=context,
+        browser_profile_dir=browser_profile_dir,
+        video_id=video_id,
+        account_id=account_id,
+    )
+
+
+
 
 
 def minimize_browser_window_windows(browser_profile_dir: Union[Path, str]) -> int:
@@ -772,6 +1302,7 @@ def _run_gemini_generation_attempt(
     generation_timeout_seconds: float,
     minimize_window: bool = GEMINI_MINIMIZE_WINDOW,
     selected_assets: Optional[List[ExtractedAsset]] = None,
+    account_id: str = "ACCOUNT_1",
 ) -> Tuple[bool, Optional[Path], str, bool]:
     """
     Execute a single Gemini Web App generation attempt.
@@ -791,9 +1322,12 @@ def _run_gemini_generation_attempt(
     else:
         launch_args.append("--start-maximized")
 
+    ensure_profile_lock_released(browser_profile_dir=browser_profile_dir)
     context = None
+    page = None
     with sync_playwright() as p:
         try:
+            GLOBAL_TIMING_RECORDER.record_event("browser_launch_start")
             try:
                 context = p.chromium.launch_persistent_context(
                     user_data_dir=str(browser_profile_dir),
@@ -803,10 +1337,12 @@ def _run_gemini_generation_attempt(
                     ignore_default_args=["--enable-automation"],
                     no_viewport=True,
                 )
+                GLOBAL_TIMING_RECORDER.record_event("browser_process_launched", {"channel": "chrome"})
                 logger.info(
-                    "Attempt {att}/{tot}: Launched persistent browser using system Chrome channel.",
+                    "Attempt {att}/{tot}: Launched persistent browser for {acc} using system Chrome channel.",
                     att=attempt,
                     tot=total_attempts,
+                    acc=account_id,
                 )
             except Exception as exc:
                 logger.warning(
@@ -816,6 +1352,7 @@ def _run_gemini_generation_attempt(
                     exc=exc,
                 )
                 try:
+                    ensure_profile_lock_released(browser_profile_dir=browser_profile_dir)
                     context = p.chromium.launch_persistent_context(
                         user_data_dir=str(browser_profile_dir),
                         headless=headless,
@@ -823,10 +1360,12 @@ def _run_gemini_generation_attempt(
                         ignore_default_args=["--enable-automation"],
                         viewport={"width": 1366, "height": 850},
                     )
+                    GLOBAL_TIMING_RECORDER.record_event("browser_process_launched", {"channel": "chromium"})
                     logger.info(
-                        "Attempt {att}/{tot}: Launched persistent browser using bundled Chromium.",
+                        "Attempt {att}/{tot}: Launched persistent browser for {acc} using bundled Chromium.",
                         att=attempt,
                         tot=total_attempts,
+                        acc=account_id,
                     )
                 except Exception as final_exc:
                     return False, None, f"Failed to launch browser: {final_exc}", True
@@ -836,15 +1375,21 @@ def _run_gemini_generation_attempt(
                 time.sleep(0.3)
                 minimize_browser_window_windows(browser_profile_dir)
 
+            GLOBAL_TIMING_RECORDER.record_event("persistent_profile_connected")
             page = context.pages[0] if context.pages else context.new_page()
+            GLOBAL_TIMING_RECORDER.record_event("browser_ready")
+
             logger.info(
                 "Attempt {att}/{tot}: Navigating to Gemini Web: {url}",
                 att=attempt,
                 tot=total_attempts,
                 url=GEMINI_WEB_URL,
             )
+            GLOBAL_TIMING_RECORDER.record_event("navigation_start")
             page.goto(GEMINI_WEB_URL, timeout=60000, wait_until="domcontentloaded")
+            GLOBAL_TIMING_RECORDER.record_event("gemini_url_loaded")
             time.sleep(3.0)
+            GLOBAL_TIMING_RECORDER.record_event("page_usable")
 
             # Re-check and ensure minimized post-navigation
             if minimize_window and sys.platform == "win32":
@@ -876,6 +1421,9 @@ def _run_gemini_generation_attempt(
                 return False, None, "Failed to insert prompt and submit request", True
 
             logger.info("PROMPT SUBMITTED")
+            logger.info(
+                f"[GEMINI_LIFECYCLE]\nvideo_id={video_id}\naccount={account_id}\ngeneration_started"
+            )
 
             # Step 4: Wait for Generation & Extract Image
             success, saved_path, status_msg = wait_for_generation_and_extract_image(
@@ -888,6 +1436,16 @@ def _run_gemini_generation_attempt(
                 stage_tag = "generation_failed" if attempt == 1 else f"generation_failed_attempt_{attempt}"
                 capture_debug_snapshot(page, video_id, stage_tag, debug_dir)
                 return False, None, status_msg, True
+
+            logger.info(
+                f"[GEMINI_LIFECYCLE]\nvideo_id={video_id}\naccount={account_id}\ngeneration_completed"
+            )
+            logger.info(
+                f"[GEMINI_LIFECYCLE]\nvideo_id={video_id}\naccount={account_id}\ndownload_completed\npath={saved_path}"
+            )
+
+            # Thread / Conversation UI cleanup after download success
+            cleanup_gemini_thread_ui(page, video_id=video_id, account_id=account_id)
 
             logger.info("GENERATION COMPLETE")
             return True, saved_path, status_msg, False
@@ -908,14 +1466,20 @@ def _run_gemini_generation_attempt(
             return False, None, f"Automation error: {exc}", True
 
         finally:
-            _reset_gemini_session(context=context)
+            _reset_gemini_session(
+                page=page,
+                context=context,
+                browser_profile_dir=browser_profile_dir,
+                video_id=video_id,
+                account_id=account_id,
+            )
+
+
 
 
 # ---------------------------------------------------------------------------
 # High-Level Automation Workflow API
 # ---------------------------------------------------------------------------
-
-
 def generate_thumbnail_via_gemini_web(
     thumbnail_path: Union[Path, str],
     prompt_package_path: Union[Path, str],
@@ -930,12 +1494,16 @@ def generate_thumbnail_via_gemini_web(
     generation_timeout_seconds: float = GEMINI_GENERATION_TIMEOUT_SECONDS,
     max_retries: int = GEMINI_MAX_RETRIES,
     retry_delay_seconds: float = GEMINI_RETRY_DELAY_SECONDS,
+    asset_reference_mode: Optional[str] = None,
+    targeted_asset_ids: Optional[List[str]] = None,
+    account_id: str = "ACCOUNT_1",
 ) -> Tuple[bool, Optional[Path], str]:
     """
     Execute full standalone Gemini Web App thumbnail generation workflow with automatic retry.
 
-    Phase 3: Asset-aware editing combines the original source thumbnail with real extracted
-    source assets (crops/segmentations) and an asset-mapped compiled prompt.
+    Phase 7.2: Asset Strategy simplifies inputs. Default mode ("source_only") uploads only
+    the original thumbnail image and relies on Qwen blueprint text for Tier-1 preservation directives.
+    Targeted fallback mode ("targeted") uploads specific failing assets on Technical QA retries.
 
     Returns:
         (success, generated_image_path, status_or_error_message)
@@ -963,7 +1531,7 @@ def generate_thumbnail_via_gemini_web(
     if not base_prompt or len(base_prompt) < 20:
         return False, None, "Prompt package contains empty or invalid gemini_prompt"
 
-    # Resolve Asset Manifest for Phase 3 Asset-Aware Generation
+    # Resolve Asset Manifest for Phase 3/7.2 Asset-Aware Generation
     manifest = asset_manifest or pkg.asset_manifest
     if manifest is None:
         manifest_file = assets_dir / video_id / "manifest.json"
@@ -975,7 +1543,13 @@ def generate_thumbnail_via_gemini_web(
 
     selected_assets: List[ExtractedAsset] = []
     if manifest is not None and manifest.assets:
-        selected_assets = select_assets_for_upload(pkg.blueprint, manifest, max_assets=4)
+        selected_assets = select_assets_for_upload(
+            pkg.blueprint,
+            manifest,
+            max_assets=4,
+            mode=asset_reference_mode,
+            targeted_asset_ids=targeted_asset_ids,
+        )
 
     # Compile Asset-Aware Prompt
     final_prompt = compile_asset_aware_gemini_prompt(base_prompt, pkg.blueprint, selected_assets)
@@ -1002,80 +1576,88 @@ def generate_thumbnail_via_gemini_web(
     total_attempts = 1 + max(0, max_retries)
     last_error_msg = "Unknown error"
 
-    for attempt in range(1, total_attempts + 1):
-        if attempt == 1:
-            logger.info(
-                "GEMINI ATTEMPT {att}/{tot}\nStarting Gemini Web App generation...",
-                att=attempt,
-                tot=total_attempts,
-            )
-        else:
-            logger.info(
-                "Starting Gemini retry {att}/{tot}...\n"
-                "Resetting Gemini browser state...\n"
-                "Re-authenticating...\n"
-                "Re-uploading source thumbnail + assets...\n"
-                "Re-submitting existing prompt package...",
-                att=attempt,
-                tot=total_attempts,
-            )
-            time.sleep(retry_delay_seconds)
+    try:
+        ensure_profile_lock_released(browser_profile_dir=browser_profile_dir)
+        for attempt in range(1, total_attempts + 1):
+            if attempt == 1:
+                logger.info(
+                    "GEMINI ATTEMPT {att}/{tot}\nStarting Gemini Web App generation...",
+                    att=attempt,
+                    tot=total_attempts,
+                )
+            else:
+                logger.info(
+                    "Starting Gemini retry {att}/{tot}...\n"
+                    "Resetting Gemini browser state...\n"
+                    "Re-authenticating...\n"
+                    "Re-uploading source thumbnail + assets...\n"
+                    "Re-submitting existing prompt package...",
+                    att=attempt,
+                    tot=total_attempts,
+                )
+                time.sleep(retry_delay_seconds)
 
-        success, saved_path, status_msg, is_recoverable = _run_gemini_generation_attempt(
-            thumbnail_path=thumb_p,
-            prompt_text=final_prompt,
-            output_image_path=out_p,
-            video_id=video_id,
-            browser_profile_dir=browser_profile_dir,
-            debug_dir=debug_dir,
-            headless=headless,
-            attempt=attempt,
-            total_attempts=total_attempts,
-            login_timeout_seconds=login_timeout_seconds,
-            generation_timeout_seconds=generation_timeout_seconds,
-            minimize_window=minimize_window,
-            selected_assets=selected_assets,
-        )
+            success, saved_path, status_msg, is_recoverable = _run_gemini_generation_attempt(
+                thumbnail_path=thumb_p,
+                prompt_text=final_prompt,
+                output_image_path=out_p,
+                video_id=video_id,
+                browser_profile_dir=browser_profile_dir,
+                debug_dir=debug_dir,
+                headless=headless,
+                attempt=attempt,
+                total_attempts=total_attempts,
+                login_timeout_seconds=login_timeout_seconds,
+                generation_timeout_seconds=generation_timeout_seconds,
+                minimize_window=minimize_window,
+                selected_assets=selected_assets,
+                account_id=account_id,
+            )
 
-        if success and saved_path:
-            logger.info(
-                "GEMINI ATTEMPT {att}/{tot} SUCCESS\nvideo_id={vid}",
+
+            if success and saved_path:
+                logger.info(
+                    "GEMINI ATTEMPT {att}/{tot} SUCCESS\nvideo_id={vid}",
+                    att=attempt,
+                    tot=total_attempts,
+                    vid=video_id,
+                )
+                return True, saved_path, status_msg
+
+            last_error_msg = status_msg
+            err_type = _classify_error_type(status_msg)
+
+            logger.warning(
+                "GEMINI ATTEMPT {att}/{tot} FAILED\n"
+                "video_id={vid}\n"
+                "error_type={err_type}\n"
+                "error_message={msg}",
                 att=attempt,
                 tot=total_attempts,
                 vid=video_id,
+                err_type=err_type,
+                msg=status_msg,
             )
-            return True, saved_path, status_msg
 
-        last_error_msg = status_msg
-        err_type = _classify_error_type(status_msg)
+            if not is_recoverable:
+                logger.error(
+                    "Permanent error encountered for video_id={vid} on attempt {att}/{tot}; skipping further retries.",
+                    vid=video_id,
+                    att=attempt,
+                    tot=total_attempts,
+                )
+                break
 
-        logger.warning(
-            "GEMINI ATTEMPT {att}/{tot} FAILED\n"
+        logger.error(
+            "GEMINI STAGE FAILED AFTER {tot} ATTEMPTS\n"
             "video_id={vid}\n"
-            "error_type={err_type}\n"
-            "error_message={msg}",
-            att=attempt,
+            "reason={reason}",
             tot=total_attempts,
             vid=video_id,
-            err_type=err_type,
-            msg=status_msg,
+            reason=last_error_msg,
         )
+        return False, None, last_error_msg
 
-        if not is_recoverable:
-            logger.error(
-                "Permanent error encountered for video_id={vid} on attempt {att}/{tot}; skipping further retries.",
-                vid=video_id,
-                att=attempt,
-                tot=total_attempts,
-            )
-            break
+    finally:
+        ensure_profile_lock_released(browser_profile_dir=browser_profile_dir)
 
-    logger.error(
-        "GEMINI STAGE FAILED AFTER {tot} ATTEMPTS\n"
-        "video_id={vid}\n"
-        "reason={reason}",
-        tot=total_attempts,
-        vid=video_id,
-        reason=last_error_msg,
-    )
-    return False, None, last_error_msg

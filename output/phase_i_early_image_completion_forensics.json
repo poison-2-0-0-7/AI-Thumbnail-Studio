@@ -1,0 +1,1547 @@
+{
+  "video_id": "Ey_SfwEZPR0",
+  "completed_at": "2026-08-16T10:31:40.397015+00:00",
+  "actual_gemini_generation_seconds": 81.1714,
+  "post_image_wait_seconds": 0.0,
+  "image_appeared_seconds": 520.9671,
+  "shimmer_removed_seconds": null,
+  "existing_completion_seconds": null,
+  "image_stable": "YES",
+  "early_download_possible": "NO",
+  "shimmer_required": "YES",
+  "thread_cleanup_seconds": 32.6518,
+  "wait_221s_verdict": "NECESSARY",
+  "early_completion_verdict": "NOT SAFE",
+  "image_history": [
+    {
+      "poll_number": 25,
+      "elapsed_sec": 521.1868,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 358.1000061035156,
+        "y": 354.3393859863281,
+        "width": 814.2000427246094,
+        "height": 454.7962951660156
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 26,
+      "elapsed_sec": 524.3104,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 27,
+      "elapsed_sec": 527.4281,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 28,
+      "elapsed_sec": 530.556,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 29,
+      "elapsed_sec": 533.6949,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 30,
+      "elapsed_sec": 536.8339,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 31,
+      "elapsed_sec": 539.9641,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 32,
+      "elapsed_sec": 543.1577,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 33,
+      "elapsed_sec": 546.2901,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 34,
+      "elapsed_sec": 549.4335,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 35,
+      "elapsed_sec": 552.5982,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 36,
+      "elapsed_sec": 555.7279,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 37,
+      "elapsed_sec": 558.8634,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 38,
+      "elapsed_sec": 562.0108,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 39,
+      "elapsed_sec": 565.1408,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 40,
+      "elapsed_sec": 568.2869,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 41,
+      "elapsed_sec": 571.4204,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 42,
+      "elapsed_sec": 574.5582,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 43,
+      "elapsed_sec": 577.6773,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 44,
+      "elapsed_sec": 580.8257,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 45,
+      "elapsed_sec": 583.9567,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 46,
+      "elapsed_sec": 587.0872,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 47,
+      "elapsed_sec": 590.2501,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 48,
+      "elapsed_sec": 593.384,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 49,
+      "elapsed_sec": 596.5677,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 50,
+      "elapsed_sec": 599.7154,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 51,
+      "elapsed_sec": 602.8601,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 52,
+      "elapsed_sec": 605.9954,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 53,
+      "elapsed_sec": 609.1276,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 54,
+      "elapsed_sec": 612.2563,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 55,
+      "elapsed_sec": 615.4018,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 56,
+      "elapsed_sec": 618.5409,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 57,
+      "elapsed_sec": 621.6782,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 58,
+      "elapsed_sec": 624.8243,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 59,
+      "elapsed_sec": 627.9513,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 60,
+      "elapsed_sec": 631.0944,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 61,
+      "elapsed_sec": 634.2425,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 62,
+      "elapsed_sec": 637.3651,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 63,
+      "elapsed_sec": 640.4906,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 64,
+      "elapsed_sec": 643.6253,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 65,
+      "elapsed_sec": 646.7397,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 66,
+      "elapsed_sec": 649.8841,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 67,
+      "elapsed_sec": 653.0107,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 68,
+      "elapsed_sec": 656.1452,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 69,
+      "elapsed_sec": 659.2738,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 70,
+      "elapsed_sec": 662.3898,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 71,
+      "elapsed_sec": 665.5116,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 72,
+      "elapsed_sec": 668.6427,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 73,
+      "elapsed_sec": 671.771,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 74,
+      "elapsed_sec": 674.8992,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 75,
+      "elapsed_sec": 678.0349,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 76,
+      "elapsed_sec": 681.1728,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 77,
+      "elapsed_sec": 684.2941,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 78,
+      "elapsed_sec": 687.4147,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 79,
+      "elapsed_sec": 690.5527,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 80,
+      "elapsed_sec": 693.6793,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 81,
+      "elapsed_sec": 696.8107,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 82,
+      "elapsed_sec": 699.9794,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 83,
+      "elapsed_sec": 703.1188,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 84,
+      "elapsed_sec": 706.2306,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 85,
+      "elapsed_sec": 709.3647,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 86,
+      "elapsed_sec": 712.5067,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 87,
+      "elapsed_sec": 715.6301,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 88,
+      "elapsed_sec": 718.7403,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 89,
+      "elapsed_sec": 721.8957,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 90,
+      "elapsed_sec": 725.0256,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 91,
+      "elapsed_sec": 728.1638,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 92,
+      "elapsed_sec": 731.3006,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 93,
+      "elapsed_sec": 734.4298,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 94,
+      "elapsed_sec": 737.5443,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 95,
+      "elapsed_sec": 740.6597,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 96,
+      "elapsed_sec": 743.8341,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 97,
+      "elapsed_sec": 746.9512,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 98,
+      "elapsed_sec": 750.077,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 99,
+      "elapsed_sec": 753.2076,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 100,
+      "elapsed_sec": 756.3303,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 101,
+      "elapsed_sec": 759.4374,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 102,
+      "elapsed_sec": 762.6019,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 103,
+      "elapsed_sec": 765.7787,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 104,
+      "elapsed_sec": 768.918,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 105,
+      "elapsed_sec": 772.054,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 106,
+      "elapsed_sec": 775.1998,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 107,
+      "elapsed_sec": 778.3213,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 108,
+      "elapsed_sec": 781.4495,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 109,
+      "elapsed_sec": 784.5889,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 110,
+      "elapsed_sec": 787.7318,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 111,
+      "elapsed_sec": 790.8764,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 112,
+      "elapsed_sec": 794.0099,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 113,
+      "elapsed_sec": 797.1388,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    },
+    {
+      "poll_number": 114,
+      "elapsed_sec": 800.2495,
+      "src": "blob:https://gemini.google.com/989e08e0-99ec-43b6-99f2-f9cde9dfc395",
+      "src_length": 67,
+      "bounding_box": {
+        "x": 411.20001220703125,
+        "y": 384,
+        "width": 708.0000610351562,
+        "height": 395.47503662109375
+      },
+      "natural_width": null,
+      "natural_height": null,
+      "shimmer_present": true,
+      "early_download_valid": false,
+      "bytes_count": null
+    }
+  ]
+}

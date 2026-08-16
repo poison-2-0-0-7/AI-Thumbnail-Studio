@@ -1,0 +1,47 @@
+{
+  "video_id": "Ey_SfwEZPR0",
+  "total_runtime_seconds": 1046.28,
+  "is_success": true,
+  "generated_thumbnail_path": "D:\\Afsar\\app development\\AI Thumbnail Studio\\data\\generated_thumbnails\\Ey_SfwEZPR0.png",
+  "controller_result": {
+    "schema_version": "1.0",
+    "video_id": "Ey_SfwEZPR0",
+    "final_status": "ACCEPT_REVIEW",
+    "selected_attempt": 1,
+    "total_attempts": 1,
+    "final_score": 74.0,
+    "final_qa_status": "REVIEW",
+    "final_creative_score": 69.7,
+    "final_creative_decision": "REGENERATE",
+    "final_design_type": "EDITED_PHOTOGRAPH_WITH_TEXT",
+    "final_image_path": "D:\\Afsar\\app development\\AI Thumbnail Studio\\data\\generated_thumbnails\\Ey_SfwEZPR0.png",
+    "attempts": [
+      {
+        "attempt_number": 1,
+        "prompt_package_path": "D:\\Afsar\\app development\\AI Thumbnail Studio\\data\\prompt_packages\\Ey_SfwEZPR0.json",
+        "output_image_path": "D:\\Afsar\\app development\\AI Thumbnail Studio\\data\\generated_thumbnails\\Ey_SfwEZPR0\\attempt_001.png",
+        "qa_report_path": "D:\\Afsar\\app development\\AI Thumbnail Studio\\data\\qa\\Ey_SfwEZPR0\\attempt_001\\qa_report.json",
+        "creative_qa_report_path": "D:\\Afsar\\app development\\AI Thumbnail Studio\\data\\qa\\Ey_SfwEZPR0\\attempt_001\\creative_qa_report.json",
+        "qa_visualization_path": "D:\\Afsar\\app development\\AI Thumbnail Studio\\data\\qa\\Ey_SfwEZPR0\\attempt_001\\qa_visualization.png",
+        "qa_status": "REVIEW",
+        "qa_score": 74.0,
+        "creative_score": 69.7,
+        "creative_decision": "REGENERATE",
+        "thumbnail_design_type": "EDITED_PHOTOGRAPH_WITH_TEXT",
+        "failure_categories": [
+          "CREATIVE_EDITED_PHOTO_LOOK",
+          "CREATIVE_COMPOSITION_FLOW",
+          "CREATIVE_SUBJECT_DOMINANCE",
+          "CREATIVE_BACKGROUND_CONTROL"
+        ],
+        "action_taken": "ACCEPT_REVIEW",
+        "decision_reason": "Candidate artifact successfully downloaded and passed technical review (Creative QA evaluated).",
+        "prompt_correction": null,
+        "created_at": "2026-08-16T08:38:54.890086+00:00"
+      }
+    ],
+    "summary_reason": "Candidate artifact successfully downloaded and passed technical review (Creative QA evaluated).",
+    "completed_at": "2026-08-16T08:38:54.897670+00:00"
+  },
+  "completed_at": "2026-08-16T08:38:54.908547+00:00"
+}

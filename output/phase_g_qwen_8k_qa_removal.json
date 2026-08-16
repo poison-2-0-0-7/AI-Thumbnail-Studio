@@ -1,0 +1,28 @@
+{
+  "video_id": "Ey_SfwEZPR0",
+  "video_title": "Bike license trial nepal",
+  "qwen_context": 8192,
+  "qwen_calls": 1,
+  "creative_qa_calls": 0,
+  "technical_qa_calls": 0,
+  "quality_score_generated": false,
+  "creative_regeneration_count": 0,
+  "final_status": "ACCEPT",
+  "artifact_validation_passed": true,
+  "artifact_validation_details": {
+    "file_exists": true,
+    "file_path": "D:\\Afsar\\app development\\AI Thumbnail Studio\\data\\generated_thumbnails\\Ey_SfwEZPR0.png",
+    "file_size_bytes": 963299,
+    "dimensions": "1280x720",
+    "validate_msg": "Valid PNG (1280x720, 963,299 bytes)",
+    "canvas_msg": "Canvas is already 1280x720 16:9 landscape"
+  },
+  "timings": {
+    "qwen_seconds": 59.19,
+    "gemini_seconds": 463.4,
+    "artifact_validation_seconds": 0.0063,
+    "post_gemini_seconds": 0.0063,
+    "total_seconds": 522.61
+  },
+  "completed_at": "2026-08-16T09:46:22.829970+00:00"
+}

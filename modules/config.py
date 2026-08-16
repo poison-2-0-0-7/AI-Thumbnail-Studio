@@ -133,6 +133,9 @@ OLLAMA_HOST: str = "http://localhost:11434"
 #: Maximum seconds to wait for Ollama inference response before timing out.
 QWEN_REQUEST_TIMEOUT_SECONDS: float = 180.0
 
+#: Production context size for Qwen3-VL (Phase G permanent promotion: 8192 tokens).
+QWEN_DEFAULT_CONTEXT: int = 8192
+
 #: Minimum character length for a valid Gemini prompt.
 QWEN_MIN_PROMPT_LENGTH: int = 50
 
@@ -150,8 +153,18 @@ PROMPT_PACKAGE_FILENAME_TEMPLATE: str = "{video_id}.json"
 #: Directory where generated thumbnail images are saved.
 DEFAULT_GENERATED_THUMBNAIL_DIR: Path = PROJECT_ROOT / "data" / "generated_thumbnails"
 
-#: Persistent browser profile directory for Gemini web session.
+#: Persistent browser profile directory for single-profile fallback.
 DEFAULT_BROWSER_PROFILE_DIR: Path = PROJECT_ROOT / "data" / "browser_profile"
+
+#: Base directory for multi-account browser profiles.
+DEFAULT_BROWSER_PROFILES_DIR: Path = PROJECT_ROOT / "data" / "browser_profiles"
+
+#: Dedicated browser profile directory for Account 1.
+ACCOUNT_1_PROFILE_DIR: Path = DEFAULT_BROWSER_PROFILES_DIR / "account_1"
+
+#: Dedicated browser profile directory for Account 2.
+ACCOUNT_2_PROFILE_DIR: Path = DEFAULT_BROWSER_PROFILES_DIR / "account_2"
+
 
 #: Directory for storing automation debug artifacts (screenshots, logs).
 DEFAULT_GEMINI_DEBUG_DIR: Path = PROJECT_ROOT / "data" / "gemini_automation_debug"
@@ -159,11 +172,34 @@ DEFAULT_GEMINI_DEBUG_DIR: Path = PROJECT_ROOT / "data" / "gemini_automation_debu
 #: Gemini Web App target URL.
 GEMINI_WEB_URL: str = "https://gemini.google.com/app"
 
+# ---------------------------------------------------------------------------
+# Phase 7.1 — Canvas Contract & Normalization Settings
+# ---------------------------------------------------------------------------
+#: Target YouTube thumbnail width in pixels.
+TARGET_CANVAS_WIDTH: int = 1280
+
+#: Target YouTube thumbnail height in pixels.
+TARGET_CANVAS_HEIGHT: int = 720
+
+#: Target 16:9 aspect ratio.
+TARGET_ASPECT_RATIO: float = 16.0 / 9.0  # 1.7777777777777777
+
+#: Configurable tolerance for 16:9 aspect ratio validation.
+ASPECT_RATIO_TOLERANCE: float = 0.05
+
+# ---------------------------------------------------------------------------
+# Phase 7.2 — Gemini Input Asset Strategy Settings
+# ---------------------------------------------------------------------------
+#: Asset reference mode for Gemini uploads. Options: "source_only", "targeted", "all".
+#: Default production mode: "source_only" (uploads only original thumbnail, using blueprint text for Tier-1 rules).
+ASSET_REFERENCE_MODE: str = "source_only"
+
+
 #: Maximum seconds to wait for user to authenticate during manual login.
 GEMINI_LOGIN_TIMEOUT_SECONDS: float = 300.0
 
-#: Maximum seconds to wait for Gemini image generation to complete.
-GEMINI_GENERATION_TIMEOUT_SECONDS: float = 240.0
+#: Maximum seconds to wait for Gemini image generation to complete (Hard Safety Timeout).
+GEMINI_GENERATION_TIMEOUT_SECONDS: float = 360.0
 
 #: Minimum acceptable byte size for generated thumbnail PNG.
 MIN_GENERATED_IMAGE_SIZE_BYTES: int = 10_000
@@ -220,11 +256,116 @@ QA_REVIEW_SCORE_THRESHOLD: float = 55.0
 # ---------------------------------------------------------------------------
 
 #: Maximum number of generation attempts allowed before stopping.
-DEFAULT_MAX_GENERATION_ATTEMPTS: int = int(os.getenv("TAI_MAX_GENERATION_ATTEMPTS", "3"))
+DEFAULT_MAX_GENERATION_ATTEMPTS: int = int(os.getenv("TAI_MAX_GENERATION_ATTEMPTS", "1"))
+
 
 #: Log file used by Phase 5 Generation Controller.
 CONTROLLER_LOG_PATH: Path = LOG_DIR / "generation_controller.log"
 
 
+# ---------------------------------------------------------------------------
+# Phase 6 — Creative Thumbnail Quality Judge Configuration
+# ---------------------------------------------------------------------------
 
+#: Log file used by Phase 6 Creative Judge.
+CREATIVE_JUDGE_LOG_PATH: Path = LOG_DIR / "creative_judge.log"
+
+#: Minimum overall creative score for ACCEPT status (0-100 scale).
+CREATIVE_PASS_SCORE_THRESHOLD: float = 80.0
+
+#: Minimum overall creative score for REVIEW/REGENERATE boundary.
+CREATIVE_REVIEW_SCORE_THRESHOLD: float = 60.0
+
+#: Maximum allowable major creative issues for an ACCEPT decision.
+CREATIVE_MAX_MAJOR_ISSUES_FOR_ACCEPT: int = 1
+
+#: Score cap applied when thumbnail is classified as EDITED_PHOTOGRAPH_WITH_TEXT without exceptional art direction.
+CREATIVE_EDITED_PHOTO_SCORE_CAP: float = 74.0
+
+#: Hard gate thresholds for core creative dimensions to achieve ACCEPT status.
+CREATIVE_GATE_THRESHOLDS: dict[str, float] = {
+    "subject_dominance": 75.0,
+    "composition_flow": 75.0,
+    "story_clarity": 75.0,
+    "visual_impact": 70.0,
+    "thumbnail_aesthetic": 75.0,
+    "mobile_readability": 70.0,
+    "scroll_stop_power": 70.0,
+}
+
+#: Calibrated weights for the 10 creative evaluation dimensions (sum to 1.0).
+#: Heavily prioritizes Subject Dominance and Composition over cosmetic polish.
+CREATIVE_DIMENSION_WEIGHTS: dict[str, float] = {
+    "subject_dominance": 0.20,
+    "composition_flow": 0.20,
+    "scroll_stop_power": 0.12,
+    "visual_impact": 0.12,
+    "story_clarity": 0.11,
+    "typography_hierarchy": 0.09,
+    "asset_utilization": 0.08,
+    "background_control": 0.04,
+    "thumbnail_aesthetic": 0.02,
+    "mobile_readability": 0.02,
+}
+
+
+# ---------------------------------------------------------------------------
+# Phase 10 — Creative Prompt Compiler & Prompt Budget Configuration
+# ---------------------------------------------------------------------------
+
+#: Target maximum length in characters for compiled Gemini prompts.
+GEMINI_PROMPT_TARGET_MAX_LENGTH: int = 2000
+
+#: Hard maximum length in characters for any compiled Gemini prompt.
+GEMINI_PROMPT_HARD_MAX_LENGTH: int = 8000
+
+
+
+#: Whether conditional hero-asset escalation mode is enabled. Default: False (OFF).
+CREATIVE_ESCALATION_MODE: bool = os.getenv("TAI_CREATIVE_ESCALATION_MODE", "false").lower() in ("true", "1", "yes")
+
+#: Minimum attempt index required to trigger conditional hero-asset escalation.
+CREATIVE_ESCALATION_MIN_ATTEMPT: int = 2
+
+
+# ---------------------------------------------------------------------------
+# Phase 12 — Pre-Gemini Composition Engine Configuration
+# ---------------------------------------------------------------------------
+
+#: Directory where pre-Gemini composed source images and metadata are stored.
+DEFAULT_COMPOSITION_DIR: Path = PROJECT_ROOT / "data" / "compositions"
+
+#: Whether pre-Gemini smart composition is enabled.
+PRE_GEMINI_COMPOSITION_ENABLED: bool = os.getenv("TAI_PRE_GEMINI_COMPOSITION", "true").lower() in ("true", "1", "yes")
+
+#: Target minimum visual dominance percentage for hero subject.
+HERO_DOMINANCE_MIN: float = 0.55
+
+#: Target maximum visual dominance percentage for hero subject.
+HERO_DOMINANCE_MAX: float = 0.70
+
+
+# ---------------------------------------------------------------------------
+# Phase 18 — Production Pipeline Strategy Configuration
+# ---------------------------------------------------------------------------
+
+#: Pipeline creative strategy modes.
+STRATEGY_GEMINI_AUTONOMOUS: str = "GEMINI_AUTONOMOUS"
+STRATEGY_NATIVE_COMPOSITOR: str = "NATIVE_COMPOSITOR"
+STRATEGY_GEMINI_TARGETED_REFERENCE: str = "GEMINI_TARGETED_REFERENCE"
+
+PIPELINE_CREATIVE_STRATEGIES: tuple[str, ...] = (
+    STRATEGY_GEMINI_AUTONOMOUS,
+    STRATEGY_NATIVE_COMPOSITOR,
+    STRATEGY_GEMINI_TARGETED_REFERENCE,
+)
+
+#: Default primary production pipeline generation strategy.
+DEFAULT_PIPELINE_STRATEGY: str = STRATEGY_GEMINI_AUTONOMOUS
+
+#: Active pipeline generation strategy (environment controllable).
+PIPELINE_CREATIVE_STRATEGY: str = os.getenv("TAI_PIPELINE_STRATEGY", DEFAULT_PIPELINE_STRATEGY)
+
+#: Maximum targeted reference assets uploaded during escalation mode.
+MAX_TARGETED_ESCALATION_ASSETS: int = 2
 
