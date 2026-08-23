@@ -51,10 +51,9 @@ import pandas as pd
 import portalocker
 
 from modules.config import (
-
-
     CSV_COLUMNS,
     CSV_ENCODING,
+    DEFAULT_CSV_PATH,
     LOCK_CHECK_INTERVAL_SECONDS,
     LOCK_TIMEOUT_SECONDS,
     LOG_DATE_FORMAT,
@@ -195,7 +194,7 @@ def _file_lock(csv_path: Path) -> Iterator[None]:
 def _initialize_csv(csv_path: Path) -> None:
     """
     Create ``csv_path`` with the correct header row if it does not
-    already exist, or is empty.
+    already exist, is empty, or has corrupted/invalid headers.
 
     Must be called while holding the lock for ``csv_path`` to avoid a
     race between two processes both attempting to create the file.
@@ -203,7 +202,22 @@ def _initialize_csv(csv_path: Path) -> None:
     Args:
         csv_path: Path to the CSV file.
     """
-    needs_header = (not csv_path.exists()) or csv_path.stat().st_size == 0
+    needs_header = True
+    if csv_path.exists() and csv_path.stat().st_size > 0:
+        try:
+            df_head = pd.read_csv(
+                csv_path,
+                nrows=0,
+                dtype=str,
+                keep_default_na=False,
+                na_filter=False,
+                encoding=CSV_ENCODING,
+            )
+            if set(CSV_COLUMNS).issubset(set(df_head.columns)):
+                needs_header = False
+        except Exception:
+            needs_header = True
+
     if needs_header:
         empty_df = pd.DataFrame(columns=CSV_COLUMNS)
         _atomic_write(csv_path, empty_df)
@@ -302,10 +316,9 @@ def _validate_schema(df: pd.DataFrame) -> None:
         CSVCorruptionError: If the columns do not match
             :data:`config.CSV_COLUMNS`.
     """
-    actual_columns = tuple(df.columns)
-    if actual_columns != CSV_COLUMNS:
+    if not set(CSV_COLUMNS).issubset(set(df.columns)):
         raise CSVCorruptionError(
-            f"CSV schema mismatch. Expected {CSV_COLUMNS}, got {actual_columns}"
+            f"CSV schema mismatch. Expected required columns {CSV_COLUMNS}, got {actual_columns}"
         )
 
 
@@ -436,7 +449,8 @@ def _atomic_write(csv_path: Path, df: pd.DataFrame) -> None:
     tmp_path = Path(tmp_path_str)
     try:
         os.close(tmp_fd)
-        df.to_csv(tmp_path, columns=CSV_COLUMNS, index=False, encoding=CSV_ENCODING)
+        cols = [c for c in CSV_COLUMNS if c in df.columns] + [c for c in df.columns if c not in CSV_COLUMNS]
+        df.to_csv(tmp_path, columns=cols if cols else None, index=False, encoding=CSV_ENCODING)
         os.replace(tmp_path, csv_path)
     except OSError as exc:
         _logger.error("Atomic write to %s failed: %s", csv_path, exc)
@@ -529,22 +543,12 @@ def load_all_creators(csv_path: PathLike) -> list[Creator]:
         return []
 
 
-def add_creator(csv_path: PathLike, creator: Creator) -> bool:
+def add_creator_detailed(csv_path: PathLike, creator: Creator) -> Tuple[str, str]:
     """
-    Append ``creator`` to the CSV at ``csv_path``.
-
-    Rejects the creator (returns False) if its email or video_url is
-    already present, or if the creator itself fails field-level
-    validation. Existing data is always preserved; the write is
-    atomic.
-
-    Args:
-        csv_path: Path to the creators CSV file.
-        creator: The creator to add.
-
-    Returns:
-        True if the creator was added successfully, False otherwise
-        (validation failure, duplicate, or any I/O error).
+    Append ``creator`` to the CSV at ``csv_path`` returning structured status:
+    ("SUCCESS", message), ("DUPLICATE", message), or ("FAILURE", message).
+    If a row for video_url already exists in creators.csv with an empty email,
+    updates its email field cleanly without throwing a duplicate error.
     """
     path = Path(csv_path)
 
@@ -553,33 +557,82 @@ def add_creator(csv_path: PathLike, creator: Creator) -> bool:
         "video_url": creator.video_url,
     }
     if not _validate_row(candidate_row):
+        msg = f"Invalid creator data (email='{creator.email}', video_url='{creator.video_url}')"
         _logger.warning("add_creator rejected invalid creator: %r", creator)
-        return False
+        return "FAILURE", msg
+
+    url_str = str(creator.video_url).strip()
+    vid_match = re.search(r"[?&]v=([a-zA-Z0-9_-]{11})", url_str)
+    target_vid = vid_match.group(1) if vid_match else (url_str if len(url_str) == 11 and re.match(r"^[A-Za-z0-9_-]{11}$", url_str) else None)
 
     try:
         with _file_lock(path):
             _initialize_csv(path)
             df = _read_dataframe(path)
+
+            def _url_matches(existing_url: str) -> bool:
+                ex = str(existing_url).strip()
+                if not ex:
+                    return False
+                if ex == url_str:
+                    return True
+                if target_vid and target_vid in ex:
+                    return True
+                return False
+
+            if not df.empty:
+                mask = df["video_url"].apply(_url_matches)
+                if mask.any():
+                    existing_email = str(df.loc[mask, "email"].values[0]).strip()
+                    if not existing_email or existing_email.lower() == creator.email.lower():
+                        df.loc[mask, "email"] = creator.email
+                        _write_dataframe(path, df)
+                        _logger.info("Updated existing creator row in creators.csv with email=%s video_url=%s", creator.email, creator.video_url)
+                        return "SUCCESS", f"Updated creator email={creator.email}"
+                    else:
+                        msg = f"Duplicate video_url: {creator.video_url} with existing email '{existing_email}'"
+                        _logger.warning("add_creator rejected duplicate: %s", msg)
+                        return "DUPLICATE", msg
+
+            cols = list(df.columns) if not df.empty else list(CSV_COLUMNS)
+            candidate_row = {col: "" for col in cols}
+            candidate_row["email"] = creator.email
+            candidate_row["video_url"] = creator.video_url
+
             _check_duplicates(df, creator)
 
-            new_row = pd.DataFrame([candidate_row], columns=CSV_COLUMNS)
+            new_row = pd.DataFrame([candidate_row], columns=cols)
             updated_df = pd.concat([df, new_row], ignore_index=True)
             _write_dataframe(path, updated_df)
 
         _logger.info("Added creator email=%s", creator.email)
-        return True
+        return "SUCCESS", f"Added creator email={creator.email}"
 
     except DuplicateCreatorError as exc:
+        msg = f"Duplicate creator in CSV for email={creator.email}: {exc}"
         _logger.warning("add_creator failed for email=%s: %s", creator.email, exc)
-        return False
+        return "DUPLICATE", msg
     except (CSVCorruptionError, CSVAccessError) as exc:
+        msg = f"CSV I/O error for email={creator.email}: {exc}"
         _logger.error("add_creator failed for email=%s: %s", creator.email, exc)
-        return False
+        return "FAILURE", msg
     except Exception as exc:  # noqa: BLE001 - last-resort safety net
+        msg = f"Unexpected error adding creator email={creator.email}: {exc}"
         _logger.exception(
             "Unexpected error adding creator email=%s: %s", creator.email, exc
         )
-        return False
+        return "FAILURE", msg
+
+
+def add_creator(csv_path: PathLike, creator: Creator) -> bool:
+    """
+    Append ``creator`` to the CSV at ``csv_path``.
+
+    Returns:
+        True if creator was successfully added, False otherwise.
+    """
+    status, _ = add_creator_detailed(csv_path, creator)
+    return status == "SUCCESS"
 
 
 def remove_creator(csv_path: PathLike, email: str) -> bool:
@@ -626,6 +679,151 @@ def remove_creator(csv_path: PathLike, email: str) -> bool:
     except Exception as exc:  # noqa: BLE001 - last-resort safety net
         _logger.exception(
             "Unexpected error removing creator email=%s: %s", target_email, exc
+        )
+        return False
+
+
+def add_creator_by_video_url(csv_path: PathLike, video_url: str, email: str = "") -> bool:
+    """
+    Safely append a creator by video_url to creators.csv if not already present.
+    If video_url (or extracted 11-char video_id) already exists in creators.csv,
+    preserves existing row data (including any existing email or extra fields) without overwriting.
+    Operation is process-safe (using portalocker file lock) and atomic (using temp file replacement).
+    Operation is idempotent: if matching row exists, logs cleanly and returns True.
+
+    Args:
+        csv_path: Path to the creators CSV file.
+        video_url: The YouTube video URL (or video ID string) to add.
+        email: Optional email address string (defaults to empty string).
+
+    Returns:
+        True if creator was added or was already present, False if error occurred.
+    """
+    path = Path(csv_path)
+    url_str = str(video_url).strip()
+
+    if not url_str:
+        _logger.warning("add_creator_by_video_url rejected empty video_url")
+        return False
+
+    # Extract 11-char video_id if possible
+    vid_match = re.search(r"[?&]v=([a-zA-Z0-9_-]{11})", url_str)
+    target_vid = vid_match.group(1) if vid_match else (url_str if len(url_str) == 11 and re.match(r"^[A-Za-z0-9_-]{11}$", url_str) else None)
+
+    try:
+        with _file_lock(path):
+            _initialize_csv(path)
+            df = _read_dataframe(path)
+
+            def _url_matches(existing_url: str) -> bool:
+                ex = str(existing_url).strip()
+                if not ex:
+                    return False
+                if ex == url_str:
+                    return True
+                if target_vid and target_vid in ex:
+                    return True
+                return False
+
+            if not df.empty and df["video_url"].apply(_url_matches).any():
+                _logger.info("[CSV_LIFECYCLE] Creator video_url=%s (video_id=%s) already present in creators.csv", url_str, target_vid)
+                return True
+
+            cols = list(df.columns) if not df.empty else list(CSV_COLUMNS)
+            new_row = {col: "" for col in cols}
+            new_row["video_url"] = url_str if ("youtube.com" in url_str or "youtu.be" in url_str) else f"https://www.youtube.com/watch?v={url_str}"
+            new_row["email"] = str(email).strip()
+
+            new_df = pd.DataFrame([new_row], columns=cols)
+            updated_df = pd.concat([df, new_df], ignore_index=True)
+            _write_dataframe(path, updated_df)
+
+        _logger.info("[CSV_LIFECYCLE] Successfully added creator to creators.csv video_url=%s", url_str)
+        return True
+
+    except (CSVCorruptionError, CSVAccessError) as exc:
+        _logger.error("[CSV_LIFECYCLE][ERROR] Failed to add creator to creators.csv video_url=%s: %s", url_str, exc)
+        return False
+    except Exception as exc:  # noqa: BLE001 - last-resort safety net
+        _logger.exception(
+            "[CSV_LIFECYCLE][ERROR] Unexpected error adding creator to creators.csv video_url=%s: %s", url_str, exc
+        )
+        return False
+
+
+def reset_creators_csv_header_only(csv_path: PathLike = DEFAULT_CSV_PATH) -> bool:
+    """
+    Process-locked and atomic reset of creators.csv to canonical header-only ('email,video_url').
+    Clears all previous session rows safely without deleting the file.
+    """
+    path = Path(csv_path)
+    try:
+        with _file_lock(path):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            cols = ["email", "video_url"]
+            empty_df = pd.DataFrame(columns=cols)
+            _write_dataframe(path, empty_df)
+        _logger.info("[CSV_LIFECYCLE] Reset creators.csv to header-only for new TAI session: %s", path)
+        return True
+    except Exception as exc:  # noqa: BLE001
+        _logger.error("[CSV_LIFECYCLE][ERROR] Failed to reset creators.csv header: %s", exc)
+        return False
+
+
+def remove_creator_by_video_id(csv_path: PathLike, video_id: str) -> bool:
+    """
+    Remove the creator with the given ``video_id`` from the CSV at ``csv_path``.
+
+    Matches ``video_id`` against the ``video_url`` column in creators.csv.
+    Operation is process-safe (using portalocker file lock) and atomic (using temp file replacement).
+    Operation is idempotent: if no matching row exists, logs cleanly and returns True.
+
+    Args:
+        csv_path: Path to the creators CSV file.
+        video_id: The 11-character YouTube video ID to remove.
+
+    Returns:
+        True if matching creator was removed or was already absent, False if error occurred.
+    """
+    path = Path(csv_path)
+    target_vid = str(video_id).strip()
+
+    if not target_vid:
+        _logger.warning("remove_creator_by_video_id rejected empty video_id")
+        return False
+
+    try:
+        with _file_lock(path):
+            _initialize_csv(path)
+            df = _read_dataframe(path)
+
+            if df.empty:
+                _logger.info("[CSV_LIFECYCLE] Creator already absent from creators.csv video_id=%s", target_vid)
+                return True
+
+            def _url_matches(url: str) -> bool:
+                url_str = str(url).strip()
+                if not url_str:
+                    return False
+                return target_vid in url_str
+
+            mask = df["video_url"].apply(_url_matches)
+            if not mask.any():
+                _logger.info("[CSV_LIFECYCLE] Creator already absent from creators.csv video_id=%s", target_vid)
+                return True
+
+            updated_df = df.loc[~mask].reset_index(drop=True)
+            _write_dataframe(path, updated_df)
+
+        _logger.info("[CSV_LIFECYCLE] Successfully removed creator from creators.csv video_id=%s", target_vid)
+        return True
+
+    except (CSVCorruptionError, CSVAccessError) as exc:
+        _logger.error("[CSV_LIFECYCLE][ERROR] Failed to remove creator from creators.csv video_id=%s: %s", target_vid, exc)
+        return False
+    except Exception as exc:  # noqa: BLE001 - last-resort safety net
+        _logger.exception(
+            "[CSV_LIFECYCLE][ERROR] Unexpected error removing creator from creators.csv video_id=%s: %s", target_vid, exc
         )
         return False
 
@@ -678,3 +876,96 @@ def get_creator(csv_path: PathLike, email: str) -> Optional[Creator]:
             "Unexpected error getting creator email=%s: %s", target_email, exc
         )
         return None
+
+
+def update_creator_email(csv_path: PathLike, video_id_or_url: str, email: str) -> bool:
+    """
+    Finds existing creator row in creators.csv matching video_id_or_url
+    and updates its 'email' column to email.
+    Preserves all other columns and rows intact.
+    Process-locked (portalocker) and atomic.
+    """
+    path = Path(csv_path)
+    target_str = str(video_id_or_url).strip()
+    target_email = str(email).strip()
+
+    if not target_str:
+        _logger.warning("update_creator_email rejected empty video_id_or_url")
+        return False
+
+    vid_match = re.search(r"[?&]v=([a-zA-Z0-9_-]{11})", target_str)
+    target_vid = vid_match.group(1) if vid_match else (target_str if len(target_str) == 11 and re.match(r"^[A-Za-z0-9_-]{11}$", target_str) else None)
+
+    try:
+        with _file_lock(path):
+            _initialize_csv(path)
+            df = _read_dataframe(path)
+
+            if df.empty:
+                _logger.warning("update_creator_email: CSV is empty for video_id_or_url=%s", target_str)
+                return False
+
+            def _url_matches(url: str) -> bool:
+                url_str = str(url).strip()
+                if not url_str:
+                    return False
+                if url_str == target_str:
+                    return True
+                if target_vid and target_vid in url_str:
+                    return True
+                return False
+
+            mask = df["video_url"].apply(_url_matches)
+            if not mask.any():
+                _logger.warning("update_creator_email: no matching row for video_id_or_url=%s", target_str)
+                return False
+
+            df.loc[mask, "email"] = target_email
+            _write_dataframe(path, df)
+
+        _logger.info("Successfully updated creator email=%s for video_id_or_url=%s", target_email, target_str)
+        return True
+
+    except (CSVCorruptionError, CSVAccessError) as exc:
+        _logger.error("update_creator_email failed for video_id_or_url=%s: %s", target_str, exc)
+        return False
+    except Exception as exc:  # noqa: BLE001
+        _logger.exception("Unexpected error updating creator email for video_id_or_url=%s: %s", target_str, exc)
+        return False
+
+
+def find_existing_creator_by_email(csv_path: PathLike, email: str, exclude_video_id: str = "") -> Optional[Dict[str, str]]:
+    """
+    Checks if email (case-insensitive) is already present in creators.csv for a different creator.
+    Returns the matching creator row dict if found, or None.
+    """
+    path = Path(csv_path)
+    target_email = str(email).strip()
+
+    if not target_email or not path.exists():
+        return None
+
+    try:
+        with _file_lock(path):
+            _initialize_csv(path)
+            df = _read_dataframe(path)
+
+            if df.empty or "email" not in df.columns:
+                return None
+
+            mask = df["email"].str.strip().str.lower() == target_email.lower()
+            if not mask.any():
+                return None
+
+            matching_rows = df.loc[mask].to_dict(orient="records")
+            for row in matching_rows:
+                row_vid = str(row.get("video_url", ""))
+                if exclude_video_id and exclude_video_id in row_vid:
+                    continue
+                return row
+
+        return None
+    except Exception as exc:
+        _logger.warning("find_existing_creator_by_email error: %s", exc)
+        return None
+

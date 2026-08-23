@@ -1,0 +1,50 @@
+"""
+states.py
+=========
+Explicit status enums, source priority types, and evidence types for email discovery.
+"""
+
+from __future__ import annotations
+
+from enum import Enum
+
+
+class EmailDiscoveryStatus(str, Enum):
+    """Explicit status outcomes for email discovery requests."""
+
+    EMAIL_FOUND = "EMAIL_FOUND"
+    NO_PUBLIC_EMAIL = "NO_PUBLIC_EMAIL"
+    VERIFICATION_REQUIRED = "VERIFICATION_REQUIRED"
+    PAGE_LOAD_ERROR = "PAGE_LOAD_ERROR"
+    EXTRACTION_ERROR = "EXTRACTION_ERROR"
+    PLATFORM_BLOCKED = "PLATFORM_BLOCKED"
+    INVALID_EMAIL = "INVALID_EMAIL"
+
+
+class SourceType(str, Enum):
+    """Strict priority ordering for email discovery sources."""
+
+    YOUTUBE_ABOUT_DOM = "YOUTUBE_ABOUT_DOM"
+    YOUTUBE_ABOUT_PLAYWRIGHT = "YOUTUBE_ABOUT_PLAYWRIGHT"
+    VIDEO_DESCRIPTION = "VIDEO_DESCRIPTION"
+    YOUTUBE_LINKS = "YOUTUBE_LINKS"
+    SOCIAL_PROFILES = "SOCIAL_PROFILES"
+    LINK_IN_BIO = "LINK_IN_BIO"
+    CREATOR_WEBSITE = "CREATOR_WEBSITE"
+    PUBLIC_CONTACT_PAGES = "PUBLIC_CONTACT_PAGES"
+    PUBLIC_PROFILES = "PUBLIC_PROFILES"
+    AGENCY_PAGES = "AGENCY_PAGES"
+
+
+class EvidenceType(str, Enum):
+    """Structured classification of email discovery evidence."""
+
+    PUBLIC_RENDERED_TEXT = "PUBLIC_RENDERED_TEXT"
+    PLAYWRIGHT_REVEALED_CONTROL = "PLAYWRIGHT_REVEALED_CONTROL"
+    VIDEO_DESCRIPTION_TEXT = "VIDEO_DESCRIPTION_TEXT"
+    OUTBOUND_LINK_METADATA = "OUTBOUND_LINK_METADATA"
+    SOCIAL_BIO_TEXT = "SOCIAL_BIO_TEXT"
+    LANDING_PAGE_TEXT = "LANDING_PAGE_TEXT"
+    PUBLIC_CONTACT_PAGE = "PUBLIC_CONTACT_PAGE"
+    PORTFOLIO_PAGE_TEXT = "PORTFOLIO_PAGE_TEXT"
+    AGENCY_DIRECTORY_TEXT = "AGENCY_DIRECTORY_TEXT"

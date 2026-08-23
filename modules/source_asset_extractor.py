@@ -58,14 +58,16 @@ from modules.models import (
     ThumbnailData,
 )
 
-# ---------------------------------------------------------------------------
-# Logging configuration
-# ---------------------------------------------------------------------------
-try:
-    ASSET_EXTRACTION_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
-    logger.add(ASSET_EXTRACTION_LOG_PATH, rotation="10 MB", level="DEBUG")
-except Exception:
-    pass
+from modules.logging_config import setup_process_safe_logger
+
+# Configure process-safe logger sink
+setup_process_safe_logger(
+    ASSET_EXTRACTION_LOG_PATH,
+    sink_key="source_asset_extractor",
+    rotation="10 MB",
+    retention="30 days",
+    level="DEBUG",
+)
 
 # Global singletons for local CV models (lazy initialized)
 _YOLO_MODEL_CACHE: Dict[str, Any] = {}

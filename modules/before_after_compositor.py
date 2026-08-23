@@ -1,0 +1,237 @@
+"""
+before_after_compositor.py
+==========================
+
+Phase N.4 — Before/After Thumbnail Compositor Module for AI Thumbnail Studio.
+
+Combines an original YouTube thumbnail and a final generated/cleaned thumbnail
+into a single 1280x720 PNG before/after comparison image, following the exact
+layout, geometry, borders, and typography of the design reference:
+`docs/YT thumbnail sample before vs after.png`.
+
+Key Design & Operational Specifications:
+----------------------------------------
+- Output Canvas: 1280x720 pixels PNG, RGB.
+- Background: Pure White (255, 255, 255).
+- Left Panel: Original YouTube Thumbnail (Center-cropped to 16:9 panel rect).
+- Right Panel: Final Generated/Cleaned Thumbnail (Center-cropped to 16:9 panel rect).
+- Labels: "BEFORE" (centered under Left Panel) and "AFTER" (centered under Right Panel).
+- Font: Bold Sans-Serif (Arial Bold / system default fallback), size 42pt, color (45, 45, 45).
+- Borders: Subtle 2px outline around both panel boxes.
+- Strict Error Handling: Raises explicit exceptions on missing/corrupt files.
+- Deterministic Execution & Source Integrity Protection.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Optional, Tuple, Union
+
+from loguru import logger
+from PIL import Image, ImageDraw, ImageFont
+
+from modules.config import DEFAULT_QA_DIR, DEFAULT_REFERENCE_TEMPLATE_PATH
+
+
+def _crop_to_fit(image: Image.Image, target_size: Tuple[int, int]) -> Image.Image:
+    """
+    Fit an image into target_size (width, height) using center-crop without stretching
+    or distorting aspect ratio.
+    """
+    target_w, target_h = target_size
+    src_w, src_h = image.size
+
+    if src_w <= 0 or src_h <= 0 or target_w <= 0 or target_h <= 0:
+        raise ValueError(f"Invalid dimensions for cropping: src=({src_w}x{src_h}), target=({target_w}x{target_h})")
+
+    src_aspect = src_w / src_h
+    target_aspect = target_w / target_h
+
+    if abs(src_aspect - target_aspect) < 1e-4:
+        # Aspect ratios match; simply resize
+        return image.resize((target_w, target_h), Image.Resampling.LANCZOS)
+
+    if src_aspect > target_aspect:
+        # Source is wider than target -> crop left and right
+        crop_w = int(src_h * target_aspect)
+        crop_h = src_h
+        left = (src_w - crop_w) // 2
+        top = 0
+    else:
+        # Source is taller than target -> crop top and bottom
+        crop_w = src_w
+        crop_h = int(src_w / target_aspect)
+        left = 0
+        top = (src_h - crop_h) // 2
+
+    right = left + crop_w
+    bottom = top + crop_h
+
+    cropped = image.crop((left, top, right, bottom))
+    return cropped.resize((target_w, target_h), Image.Resampling.LANCZOS)
+
+
+def compose_before_after(
+    original_thumbnail_path: Union[str, Path],
+    generated_thumbnail_path: Union[str, Path],
+    video_id: str,
+    output_dir: Optional[Union[str, Path]] = None,
+    reference_template_path: Optional[Union[str, Path]] = None,
+    force_refresh: bool = False,
+) -> Path:
+    """
+    Combine original thumbnail and final generated thumbnail into a 1280x720 Before/After comparison PNG.
+
+    Args:
+        original_thumbnail_path: Path to the original YouTube thumbnail image.
+        generated_thumbnail_path: Path to the final generated/cleaned thumbnail image.
+        video_id: YouTube video ID.
+        output_dir: Output directory (defaults to data/qa/<video_id>).
+        reference_template_path: Optional reference template path (for validation).
+        force_refresh: Re-create even if output file exists.
+
+    Returns:
+        Path to the written 1280x720 PNG before/after composite image.
+    """
+    orig_path = Path(original_thumbnail_path)
+    gen_path = Path(generated_thumbnail_path)
+
+    # 1. Input Validation
+    if not orig_path.exists():
+        logger.error(f"[BEFORE_AFTER_COMPOSITOR] Original thumbnail missing: {orig_path}")
+        raise FileNotFoundError(f"Original thumbnail does not exist: {orig_path}")
+
+    if not gen_path.exists():
+        logger.error(f"[BEFORE_AFTER_COMPOSITOR] Generated thumbnail missing: {gen_path}")
+        raise FileNotFoundError(f"Generated thumbnail does not exist: {gen_path}")
+
+    if not video_id or not video_id.strip():
+        raise ValueError("video_id must be a non-empty string")
+
+    # Optional reference template validation
+    ref_path = Path(reference_template_path) if reference_template_path else Path(DEFAULT_REFERENCE_TEMPLATE_PATH)
+    if reference_template_path and not ref_path.exists():
+        logger.error(f"[BEFORE_AFTER_COMPOSITOR] Reference template specified but missing: {ref_path}")
+        raise FileNotFoundError(f"Reference template does not exist: {ref_path}")
+
+    # Determine Output Directory & Path
+    out_dir = Path(output_dir) if output_dir else Path(DEFAULT_QA_DIR) / video_id
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_file = out_dir / f"{video_id}_before_after.png"
+
+    if out_file.exists() and not force_refresh:
+        logger.info(f"[BEFORE_AFTER_COMPOSITOR] Using cached output: {out_file}")
+        return out_file
+
+    logger.info(f"[BEFORE_AFTER_COMPOSITOR] Generating Before/After composite for video={video_id}")
+
+    # Record initial file modification times for source integrity check
+    orig_mtime_before = orig_path.stat().st_mtime
+    gen_mtime_before = gen_path.stat().st_mtime
+
+    # 2. Open & Load Source Images
+    try:
+        orig_img = Image.open(orig_path).convert("RGB")
+    except Exception as exc:
+        logger.error(f"[BEFORE_AFTER_COMPOSITOR] Failed to open original thumbnail {orig_path}: {exc}")
+        raise IOError(f"Failed to open original thumbnail {orig_path}: {exc}") from exc
+
+    try:
+        gen_img = Image.open(gen_path).convert("RGB")
+    except Exception as exc:
+        logger.error(f"[BEFORE_AFTER_COMPOSITOR] Failed to open generated thumbnail {gen_path}: {exc}")
+        raise IOError(f"Failed to open generated thumbnail {gen_path}: {exc}") from exc
+
+    # 3. Geometry & Layout Constants (Measured from docs/YT thumbnail sample before vs after.png)
+    CANVAS_WIDTH = 1280
+    CANVAS_HEIGHT = 720
+    PANEL_Y = 154
+    PANEL_WIDTH = 600
+    PANEL_HEIGHT = 352
+
+    LEFT_PANEL_X = 20
+    RIGHT_PANEL_X = 660
+
+    LABEL_Y = 538
+    LABEL_FONT_SIZE = 42
+    TEXT_COLOR = (45, 45, 45)
+    BORDER_COLOR = (180, 180, 180)
+    BORDER_WIDTH = 2
+
+    # 4. Crop & Fit Source Images into Panel Aspect Ratio
+    try:
+        left_fitted = _crop_to_fit(orig_img, (PANEL_WIDTH, PANEL_HEIGHT))
+        right_fitted = _crop_to_fit(gen_img, (PANEL_WIDTH, PANEL_HEIGHT))
+    except Exception as exc:
+        logger.error(f"[BEFORE_AFTER_COMPOSITOR] Image fitting failed: {exc}")
+        raise ValueError(f"Image fitting failed: {exc}") from exc
+
+    # 5. Build White Canvas & Composite Panels
+    canvas = Image.new("RGB", (CANVAS_WIDTH, CANVAS_HEIGHT), color=(255, 255, 255))
+    draw = ImageDraw.Draw(canvas)
+
+    # Paste left (Original) & right (Generated) panels
+    canvas.paste(left_fitted, (LEFT_PANEL_X, PANEL_Y))
+    canvas.paste(right_fitted, (RIGHT_PANEL_X, PANEL_Y))
+
+    # Draw Panel Borders
+    draw.rectangle(
+        [LEFT_PANEL_X, PANEL_Y, LEFT_PANEL_X + PANEL_WIDTH, PANEL_Y + PANEL_HEIGHT],
+        outline=BORDER_COLOR,
+        width=BORDER_WIDTH,
+    )
+    draw.rectangle(
+        [RIGHT_PANEL_X, PANEL_Y, RIGHT_PANEL_X + PANEL_WIDTH, PANEL_Y + PANEL_HEIGHT],
+        outline=BORDER_COLOR,
+        width=BORDER_WIDTH,
+    )
+
+    # 6. Load Typography Font
+    font = None
+    for font_name in ["arialbd.ttf", "arial.ttf", "calibrib.ttf", "segoeuib.ttf", "DejaVuSans-Bold.ttf"]:
+        try:
+            font = ImageFont.truetype(font_name, LABEL_FONT_SIZE)
+            break
+        except Exception:
+            continue
+
+    if font is None:
+        logger.warning("[BEFORE_AFTER_COMPOSITOR] TrueType font not found, falling back to default font")
+        font = ImageFont.load_default()
+
+    # 7. Render "BEFORE" & "AFTER" Labels Centered Below Each Panel
+    # BEFORE Label (centered at LEFT_PANEL_X + PANEL_WIDTH // 2 = 320)
+    b_bbox = font.getbbox("BEFORE")
+    b_width = b_bbox[2] - b_bbox[0]
+    left_center = LEFT_PANEL_X + (PANEL_WIDTH // 2)
+    b_x = left_center - (b_width // 2)
+    draw.text((b_x, LABEL_Y), "BEFORE", fill=TEXT_COLOR, font=font)
+
+    # AFTER Label (centered at RIGHT_PANEL_X + PANEL_WIDTH // 2 = 960)
+    a_bbox = font.getbbox("AFTER")
+    a_width = a_bbox[2] - a_bbox[0]
+    right_center = RIGHT_PANEL_X + (PANEL_WIDTH // 2)
+    a_x = right_center - (a_width // 2)
+    draw.text((a_x, LABEL_Y), "AFTER", fill=TEXT_COLOR, font=font)
+
+    # 8. Atomic Output Save
+    tmp_out = out_dir / f"{video_id}_before_after_tmp.png"
+    try:
+        canvas.save(tmp_out, format="PNG")
+        if out_file.exists():
+            out_file.unlink()
+        tmp_out.rename(out_file)
+    except Exception as exc:
+        if tmp_out.exists():
+            tmp_out.unlink()
+        logger.error(f"[BEFORE_AFTER_COMPOSITOR] Failed to save output image {out_file}: {exc}")
+        raise IOError(f"Failed to save output image {out_file}: {exc}") from exc
+
+    # 9. Verify Source Integrity (Sources must remain untouched)
+    if orig_path.stat().st_mtime != orig_mtime_before or gen_path.stat().st_mtime != gen_mtime_before:
+        logger.error("[BEFORE_AFTER_COMPOSITOR] Source image was modified during composition!")
+        raise RuntimeError("Source image modification detected during before/after composition")
+
+    logger.info(f"[BEFORE_AFTER_COMPOSITOR] Successfully created before/after composite: {out_file} (1280x720)")
+    return out_file

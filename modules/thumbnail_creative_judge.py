@@ -62,19 +62,17 @@ from modules.models import (
 from modules.qwen_thumbnail_prompt import check_ollama_availability
 
 # ---------------------------------------------------------------------------
-# Logging configuration
-# ---------------------------------------------------------------------------
-try:
-    CREATIVE_JUDGE_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
-    logger.add(
-        str(CREATIVE_JUDGE_LOG_PATH),
-        rotation="10 MB",
-        retention="30 days",
-        level="DEBUG",
-        filter=lambda record: "creative_judge" in record["name"] or "thumbnail_creative_judge" in record["file"].name,
-    )
-except Exception:
-    pass
+from modules.logging_config import setup_process_safe_logger
+
+# Configure process-safe logger sink
+setup_process_safe_logger(
+    CREATIVE_JUDGE_LOG_PATH,
+    sink_key="thumbnail_creative_judge",
+    rotation="10 MB",
+    retention="30 days",
+    level="DEBUG",
+    filter_fn=lambda record: "creative_judge" in record["name"] or "thumbnail_creative_judge" in record["file"].name,
+)
 
 
 def _encode_image_for_vision(image_path: Path, max_dim: int = 800) -> str:

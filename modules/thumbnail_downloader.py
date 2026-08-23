@@ -92,14 +92,15 @@ def _configure_logger() -> None:
     Idempotent across repeated imports.  Rotation at 10 MB, 30-day
     retention, async-safe enqueue mode.
     """
-    LOG_DIR.mkdir(parents=True, exist_ok=True)
-    logger.add(
-        str(MODULE3_LOG_PATH),
+    from modules.logging_config import setup_process_safe_logger
+
+    setup_process_safe_logger(
+        MODULE3_LOG_PATH,
+        sink_key="thumbnail_downloader",
         rotation="10 MB",
         retention="30 days",
-        format=_LOG_FORMAT,
         level="DEBUG",
-        enqueue=True,
+        format_str=_LOG_FORMAT,
     )
 
 

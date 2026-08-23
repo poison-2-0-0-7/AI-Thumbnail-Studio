@@ -51,6 +51,8 @@ from modules.config import (
     STRATEGY_GEMINI_TARGETED_REFERENCE,
     STRATEGY_NATIVE_COMPOSITOR,
 )
+from modules.before_after_compositor import compose_before_after
+from modules.youtube_home_mockup import create_youtube_home_mockup
 from modules.canvas_contract import normalize_candidate_canvas, validate_canvas_contract
 from modules.gemini_account_router import get_global_account_router
 from modules.gemini_asset_selector import select_assets_for_upload
@@ -84,17 +86,17 @@ from modules.thumbnail_creative_judge import (
 )
 from modules.thumbnail_qa_checker import run_thumbnail_qa
 
-# Configure dedicated controller log
-try:
-    logger.add(
-        str(CONTROLLER_LOG_PATH),
-        rotation="10 MB",
-        retention="30 days",
-        level="DEBUG",
-        filter=lambda record: "controller" in record["name"] or "thumbnail_generation_controller" in record["file"].name,
-    )
-except Exception:
-    pass
+from modules.logging_config import setup_process_safe_logger
+
+# Configure process-safe logger sink
+setup_process_safe_logger(
+    CONTROLLER_LOG_PATH,
+    sink_key="thumbnail_generation_controller",
+    rotation="10 MB",
+    retention="30 days",
+    level="DEBUG",
+    filter_fn=lambda record: "controller" in record["name"] or "thumbnail_generation_controller" in record["file"].name,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -829,6 +831,42 @@ def run_controlled_generation(
                 action, reason = decide_controller_action(1, max_attempts, cached_qa, failures, creative_report=cached_creative)
 
                 if action in ("ACCEPT", "ACCEPT_REVIEW"):
+                    # Resolve cached Before/After image path (check disk or compose if missing)
+                    cached_ba_path: Optional[str] = None
+                    cached_ba_file = vid_attempts_qa_dir / f"{clean_vid}_before_after.png"
+                    if cached_ba_file.exists() and cached_ba_file.is_file():
+                        cached_ba_path = str(cached_ba_file.resolve())
+                    elif final_output_image_path.exists() and src_thumb_path.exists():
+                        try:
+                            ba_p = compose_before_after(
+                                original_thumbnail_path=src_thumb_path,
+                                generated_thumbnail_path=final_output_image_path,
+                                video_id=clean_vid,
+                                output_dir=vid_attempts_qa_dir,
+                                force_refresh=False,
+                            )
+                            cached_ba_path = str(ba_p.resolve())
+                        except Exception as exc:
+                            logger.warning(f"Failed to resolve cached Before/After composite for video_id={clean_vid}: {exc}")
+
+                    # Resolve cached YouTube homepage mockup path (check disk or generate if missing)
+                    cached_ym_path: Optional[str] = None
+                    cached_ym_file = vid_attempts_qa_dir / f"{clean_vid}_youtube_mockup.png"
+                    if cached_ym_file.exists() and cached_ym_file.is_file():
+                        cached_ym_path = str(cached_ym_file.resolve())
+                    elif final_output_image_path.exists() and base_pkg and base_pkg.video_title:
+                        try:
+                            ym_p = create_youtube_home_mockup(
+                                generated_thumbnail_path=final_output_image_path,
+                                video_title=base_pkg.video_title,
+                                video_id=clean_vid,
+                                output_dir=vid_attempts_qa_dir,
+                                force_refresh=False,
+                            )
+                            cached_ym_path = str(ym_p.resolve())
+                        except Exception as exc:
+                            logger.warning(f"Failed to resolve cached YouTube mockup for video_id={clean_vid}: {exc}")
+
                     rec = GenerationAttemptRecord(
                         attempt_number=1,
                         prompt_package_path=str(base_pkg_path),
@@ -858,6 +896,8 @@ def run_controlled_generation(
                         final_creative_decision=cached_creative.decision if cached_creative else None,
                         final_design_type=cached_creative.thumbnail_design_type if cached_creative else None,
                         final_image_path=str(final_output_image_path),
+                        before_after_image_path=cached_ba_path,
+                        youtube_mockup_image_path=cached_ym_path,
                         attempts=[rec],
                         summary_reason=f"Cached output accepted: {reason}",
                         completed_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
@@ -1257,6 +1297,42 @@ def run_controlled_generation(
     else:
         logger.warning("No successful current-run candidate selected (Attempt {att} action={act}, qa_status={qa_stat}). Final output image will NOT be persisted.", att=selected_att_num, act=selected_rec.action_taken, qa_stat=selected_rec.qa_status)
 
+    # Phase N.5: Invoke Before/After Thumbnail Compositor ONLY if selected candidate is successful and image exists
+    before_after_out_path: Optional[str] = None
+    if is_successful_candidate and final_output_image_path.exists() and src_thumb_path.exists():
+        try:
+            ba_path = compose_before_after(
+                original_thumbnail_path=src_thumb_path,
+                generated_thumbnail_path=final_output_image_path,
+                video_id=clean_vid,
+                output_dir=vid_attempts_qa_dir,
+                force_refresh=True,
+            )
+            before_after_out_path = str(ba_path)
+            logger.info(f"[BEFORE_AFTER_INTEGRATION] Successfully created Before/After composite: {ba_path}")
+        except Exception as exc:
+            logger.error(f"[BEFORE_AFTER_INTEGRATION] Failed to create Before/After composite for video_id={clean_vid}: {exc}")
+    else:
+        logger.info(f"[BEFORE_AFTER_INTEGRATION] Before/After composite skipped for video_id={clean_vid} (success={is_successful_candidate})")
+
+    # Phase N.7: Invoke YouTube Home Screen Mockup ONLY if selected candidate is successful and image exists
+    youtube_mockup_out_path: Optional[str] = None
+    if is_successful_candidate and final_output_image_path.exists() and base_pkg and base_pkg.video_title:
+        try:
+            ym_path = create_youtube_home_mockup(
+                generated_thumbnail_path=final_output_image_path,
+                video_title=base_pkg.video_title,
+                video_id=clean_vid,
+                output_dir=vid_attempts_qa_dir,
+                force_refresh=True,
+            )
+            youtube_mockup_out_path = str(ym_path)
+            logger.info(f"[YOUTUBE_MOCKUP_INTEGRATION] Successfully created YouTube Home Screen Mockup: {ym_path}")
+        except Exception as exc:
+            logger.error(f"[YOUTUBE_MOCKUP_INTEGRATION] Failed to create YouTube Home Screen Mockup for video_id={clean_vid}: {exc}")
+    else:
+        logger.info(f"[YOUTUBE_MOCKUP_INTEGRATION] YouTube Home Screen Mockup skipped for video_id={clean_vid} (success={is_successful_candidate})")
+
     # Copy selected attempt QA reports to top-level qa directory
     selected_qa_dir = vid_attempts_qa_dir / f"attempt_{selected_att_num:03d}"
     if (selected_qa_dir / "qa_report.json").exists():
@@ -1292,6 +1368,8 @@ def run_controlled_generation(
         final_creative_decision=selected_rec.creative_decision,
         final_design_type=selected_rec.thumbnail_design_type,
         final_image_path=str(final_output_image_path),
+        before_after_image_path=before_after_out_path,
+        youtube_mockup_image_path=youtube_mockup_out_path,
         attempts=attempts_records,
         summary_reason=final_reason,
         completed_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),

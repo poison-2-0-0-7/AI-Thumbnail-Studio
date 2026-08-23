@@ -1,9 +1,44 @@
 # ============================================================
-# AI Thumbnail Studio — Git Ignore Policy
+# AI Thumbnail Studio (TAI) — Production Git Ignore Policy
 # ============================================================
 
 # ------------------------------------------------------------
-# Python / Bytecode / Cache
+# 1. Environment & Secrets & Credentials (NEVER COMMIT)
+# ------------------------------------------------------------
+.env
+.env.*
+!.env.example
+
+credentials*
+secrets*
+*secret*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# OAuth & Authentication Tokens
+*_token.json
+*token*.json
+gmail_token.json
+credentials.json
+client_secret.json
+
+# ------------------------------------------------------------
+# 2. Browser Profiles & Persistent Session State (NEVER COMMIT)
+# ------------------------------------------------------------
+data/browser_profiles/
+data/browser_profile/
+data/gemini_automation_debug/
+browser_profiles/
+SingletonLock
+SingletonCookie
+SingletonSocket
+*Lock
+*Cookie
+
+# ------------------------------------------------------------
+# 3. Python Bytecode, Virtualenvs & Cache
 # ------------------------------------------------------------
 __pycache__/
 *.py[cod]
@@ -20,62 +55,33 @@ __pycache__/
 .coverage.*
 htmlcov/
 coverage.xml
-*.cover
-*.py,cover
 
-# ------------------------------------------------------------
-# Virtual Environments
-# ------------------------------------------------------------
 .venv/
 venv/
 env/
 ENV/
 
 # ------------------------------------------------------------
-# Environment / Secrets / Credentials
+# 4. TAI Generated Setup State & Logs
 # ------------------------------------------------------------
-.env
-.env.*
-!.env.example
-*.secret
-*.key
-*.pem
-*.p12
-*.pfx
-
-# API keys / credentials
-credentials.json
-client_secret.json
-token.json
-secrets.json
-
-# ------------------------------------------------------------
-# Logs
-# ------------------------------------------------------------
-*.log
+data/setup_state.json
+data/setup_state.*
+setup.log
 logs/
 data/logs/
+*.log
 
 # ------------------------------------------------------------
-# OS / System Junk / IDEs
+# 5. TAI Local Runtime Data & User Databases (NEVER COMMIT)
 # ------------------------------------------------------------
-.DS_Store
-Thumbs.db
-desktop.ini
-$RECYCLE.BIN/
-*.lnk
+data/creators.csv
+data/creators.csv.lock
+data/*.db
+data/*.sqlite
+data/*.json
+data/*.lock
+!data/assets/**
 
-.vscode/
-.idea/
-*.code-workspace
-
-.pyright/
-.pyrightconfig
-
-# ------------------------------------------------------------
-# TAI Runtime Data & Generated Media
-# ------------------------------------------------------------
-# Runtime generated thumbnails & extracted frame assets
 data/generated_thumbnails/
 data/extracted_assets/
 data/compositions/
@@ -83,33 +89,34 @@ data/thumbnails/
 data/metadata/
 data/prompt_packages/
 data/qa/
+data/prospect_qa/
 data/experiments/
 data/analysis/
 data/redesign_strategies/
 data/gemini_creative_experiment/
+data/benchmark_data/
+data/retry_acceptance_data/
+data/results_bot_real_test/
+data/scratch_*
+data/cache/
+data/debug/
 
 # ------------------------------------------------------------
-# Gemini Browser Automation & Chrome Profiles
+# 6. Temporary Diagnostics, Scratch Scripts & Outputs
 # ------------------------------------------------------------
-# Persistent Chrome profiles, session state, cookies & databases
-data/browser_profile/
-data/browser_profiles/
-data/gemini_automation_debug/
-
-# Playwright artifacts
-test-results/
-playwright-report/
-blob-report/
-playwright/.cache/
-
-# ------------------------------------------------------------
-# Creator & Lead Data (Private)
-# ------------------------------------------------------------
-data/creators.csv
-data/creators.csv.lock
+scratch/
+output/
+tmp/
+temp/
+test_output/
+test_outputs/
+dummy.csv*
+tmp_*
+AUDIT/
+temp_bench/
 
 # ------------------------------------------------------------
-# Local ML Models & Cache Weights
+# 7. Local ML Models & Cache Weights
 # ------------------------------------------------------------
 data/models/
 models/
@@ -125,60 +132,28 @@ data/ollama/
 *.gguf
 
 # ------------------------------------------------------------
-# Temporary Diagnostics / Scratch Experiment Results
+# 8. OS / IDE / System Junk
 # ------------------------------------------------------------
-scratch/w3_results/
-scratch/w4_results/
-scratch/w9_results/
-scratch/w9_1_verification/
-output/phase*/
+.DS_Store
+Thumbs.db
+desktop.ini
+$RECYCLE.BIN/
+*.lnk
 
-# Temporary test outputs
-test_output/
-test_outputs/
-tmp/
-temp/
+.vscode/
+.idea/
+*.code-workspace
 
 # ------------------------------------------------------------
-# Build & Archives
+# 9. Node / Frontend / Build Artifacts
 # ------------------------------------------------------------
+node_modules/
 build/
 dist/
 *.egg-info/
 .eggs/
-
-pip-wheel-metadata/
-
 *.zip
 *.7z
 *.rar
 *.tar
 *.gz
-
-# ------------------------------------------------------------
-# Node / Frontend Artifacts
-# ------------------------------------------------------------
-node_modules/
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-
-# ------------------------------------------------------------
-# Temporary AI / Prompt Output Dumps
-# ------------------------------------------------------------
-*_output.txt
-*_response.txt
-*_debug.txt
-
-# ------------------------------------------------------------
-# Local Configuration Overrides
-# ------------------------------------------------------------
-config.local.py
-config.local.json
-settings.local.json
-
-# ------------------------------------------------------------
-# Git Temporary Files
-# ------------------------------------------------------------
-*.orig

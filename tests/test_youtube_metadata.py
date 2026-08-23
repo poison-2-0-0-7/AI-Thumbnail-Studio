@@ -40,7 +40,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from modules.models import VideoMetadata  # noqa: E402
+from modules.models import ChannelMetadata, VideoMetadata  # noqa: E402
 from modules.youtube_metadata import (  # noqa: E402
 
     CacheError,
@@ -994,3 +994,155 @@ class TestProcessVideoCacheRecovery:
         # Should have recovered via fresh fetch
         assert result.status == "success"
         mock_fetch.assert_called_once()
+
+
+# ---------------------------------------------------------------------------
+# Phase M2.1 — ChannelMetadata Extension Tests
+# ---------------------------------------------------------------------------
+
+
+class TestChannelMetadataExtension:
+    """Comprehensive unit tests for Module 2 Channel Metadata Extension."""
+
+    def test_01_channel_metadata_model_validation(self) -> None:
+        """1. Verify ChannelMetadata Pydantic model validation."""
+        c = ChannelMetadata(
+            channel_id="UCHpyuZr94fqLTeLBGmEM0GA",
+            channel_name="Spurthi Vlogs",
+            channel_handle="@spurthivlogs3037",
+            subscriber_count=175000,
+            uploads_playlist_id="UUhpyuZr94fqLTeLBGmEM0GA",
+        )
+        assert c.channel_id == "UCHpyuZr94fqLTeLBGmEM0GA"
+        assert c.channel_name == "Spurthi Vlogs"
+        assert c.subscriber_count == 175000
+        assert c.uploads_playlist_id == "UUhpyuZr94fqLTeLBGmEM0GA"
+
+    def test_02_channel_metadata_empty_id_raises_error(self) -> None:
+        """Verify empty channel_id or channel_name raises ValueError."""
+        with pytest.raises(ValueError, match="channel_id and channel_name must not be empty"):
+            ChannelMetadata(channel_id="  ", channel_name="Valid Name")
+
+    def test_03_channel_metadata_parsed_from_yt_dlp(self) -> None:
+        """2-12. Verify channel fields parsed from raw yt-dlp info dict."""
+        raw_info = _make_ydl_info(
+            channel_id="UCuAXFkgsw1L7xaCfnd5JJOw",
+            channel="Rick Astley Official",
+            uploader_id="@RickAstleyYT",
+            channel_description="Official YouTube channel for Rick Astley",
+            channel_follower_count=4500000,
+            channel_view_count=2000000000,
+            channel_video_count=120,
+            country="GB",
+            channel_upload_date="20091025",
+            thumbnails=[{"url": "https://yt3.googleusercontent.com/avatar_rick.jpg"}],
+        )
+
+        v_meta = _parse_yt_dlp_info(raw_info, VALID_URL_FULL)
+
+        assert v_meta.status == "success"
+        assert v_meta.channel_metadata is not None
+        c_meta = v_meta.channel_metadata
+
+        assert c_meta.channel_id == "UCuAXFkgsw1L7xaCfnd5JJOw"
+        assert c_meta.channel_name == "Rick Astley Official"
+        assert c_meta.channel_handle == "@RickAstleyYT"
+        assert c_meta.channel_description == "Official YouTube channel for Rick Astley"
+        assert c_meta.subscriber_count == 4500000
+        assert c_meta.total_view_count == 2000000000
+        assert c_meta.video_count == 120
+        assert c_meta.country == "GB"
+        assert c_meta.published_at == "20091025"
+        assert c_meta.profile_image_url == "https://yt3.googleusercontent.com/avatar_rick.jpg"
+        assert c_meta.uploads_playlist_id == "UUuAXFkgsw1L7xaCfnd5JJOw"
+
+    def test_13_channel_belongs_to_current_video(self) -> None:
+        """13. Verify extracted channel_metadata matches the current video's uploader and channel_id."""
+        raw_info = _make_ydl_info(
+            id="specific_vid_123",
+            channel_id="UC_SPECIFIC_CHANNEL_ID",
+            channel="Specific Channel Name",
+        )
+        v_meta = _parse_yt_dlp_info(raw_info, "https://youtu.be/specific_vid_123")
+
+        assert v_meta.channel_id == "UC_SPECIFIC_CHANNEL_ID"
+        assert v_meta.channel_metadata is not None
+        assert v_meta.channel_metadata.channel_id == "UC_SPECIFIC_CHANNEL_ID"
+        assert v_meta.channel_metadata.channel_name == "Specific Channel Name"
+
+    def test_14_missing_optional_channel_fields(self) -> None:
+        """14. Missing optional channel fields default cleanly to None."""
+        raw_info = _make_ydl_info(
+            channel_id="UC_MINIMAL_ID",
+            channel="Minimal Channel",
+            uploader_id=None,
+            channel_follower_count=None,
+        )
+        v_meta = _parse_yt_dlp_info(raw_info, VALID_URL_FULL)
+
+        assert v_meta.channel_metadata is not None
+        assert v_meta.channel_metadata.channel_id == "UC_MINIMAL_ID"
+        assert v_meta.channel_metadata.channel_name == "Minimal Channel"
+        assert v_meta.channel_metadata.subscriber_count is None
+        assert v_meta.channel_metadata.channel_description is None
+
+    def test_15_channel_metadata_failure_preserves_video_metadata(self) -> None:
+        """15. Failure in _extract_channel_metadata returns channel_metadata=None while video metadata succeeds."""
+        with patch("modules.youtube_metadata._extract_channel_metadata", return_value=None):
+            raw_info = _make_ydl_info()
+            v_meta = _parse_yt_dlp_info(raw_info, VALID_URL_FULL)
+
+            assert v_meta.status == "success"
+            assert v_meta.video_id == VALID_VIDEO_ID
+            assert v_meta.channel_metadata is None
+
+    def test_16_malformed_channel_response_handled_gracefully(self) -> None:
+        """16. Malformed channel info (e.g. invalid subscriber count string) is coerced or returns None safely."""
+        raw_info = _make_ydl_info(
+            channel_id="UC_BAD_INFO",
+            channel="Bad Info Channel",
+            channel_follower_count="INVALID_COUNT_STRING",
+        )
+        v_meta = _parse_yt_dlp_info(raw_info, VALID_URL_FULL)
+
+        assert v_meta.status == "success"
+        assert v_meta.channel_metadata is not None
+        assert v_meta.channel_metadata.subscriber_count is None
+
+    def test_17_backward_compatibility_video_metadata(self) -> None:
+        """17. Verify VideoMetadata without channel_metadata remains 100% backward compatible."""
+        v_meta = VideoMetadata(
+            video_id="compat_test_01",
+            title="Backward Compatibility Title",
+            uploader="Old Uploader",
+            uploader_id="@old",
+            channel_id="UC_OLD_ID",
+        )
+
+        assert v_meta.status == "success"
+        assert v_meta.channel_metadata is None
+
+    def test_18_video_metadata_serialization_roundtrip(self) -> None:
+        """18. Verify JSON serialization roundtrip with channel_metadata."""
+        c = ChannelMetadata(
+            channel_id="UC_SER_123",
+            channel_name="Ser Channel",
+            subscriber_count=50000,
+        )
+        v1 = VideoMetadata(
+            video_id="ser_test_01",
+            title="Ser Title",
+            uploader="Ser Channel",
+            uploader_id="@ser",
+            channel_id="UC_SER_123",
+            channel_metadata=c,
+        )
+
+        json_str = v1.model_dump_json()
+        v2 = VideoMetadata.model_validate_json(json_str)
+
+        assert v2.video_id == "ser_test_01"
+        assert v2.channel_metadata is not None
+        assert v2.channel_metadata.channel_id == "UC_SER_123"
+        assert v2.channel_metadata.subscriber_count == 50000
+

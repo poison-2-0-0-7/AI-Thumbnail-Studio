@@ -79,7 +79,7 @@ from youtube_transcript_api import (
 from youtube_transcript_api import VideoUnavailable as TranscriptVideoUnavailable
 
 from modules.csv_reader import Creator
-from modules.models import VideoMetadata
+from modules.models import ChannelMetadata, VideoMetadata
 
 
 
@@ -214,17 +214,15 @@ def _configure_logger() -> None:
     before adding a duplicate.  Rotation happens at 10 MB; 30 days of
     logs are retained.
     """
-    _LOG_DIR.mkdir(parents=True, exist_ok=True)
-    # Remove the default stderr sink (index 0) only once at module load.
-    # We re-add it so that stderr still works; caller can suppress it
-    # by removing sink 0 after importing this module.
-    logger.add(
-        str(_LOG_FILE),
+    from modules.logging_config import setup_process_safe_logger
+
+    setup_process_safe_logger(
+        _LOG_FILE,
+        sink_key="youtube_metadata",
         rotation="10 MB",
         retention="30 days",
-        format=_LOG_FORMAT,
         level="DEBUG",
-        enqueue=True,  # process-safe async writes
+        format_str=_LOG_FORMAT,
     )
 
 
@@ -587,6 +585,83 @@ def _build_ydl_options() -> dict:
     return options
 
 
+def _extract_channel_metadata(info: dict) -> Optional[ChannelMetadata]:
+    """
+    Extract publicly available channel-level metadata from yt-dlp info dict if available.
+
+    Args:
+        info: Raw dict returned by ``yt_dlp.YoutubeDL.extract_info``.
+
+    Returns:
+        A :class:`ChannelMetadata` instance or ``None`` if channel data is incomplete or unavailable.
+    """
+    try:
+        cid = info.get("channel_id") or info.get("uploader_id")
+        cname = info.get("channel") or info.get("uploader")
+
+        if not cid or not cname or not str(cid).strip() or not str(cname).strip():
+            return None
+
+        clean_cid = str(cid).strip()
+        clean_cname = str(cname).strip()
+
+        # Derive uploads playlist ID if channel_id starts with 'UC'
+        uploads_playlist_id = None
+        if clean_cid.startswith("UC"):
+            uploads_playlist_id = "UU" + clean_cid[2:]
+        elif info.get("playlist_id"):
+            uploads_playlist_id = str(info.get("playlist_id"))
+
+        # Locate profile avatar image from info.get("thumbnails")
+        profile_img = None
+        thumbs = info.get("thumbnails")
+        if isinstance(thumbs, list) and thumbs:
+            for t in thumbs:
+                if isinstance(t, dict) and "url" in t:
+                    u = str(t["url"])
+                    if "googleusercontent" in u or "avatar" in u or "yt3" in u:
+                        profile_img = u
+                        break
+
+        sub_count = info.get("channel_follower_count")
+        if sub_count is not None:
+            try:
+                sub_count = int(sub_count)
+            except (ValueError, TypeError):
+                sub_count = None
+
+        total_views = info.get("channel_view_count")
+        if total_views is not None:
+            try:
+                total_views = int(total_views)
+            except (ValueError, TypeError):
+                total_views = None
+
+        video_count = info.get("channel_video_count") or info.get("playlist_count")
+        if video_count is not None:
+            try:
+                video_count = int(video_count)
+            except (ValueError, TypeError):
+                video_count = None
+
+        return ChannelMetadata(
+            channel_id=clean_cid,
+            channel_name=clean_cname,
+            channel_handle=info.get("uploader_id"),
+            channel_description=info.get("channel_description") or info.get("uploader_description"),
+            subscriber_count=sub_count,
+            total_view_count=total_views,
+            video_count=video_count,
+            country=info.get("country"),
+            published_at=info.get("channel_upload_date") or info.get("modified_date"),
+            profile_image_url=profile_img,
+            uploads_playlist_id=uploads_playlist_id,
+        )
+    except Exception as exc:
+        logger.debug("Failed to construct ChannelMetadata: {exc}", exc=str(exc))
+        return None
+
+
 def _parse_yt_dlp_info(info: dict, url: str) -> VideoMetadata:
     """
     Convert a raw yt-dlp info dict into a :class:`VideoMetadata`.
@@ -618,6 +693,7 @@ def _parse_yt_dlp_info(info: dict, url: str) -> VideoMetadata:
         raise MetadataExtractionError(f"yt-dlp returned no uploader for {url!r}")
 
     raw_date: Optional[str] = info.get("upload_date")
+    channel_meta = _extract_channel_metadata(info)
 
     return VideoMetadata(
         video_id=video_id,
@@ -635,6 +711,7 @@ def _parse_yt_dlp_info(info: dict, url: str) -> VideoMetadata:
         tags=info.get("tags") or [],
         language=info.get("language"),
         transcript=None,
+        channel_metadata=channel_meta,
         status="success",
     )
 

@@ -23,10 +23,12 @@ Guarantees:
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import datetime
 import os
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Union
@@ -56,12 +58,17 @@ from modules.gemini_asset_selector import (
 )
 from modules.models import AssetManifest, ExtractedAsset, GeminiPromptPackage
 
-# Configure logger sink
-try:
-    GEMINI_AUTOMATION_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
-    logger.add(GEMINI_AUTOMATION_LOG_PATH, rotation="10 MB", level="DEBUG")
-except Exception:
-    pass
+from modules.logging_config import setup_process_safe_logger
+
+# Configure process-safe logger sink
+setup_process_safe_logger(
+    GEMINI_AUTOMATION_LOG_PATH,
+    sink_key="gemini_browser_automation",
+    rotation="10 MB",
+    retention="30 days",
+    level="DEBUG",
+    filter_fn=lambda record: "gemini" in record["name"] or "gemini" in record["file"].name,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -259,8 +266,6 @@ GENERATING_INDICATOR_SELECTORS: List[str] = [
     'thinking-overlay',
     'thinking-dots-animation',
     'div.thinking-container',
-    'div.response-container-header-processing-state',
-    'structured-content-container.processing-state-visible',
 ]
 
 # Selectors for generated images in model responses
@@ -844,6 +849,28 @@ def wait_for_generation_and_extract_image(
                 pc=poll_count,
             )
             break
+
+        # Early exit for non-generating response without image (e.g. text fallback/refusal)
+        if image_element is None and not is_generating and poll_count >= 2 and elapsed > 20.0:
+            try:
+                resp_elem = page.locator('model-response, message-content, div.response-container-content').first
+                if resp_elem.is_visible(timeout=500):
+                    resp_text = resp_elem.inner_text().strip()
+                    logger.warning("Gemini response completed without rendering an image artifact (text response: '{text}')", text=(resp_text[:100] + '...' if len(resp_text) > 100 else resp_text))
+                    
+                    lower_resp = resp_text.lower()
+                    refusal_keywords = [
+                        "cannot generate", "can't generate", "cannot create", "can't create",
+                        "cannot depict", "can't depict", "real people", "public figure",
+                        "safety policy", "policy", "guidelines", "unable to generate",
+                        "i'm unable to", "i am unable to", "not able to generate"
+                    ]
+                    if any(kw in lower_resp for kw in refusal_keywords):
+                        return False, None, f"GENERATION_REFUSED: Gemini policy refusal - {resp_text[:100]}"
+                    
+                    return False, None, f"Gemini completed response without generating an image: {resp_text[:80]}"
+            except Exception:
+                pass
 
         # Periodic progress logging every 30s
         if time.time() - last_log_time >= 30.0:
@@ -1477,6 +1504,38 @@ def _run_gemini_generation_attempt(
 
 
 
+def _run_in_isolated_thread(target_fn, *args, **kwargs):
+    """
+    Executes target_fn in a dedicated thread free of running asyncio event loops.
+    Prevents 'Playwright Sync API inside the asyncio loop' errors when invoked
+    from async or asyncio execution contexts.
+    """
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        loop = None
+
+    if loop is not None and loop.is_running():
+        result_holder = {}
+        exception_holder = {}
+
+        def worker():
+            try:
+                result_holder["res"] = target_fn(*args, **kwargs)
+            except Exception as exc:
+                exception_holder["exc"] = exc
+
+        thread = threading.Thread(target=worker, daemon=True)
+        thread.start()
+        thread.join()
+
+        if "exc" in exception_holder:
+            raise exception_holder["exc"]
+        return result_holder.get("res")
+    else:
+        return target_fn(*args, **kwargs)
+
+
 # ---------------------------------------------------------------------------
 # High-Level Automation Workflow API
 # ---------------------------------------------------------------------------
@@ -1500,14 +1559,50 @@ def generate_thumbnail_via_gemini_web(
 ) -> Tuple[bool, Optional[Path], str]:
     """
     Execute full standalone Gemini Web App thumbnail generation workflow with automatic retry.
-
-    Phase 7.2: Asset Strategy simplifies inputs. Default mode ("source_only") uploads only
-    the original thumbnail image and relies on Qwen blueprint text for Tier-1 preservation directives.
-    Targeted fallback mode ("targeted") uploads specific failing assets on Technical QA retries.
+    Safely isolates Playwright Sync API execution if called from an asyncio loop thread.
 
     Returns:
         (success, generated_image_path, status_or_error_message)
     """
+    return _run_in_isolated_thread(
+        _generate_thumbnail_via_gemini_web_internal,
+        thumbnail_path=thumbnail_path,
+        prompt_package_path=prompt_package_path,
+        output_image_path=output_image_path,
+        asset_manifest=asset_manifest,
+        assets_dir=assets_dir,
+        browser_profile_dir=browser_profile_dir,
+        debug_dir=debug_dir,
+        headless=headless,
+        minimize_window=minimize_window,
+        login_timeout_seconds=login_timeout_seconds,
+        generation_timeout_seconds=generation_timeout_seconds,
+        max_retries=max_retries,
+        retry_delay_seconds=retry_delay_seconds,
+        asset_reference_mode=asset_reference_mode,
+        targeted_asset_ids=targeted_asset_ids,
+        account_id=account_id,
+    )
+
+
+def _generate_thumbnail_via_gemini_web_internal(
+    thumbnail_path: Union[Path, str],
+    prompt_package_path: Union[Path, str],
+    output_image_path: Optional[Union[Path, str]] = None,
+    asset_manifest: Optional[AssetManifest] = None,
+    assets_dir: Path = DEFAULT_EXTRACTED_ASSETS_DIR,
+    browser_profile_dir: Path = DEFAULT_BROWSER_PROFILE_DIR,
+    debug_dir: Path = DEFAULT_GEMINI_DEBUG_DIR,
+    headless: bool = False,
+    minimize_window: bool = GEMINI_MINIMIZE_WINDOW,
+    login_timeout_seconds: float = GEMINI_LOGIN_TIMEOUT_SECONDS,
+    generation_timeout_seconds: float = GEMINI_GENERATION_TIMEOUT_SECONDS,
+    max_retries: int = GEMINI_MAX_RETRIES,
+    retry_delay_seconds: float = GEMINI_RETRY_DELAY_SECONDS,
+    asset_reference_mode: Optional[str] = None,
+    targeted_asset_ids: Optional[List[str]] = None,
+    account_id: str = "ACCOUNT_1",
+) -> Tuple[bool, Optional[Path], str]:
     thumb_p = Path(thumbnail_path)
     prompt_pkg_p = Path(prompt_package_path)
 

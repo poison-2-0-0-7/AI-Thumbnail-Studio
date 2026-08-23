@@ -9,6 +9,15 @@ setup(
     entry_points={
         "console_scripts": [
             "tai = modules.cli:main",
+            "tai--1 = modules.cli:main",
+            "tai--2 = modules.cli:main",
+            "tai--3 = modules.cli:main",
+            "tai--4 = modules.cli:main",
+            "tai--5 = modules.cli:main",
+            "tai--10 = modules.cli:main",
+            "tai--20 = modules.cli:main",
+            "tai--50 = modules.cli:main",
+            "tai--100 = modules.cli:main",
         ],
     },
 )

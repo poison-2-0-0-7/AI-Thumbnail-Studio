@@ -19,8 +19,10 @@ from modules.cli import main as cli_main
 from modules.csv_reader import Creator
 from modules.models import (
     ControllerExecutionResult,
+    EmailDraftResult,
     GeminiPromptPackage,
     GenerationAttemptRecord,
+    PersonalizedMessageResult,
     ThumbnailData,
     VideoMetadata,
 )
@@ -30,6 +32,15 @@ from modules.pipeline import PipelineSummary, VideoResult, run_pipeline
 def make_mock_controller_result(vid: str, success: bool, out_path: Path, msg: str = "OK") -> ControllerExecutionResult:
     final_status = "ACCEPT" if success else "FAIL"
     action = "ACCEPT" if success else "STOP_FAIL"
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDRfake")
+
+    ba_path = out_path.parent / f"{vid}_before_after.png"
+    ba_path.write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDRfake_ba")
+
+    yt_path = out_path.parent / f"{vid}_youtube_mockup.png"
+    yt_path.write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDRfake_yt")
+
     rec = GenerationAttemptRecord(
         attempt_number=1,
         prompt_package_path="pkg.json",
@@ -49,9 +60,40 @@ def make_mock_controller_result(vid: str, success: bool, out_path: Path, msg: st
         final_score=90.0 if success else 40.0,
         final_qa_status="PASS" if success else "FAIL",
         final_image_path=str(out_path),
+        before_after_image_path=str(ba_path),
+        youtube_mockup_image_path=str(yt_path),
         attempts=[rec],
         summary_reason=msg,
         completed_at="2026-08-14T00:00:00Z",
+    )
+
+
+def make_mock_personalized_message(vid: str, email: str, title: str) -> PersonalizedMessageResult:
+    return PersonalizedMessageResult(
+        video_id=vid,
+        email=email,
+        uploader="Channel",
+        video_title=title,
+        status="SUCCESS",
+        subject_line=f"Quick thumbnail idea for {title}",
+        message_body="Test outreach message body\n\nBest,\nAfsar\nAI Thumbnail Studio\nPortfolio: https://drive.google.com/drive/folders/1Y38v9rz3R0rZm_J7GSl0SneZZSkYkQn1",
+        personalization_signals_used=["creator_name", "video_title"],
+        created_at="2026-08-14T00:00:00Z",
+    )
+
+
+def make_mock_email_draft_result(vid: str, email: str) -> EmailDraftResult:
+    return EmailDraftResult(
+        video_id=vid,
+        recipient_email=email,
+        subject_line="Quick thumbnail idea for Video",
+        status="SUCCESS",
+        draft_id=f"draft-{vid}",
+        generated_thumbnail_attached=True,
+        original_thumbnail_attached=False,
+        before_after_attached=True,
+        youtube_mockup_attached=True,
+        created_at="2026-08-14T00:00:00Z",
     )
 
 
@@ -142,23 +184,30 @@ def test_run_pipeline_success_all_stages(
     mock_prompt_package_2: GeminiPromptPackage,
     tmp_path: Path,
 ):
-    """Verify clean full-batch execution across M1 -> M2 -> M3 -> Qwen -> Gemini."""
+    """Verify clean full-batch execution across M1 -> M2 -> M3 -> Qwen -> Gemini -> N8 -> N9."""
     gen_p1 = tmp_path / "gen1.png"
     gen_p2 = tmp_path / "gen2.png"
     res1 = make_mock_controller_result("video_id_01", True, gen_p1)
     res2 = make_mock_controller_result("video_id_02", True, gen_p2)
+    msg1 = make_mock_personalized_message("video_id_01", sample_creators[0].email, mock_video_metadata_1.title)
+    msg2 = make_mock_personalized_message("video_id_02", sample_creators[1].email, mock_video_metadata_2.title)
+    draft1 = make_mock_email_draft_result("video_id_01", sample_creators[0].email)
+    draft2 = make_mock_email_draft_result("video_id_02", sample_creators[1].email)
 
     with patch("modules.pipeline.load_all_creators", return_value=sample_creators), \
          patch("modules.pipeline.process_video", side_effect=[mock_video_metadata_1, mock_video_metadata_2]), \
          patch("modules.pipeline.process_thumbnail", side_effect=[mock_thumbnail_data_1, mock_thumbnail_data_2]), \
          patch("modules.pipeline.process_qwen_prompt", side_effect=[mock_prompt_package_1, mock_prompt_package_2]), \
-         patch("modules.pipeline.run_controlled_generation", side_effect=[res1, res2]):
+         patch("modules.pipeline.run_controlled_generation", side_effect=[res1, res2]), \
+         patch("modules.pipeline.generate_personalized_message", side_effect=[msg1, msg2]), \
+         patch("modules.pipeline.create_titan_draft", side_effect=[draft1, draft2]):
 
         summary = run_pipeline(csv_path="dummy.csv", package_dir=tmp_path, generated_dir=tmp_path)
 
         assert summary.total_creators == 2
         assert summary.successful_creators == 2
         assert summary.failed_creators == 0
+        assert summary.total_drafts_created == 2
         assert len(summary.results) == 2
 
         r1, r2 = summary.results
@@ -168,10 +217,14 @@ def test_run_pipeline_success_all_stages(
         assert r1.m3_status is True
         assert r1.qwen_status is True
         assert r1.gemini_status is True
+        assert r1.n8_status is True
+        assert r1.n9_status is True
         assert r1.video_id == "video_id_01"
 
         assert r2.is_success is True
         assert r2.gemini_status is True
+        assert r2.n8_status is True
+        assert r2.n9_status is True
         assert r2.video_id == "video_id_02"
 
 
@@ -190,12 +243,16 @@ def test_run_pipeline_gemini_failure_isolation(
     gen_p2 = tmp_path / "gen2.png"
     res1 = make_mock_controller_result("video_id_01", False, gen_p1, msg="Generation timed out")
     res2 = make_mock_controller_result("video_id_02", True, gen_p2)
+    msg2 = make_mock_personalized_message("video_id_02", sample_creators[1].email, mock_video_metadata_2.title)
+    draft2 = make_mock_email_draft_result("video_id_02", sample_creators[1].email)
 
     with patch("modules.pipeline.load_all_creators", return_value=sample_creators), \
          patch("modules.pipeline.process_video", side_effect=[mock_video_metadata_1, mock_video_metadata_2]), \
          patch("modules.pipeline.process_thumbnail", side_effect=[mock_thumbnail_data_1, mock_thumbnail_data_2]), \
          patch("modules.pipeline.process_qwen_prompt", side_effect=[mock_prompt_package_1, mock_prompt_package_2]), \
-         patch("modules.pipeline.run_controlled_generation", side_effect=[res1, res2]):
+         patch("modules.pipeline.run_controlled_generation", side_effect=[res1, res2]), \
+         patch("modules.pipeline.generate_personalized_message", return_value=msg2), \
+         patch("modules.pipeline.create_titan_draft", return_value=draft2):
 
         summary = run_pipeline(csv_path="dummy.csv", package_dir=tmp_path, generated_dir=tmp_path)
 
@@ -231,12 +288,16 @@ def test_run_pipeline_m2_failure_isolation(
     )
     gen_p2 = tmp_path / "gen2.png"
     res2 = make_mock_controller_result("video_id_02", True, gen_p2)
+    msg2 = make_mock_personalized_message("video_id_02", sample_creators[1].email, mock_video_metadata_2.title)
+    draft2 = make_mock_email_draft_result("video_id_02", sample_creators[1].email)
 
     with patch("modules.pipeline.load_all_creators", return_value=sample_creators), \
          patch("modules.pipeline.process_video", side_effect=[error_meta, mock_video_metadata_2]), \
          patch("modules.pipeline.process_thumbnail", return_value=mock_thumbnail_data_2), \
          patch("modules.pipeline.process_qwen_prompt", return_value=mock_prompt_package_2), \
-         patch("modules.pipeline.run_controlled_generation", return_value=res2):
+         patch("modules.pipeline.run_controlled_generation", return_value=res2), \
+         patch("modules.pipeline.generate_personalized_message", return_value=msg2), \
+         patch("modules.pipeline.create_titan_draft", return_value=draft2):
 
         summary = run_pipeline(csv_path="dummy.csv", package_dir=tmp_path, generated_dir=tmp_path)
 
@@ -265,19 +326,47 @@ def test_run_pipeline_m3_failure_isolation(
     gen_p2 = tmp_path / "gen2.png"
     res2 = make_mock_controller_result("video_id_02", True, gen_p2)
 
+    def mock_thumb_func(vm, *args, **kwargs):
+        if getattr(vm, "video_id", None) == "video_id_01":
+            raise RuntimeError("404 Thumbnail not found")
+        return mock_thumbnail_data_2
+
+    def mock_msg_func(input_data=None, *args, **kwargs):
+        vid = input_data.video_id if input_data else "video_id_02"
+        email = input_data.email if input_data else sample_creators[1].email
+        title = input_data.video_metadata.title if (input_data and input_data.video_metadata) else "Title"
+        return make_mock_personalized_message(vid, email, title)
+
+    def mock_draft_func(input_data=None, *args, **kwargs):
+        vid = input_data.video_id if input_data else "video_id_02"
+        email = input_data.email if input_data else sample_creators[1].email
+        return make_mock_email_draft_result(vid, email)
+
     with patch("modules.pipeline.load_all_creators", return_value=sample_creators), \
          patch("modules.pipeline.process_video", side_effect=[mock_video_metadata_1, mock_video_metadata_2]), \
-         patch("modules.pipeline.process_thumbnail", side_effect=[RuntimeError("404 Thumbnail not found"), mock_thumbnail_data_2]), \
+         patch("modules.pipeline.process_thumbnail", side_effect=mock_thumb_func), \
          patch("modules.pipeline.process_qwen_prompt", return_value=mock_prompt_package_2), \
-         patch("modules.pipeline.run_controlled_generation", return_value=res2):
+         patch("modules.pipeline.run_controlled_generation", return_value=res2), \
+         patch("modules.pipeline.generate_personalized_message", side_effect=mock_msg_func), \
+         patch("modules.pipeline.create_titan_draft", side_effect=mock_draft_func):
 
-        summary = run_pipeline(csv_path="dummy.csv", package_dir=tmp_path, generated_dir=tmp_path)
+        summary = run_pipeline(
+            csv_path="dummy.csv",
+            package_dir=tmp_path,
+            generated_dir=tmp_path,
+            fetch_workers=1,
+            vision_workers=1,
+            gemini_workers=1,
+            outreach_workers=1,
+        )
 
         assert summary.total_creators == 2
         assert summary.successful_creators == 1
         assert summary.failed_creators == 1
 
-        r1, r2 = summary.results
+        r1 = next(r for r in summary.results if r.video_id == "video_id_01")
+        r2 = next(r for r in summary.results if r.video_id == "video_id_02")
+
         assert r1.is_success is False
         assert r1.failed_stage == "M3"
         assert "404" in r1.error_message
@@ -308,12 +397,22 @@ def test_run_pipeline_qwen_failure_isolation(
     )
     gen_p2 = tmp_path / "gen2.png"
     res2 = make_mock_controller_result("video_id_02", True, gen_p2)
+    msg2 = make_mock_personalized_message("video_id_02", sample_creators[1].email, mock_video_metadata_2.title)
+    draft2 = make_mock_email_draft_result("video_id_02", sample_creators[1].email)
+
+    def mock_qwen(tdata, *args, **kwargs):
+        vid = tdata.metadata.video_id if hasattr(tdata, "metadata") else getattr(tdata, "video_id", "")
+        if "01" in vid:
+            return error_pkg
+        return mock_prompt_package_2
 
     with patch("modules.pipeline.load_all_creators", return_value=sample_creators), \
-         patch("modules.pipeline.process_video", side_effect=[mock_video_metadata_1, mock_video_metadata_2]), \
-         patch("modules.pipeline.process_thumbnail", side_effect=[mock_thumbnail_data_1, mock_thumbnail_data_2]), \
-         patch("modules.pipeline.process_qwen_prompt", side_effect=[error_pkg, mock_prompt_package_2]), \
-         patch("modules.pipeline.run_controlled_generation", return_value=res2):
+         patch("modules.pipeline.process_video", side_effect=lambda c, **kw: mock_video_metadata_1 if "01" in c.video_url else mock_video_metadata_2), \
+         patch("modules.pipeline.process_thumbnail", side_effect=lambda v, **kw: mock_thumbnail_data_1 if "01" in v.video_id else mock_thumbnail_data_2), \
+         patch("modules.pipeline.process_qwen_prompt", side_effect=mock_qwen), \
+         patch("modules.pipeline.run_controlled_generation", return_value=res2), \
+         patch("modules.pipeline.generate_personalized_message", return_value=msg2), \
+         patch("modules.pipeline.create_titan_draft", return_value=draft2):
 
         summary = run_pipeline(csv_path="dummy.csv", package_dir=tmp_path, generated_dir=tmp_path)
 
@@ -339,12 +438,16 @@ def test_run_pipeline_video_id_filter(
     """Verify video_id_filter selects only the requested video ID."""
     gen_p2 = tmp_path / "gen2.png"
     res2 = make_mock_controller_result("video_id_02", True, gen_p2)
+    msg2 = make_mock_personalized_message("video_id_02", sample_creators[1].email, mock_video_metadata_2.title)
+    draft2 = make_mock_email_draft_result("video_id_02", sample_creators[1].email)
 
     with patch("modules.pipeline.load_all_creators", return_value=sample_creators), \
          patch("modules.pipeline.process_video", return_value=mock_video_metadata_2), \
          patch("modules.pipeline.process_thumbnail", return_value=mock_thumbnail_data_2), \
          patch("modules.pipeline.process_qwen_prompt", return_value=mock_prompt_package_2), \
-         patch("modules.pipeline.run_controlled_generation", return_value=res2):
+         patch("modules.pipeline.run_controlled_generation", return_value=res2), \
+         patch("modules.pipeline.generate_personalized_message", return_value=msg2), \
+         patch("modules.pipeline.create_titan_draft", return_value=draft2):
 
         summary = run_pipeline(
             csv_path="dummy.csv",
@@ -391,13 +494,17 @@ def test_run_pipeline_gemini_cache_and_force(
     img = Image.new("RGB", (1280, 720), color=(100, 100, 100))
     img.save(cached_img, format="PNG")
     res1 = make_mock_controller_result("video_id_01", True, cached_img)
+    msg1 = make_mock_personalized_message("video_id_01", sample_creators[0].email, mock_video_metadata_1.title)
+    draft1 = make_mock_email_draft_result("video_id_01", sample_creators[0].email)
 
     # 1. Non-force run -> run_controlled_generation handles caching
     with patch("modules.pipeline.load_all_creators", return_value=[sample_creators[0]]), \
          patch("modules.pipeline.process_video", return_value=mock_video_metadata_1), \
          patch("modules.pipeline.process_thumbnail", return_value=mock_thumbnail_data_1), \
          patch("modules.pipeline.process_qwen_prompt", return_value=mock_prompt_package_1), \
-         patch("modules.pipeline.run_controlled_generation", return_value=res1) as mock_ctrl:
+         patch("modules.pipeline.run_controlled_generation", return_value=res1) as mock_ctrl, \
+         patch("modules.pipeline.generate_personalized_message", return_value=msg1), \
+         patch("modules.pipeline.create_titan_draft", return_value=draft1):
 
         summary = run_pipeline(
             csv_path="dummy.csv",
@@ -416,7 +523,9 @@ def test_run_pipeline_gemini_cache_and_force(
          patch("modules.pipeline.process_video", return_value=mock_video_metadata_1), \
          patch("modules.pipeline.process_thumbnail", return_value=mock_thumbnail_data_1), \
          patch("modules.pipeline.process_qwen_prompt", return_value=mock_prompt_package_1), \
-         patch("modules.pipeline.run_controlled_generation", return_value=res1) as mock_ctrl:
+         patch("modules.pipeline.run_controlled_generation", return_value=res1) as mock_ctrl, \
+         patch("modules.pipeline.generate_personalized_message", return_value=msg1), \
+         patch("modules.pipeline.create_titan_draft", return_value=draft1):
 
         summary = run_pipeline(
             csv_path="dummy.csv",
@@ -463,17 +572,11 @@ def test_cli_doctor(capsys):
 
 
 def test_cli_default_no_args_runs_pipeline(sample_creators: list[Creator]):
-    """Verify bare `tai` (no arguments) automatically runs the production pipeline."""
-    mock_summary = PipelineSummary(total_creators=2, successful_creators=2, failed_creators=0)
-
-    with patch("modules.cli.run_pipeline", return_value=mock_summary) as mock_run:
+    """Verify bare `tai` (no arguments) automatically routes to Module 0B human prospecting."""
+    with patch("modules.module_0.prospect_0b.browser_session.launch_module0b_prospecting_session") as mock_0b:
         ret = cli_main([])
         assert ret == 0
-        mock_run.assert_called_once()
-        kwargs = mock_run.call_args.kwargs
-        assert kwargs["video_id_filter"] is None
-        assert kwargs["force_refresh"] is False
-        assert kwargs["dry_run"] is False
+        mock_0b.assert_called_once()
 
 
 def test_cli_forwarding_video_id():
@@ -548,12 +651,16 @@ def test_run_pipeline_controller_integration(
     thumb_p1.write_bytes(b"fake_thumbnail_data")
     mock_thumb_1 = ThumbnailData(metadata=mock_video_metadata_1, thumbnail_path=str(thumb_p1))
     ctrl_res = make_mock_controller_result("video_id_01", True, gen_p1)
+    msg1 = make_mock_personalized_message("video_id_01", sample_creators[0].email, mock_video_metadata_1.title)
+    draft1 = make_mock_email_draft_result("video_id_01", sample_creators[0].email)
 
     with patch("modules.pipeline.load_all_creators", return_value=[sample_creators[0]]), \
          patch("modules.pipeline.process_video", return_value=mock_video_metadata_1), \
          patch("modules.pipeline.process_thumbnail", return_value=mock_thumb_1), \
          patch("modules.pipeline.process_qwen_prompt", return_value=mock_prompt_package_1), \
-         patch("modules.pipeline.run_controlled_generation", return_value=ctrl_res) as mock_ctrl:
+         patch("modules.pipeline.run_controlled_generation", return_value=ctrl_res) as mock_ctrl, \
+         patch("modules.pipeline.generate_personalized_message", return_value=msg1), \
+         patch("modules.pipeline.create_titan_draft", return_value=draft1):
 
         summary = run_pipeline(
             csv_path="dummy.csv",

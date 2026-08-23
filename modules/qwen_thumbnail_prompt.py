@@ -52,6 +52,7 @@ from modules.config import (
     QWEN_LOG_PATH,
     QWEN_MIN_PROMPT_LENGTH,
     QWEN_MODEL_NAME,
+    QWEN_OLLAMA_SEMAPHORE,
     QWEN_PROMPT_VERSION,
     QWEN_REQUEST_TIMEOUT_SECONDS,
 )
@@ -70,14 +71,16 @@ from modules.models import (
     VisualChanges,
 )
 
-# ---------------------------------------------------------------------------
-# Logging configuration
-# ---------------------------------------------------------------------------
-try:
-    QWEN_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
-    logger.add(QWEN_LOG_PATH, rotation="10 MB", level="DEBUG")
-except Exception:
-    pass
+from modules.logging_config import setup_process_safe_logger
+
+# Configure process-safe logger sink
+setup_process_safe_logger(
+    QWEN_LOG_PATH,
+    sink_key="qwen_thumbnail_prompt",
+    rotation="10 MB",
+    retention="30 days",
+    level="DEBUG",
+)
 
 
 # ---------------------------------------------------------------------------
@@ -1673,16 +1676,19 @@ def generate_gemini_prompt(
 
     for attempt_idx in range(1, max_attempts + 1):
         try:
-            response = ollama.chat(
-                model=model_name,
-                messages=messages,
-                format=format_param,
-                options={
-                    "num_ctx": QWEN_DEFAULT_CONTEXT,
-                    "num_predict": 3072,
-                    "temperature": 0.2,
-                },
-            )
+            logger.info(f"[ORCHESTRATOR][QWEN][{clean_vid}] Acquiring Ollama VRAM semaphore...")
+            with QWEN_OLLAMA_SEMAPHORE:
+                response = ollama.chat(
+                    model=model_name,
+                    messages=messages,
+                    format=format_param,
+                    options={
+                        "num_ctx": QWEN_DEFAULT_CONTEXT,
+                        "num_predict": 3072,
+                        "temperature": 0.2,
+                    },
+                )
+
 
             if isinstance(response, dict):
                 raw_content = response.get("message", {}).get("content", "")

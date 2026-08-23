@@ -75,14 +75,16 @@ from modules.source_asset_extractor import (
     run_yolo_detection,
 )
 
-# ---------------------------------------------------------------------------
-# Logging configuration
-# ---------------------------------------------------------------------------
-try:
-    QA_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
-    logger.add(QA_LOG_PATH, rotation="10 MB", level="DEBUG")
-except Exception:
-    pass
+from modules.logging_config import setup_process_safe_logger
+
+# Configure process-safe logger sink
+setup_process_safe_logger(
+    QA_LOG_PATH,
+    sink_key="thumbnail_qa_checker",
+    rotation="10 MB",
+    retention="30 days",
+    level="DEBUG",
+)
 
 # EasyOCR singleton cache
 _EASYOCR_READER_CACHE: Optional[Any] = None

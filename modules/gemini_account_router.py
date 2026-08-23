@@ -61,6 +61,7 @@ class GeminiAccountRouter:
 
     def __init__(self, accounts: Optional[List[GeminiAccountConfig]] = None) -> None:
         self._lock = threading.Lock()
+        self._condition = threading.Condition(self._lock)
         self._current_index = 0
 
         if accounts is None:
@@ -83,35 +84,59 @@ class GeminiAccountRouter:
         for acc in self.accounts:
             acc.profile_path.mkdir(parents=True, exist_ok=True)
 
-    def get_next_available_account(self, video_id: str = "") -> GeminiAccountConfig:
+    def get_next_available_account(self, video_id: str = "", timeout: float = 120.0) -> GeminiAccountConfig:
         """
-        Select the next enabled Gemini account using deterministic round-robin.
+        Select the next available enabled Gemini account profile.
+        If all accounts are currently IN_USE, blocks until an account is released.
         Marks the account as IN_USE.
         """
-        with self._lock:
-            enabled_accounts = [a for a in self.accounts if a.enabled]
-            if not enabled_accounts:
-                raise RuntimeError("No Gemini accounts are enabled in the router configuration.")
+        import time
+        with self._condition:
+            start_time = time.monotonic()
+            while True:
+                enabled_accounts = [a for a in self.accounts if a.enabled]
+                if not enabled_accounts:
+                    raise RuntimeError("No Gemini accounts are enabled in the router configuration.")
 
-            account = enabled_accounts[self._current_index % len(enabled_accounts)]
-            self._current_index += 1
+                # Try to find an AVAILABLE account starting from current_index
+                available_account = None
+                n = len(enabled_accounts)
+                for offset in range(n):
+                    idx = (self._current_index + offset) % n
+                    candidate = enabled_accounts[idx]
+                    if candidate.runtime_state == AccountRuntimeState.AVAILABLE:
+                        available_account = candidate
+                        self._current_index = (idx + 1) % n
+                        break
 
-            if account.runtime_state == AccountRuntimeState.IN_USE:
-                logger.warning(
-                    "[ACCOUNT_ROUTER] Account {acc} is already marked IN_USE; executing sequential handover.",
-                    acc=account.account_id,
-                )
+                if available_account is not None:
+                    available_account.runtime_state = AccountRuntimeState.IN_USE
+                    available_account.total_generations += 1
+                    logger.info(
+                        "[ACCOUNT_ROUTER]\nvideo_id={vid}\naccount={acc}\nprofile={prof}",
+                        vid=video_id,
+                        acc=available_account.account_id,
+                        prof=available_account.profile_path,
+                    )
+                    return available_account
 
-            account.runtime_state = AccountRuntimeState.IN_USE
-            account.total_generations += 1
+                # All accounts IN_USE — check timeout or wait for release
+                elapsed = time.monotonic() - start_time
+                remaining = timeout - elapsed
+                if remaining <= 0:
+                    # Timeout reached — fallback to round-robin allocation
+                    account = enabled_accounts[self._current_index % n]
+                    self._current_index = (self._current_index + 1) % n
+                    account.runtime_state = AccountRuntimeState.IN_USE
+                    account.total_generations += 1
+                    logger.warning(
+                        "[ACCOUNT_ROUTER] Timeout waiting for AVAILABLE account; allocating {acc} for video_id={vid}.",
+                        acc=account.account_id,
+                        vid=video_id,
+                    )
+                    return account
 
-            logger.info(
-                "[ACCOUNT_ROUTER]\nvideo_id={vid}\naccount={acc}\nprofile={prof}",
-                vid=video_id,
-                acc=account.account_id,
-                prof=account.profile_path,
-            )
-            return account
+                self._condition.wait(timeout=min(remaining, 2.0))
 
     def release_account(
         self,
@@ -123,7 +148,7 @@ class GeminiAccountRouter:
         Return an account to the AVAILABLE state upon completion of generation,
         download, persistence, and thread/browser cleanup.
         """
-        with self._lock:
+        with self._condition:
             for acc in self.accounts:
                 if acc.account_id == account_id:
                     if not success and error_msg:
@@ -133,11 +158,12 @@ class GeminiAccountRouter:
                         "[ACCOUNT_ROUTER] Account {acc} released to AVAILABLE state.",
                         acc=acc.account_id,
                     )
+                    self._condition.notify_all()
                     break
 
     def get_account(self, account_id: str) -> Optional[GeminiAccountConfig]:
         """Look up account configuration by account_id."""
-        with self._lock:
+        with self._condition:
             for acc in self.accounts:
                 if acc.account_id == account_id:
                     return acc
@@ -145,11 +171,12 @@ class GeminiAccountRouter:
 
     def reset(self) -> None:
         """Reset rotation index and set all accounts back to AVAILABLE."""
-        with self._lock:
+        with self._condition:
             self._current_index = 0
             for acc in self.accounts:
                 acc.runtime_state = AccountRuntimeState.AVAILABLE
                 acc.last_error = None
+            self._condition.notify_all()
 
     @contextmanager
     def acquire_account(self, video_id: str = "") -> Generator[GeminiAccountConfig, None, None]:
@@ -164,6 +191,7 @@ class GeminiAccountRouter:
             raise
         else:
             self.release_account(account.account_id, success=True)
+
 
 
 # ---------------------------------------------------------------------------

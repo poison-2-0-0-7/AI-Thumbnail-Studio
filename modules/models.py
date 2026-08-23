@@ -33,9 +33,64 @@ class VideoStatus(str, Enum):
     ERROR = "error"
 
 
+class DownstreamFailureCategory(str, Enum):
+    """Explicit failure categories for downstream pipeline steps."""
+
+    EMAIL_DISCOVERY_FAILED = "EMAIL_DISCOVERY_FAILED"
+    PROMPT_GENERATION_FAILED = "PROMPT_GENERATION_FAILED"
+    THUMBNAIL_GENERATION_FAILED = "THUMBNAIL_GENERATION_FAILED"
+    GENERATION_REFUSED = "GENERATION_REFUSED"
+    THUMBNAIL_QA_FAILED = "THUMBNAIL_QA_FAILED"
+    PERSONALIZED_MESSAGE_FAILED = "PERSONALIZED_MESSAGE_FAILED"
+    TITAN_DRAFT_CREATION_FAILED = "TITAN_DRAFT_CREATION_FAILED"
+    TITAN_DRAFT_VERIFICATION_FAILED = "TITAN_DRAFT_VERIFICATION_FAILED"
+    UNKNOWN_FAILURE = "UNKNOWN_FAILURE"
+
+
 # ---------------------------------------------------------------------------
 # Module 2 — YouTube Metadata Extractor Models
 # ---------------------------------------------------------------------------
+
+
+class ChannelMetadata(BaseModel):
+    """
+    Publicly available channel-level metadata extracted for the YouTube channel
+    associated with the current video.
+
+    Attributes:
+        channel_id:          Opaque channel identifier (e.g. "UCHpyuZr94fqLTeLBGmEM0GA").
+        channel_name:        Human-readable channel title.
+        channel_handle:      Channel handle (e.g. "@spurthivlogs3037").
+        channel_description: Public channel description / about text.
+        subscriber_count:    Total channel subscriber count.
+        total_view_count:    Total view count across all channel uploads.
+        video_count:         Total number of uploaded videos.
+        country:             Country code (e.g. "IN", "US").
+        published_at:        ISO creation date string of the channel.
+        profile_image_url:   URL of the channel's profile avatar image.
+        uploads_playlist_id: Uploads playlist ID (e.g. "UUhpyuZr94fqLTeLBGmEM0GA").
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    channel_id: str
+    channel_name: str
+    channel_handle: Optional[str] = None
+    channel_description: Optional[str] = None
+    subscriber_count: Optional[int] = None
+    total_view_count: Optional[int] = None
+    video_count: Optional[int] = None
+    country: Optional[str] = None
+    published_at: Optional[str] = None
+    profile_image_url: Optional[str] = None
+    uploads_playlist_id: Optional[str] = None
+
+    @field_validator("channel_id", "channel_name")
+    @classmethod
+    def must_not_be_empty(cls, v: str) -> str:
+        if not v or not v.strip():
+            raise ValueError("channel_id and channel_name must not be empty")
+        return v.strip()
 
 
 class VideoMetadata(BaseModel):
@@ -48,23 +103,24 @@ class VideoMetadata(BaseModel):
     outcome of the extraction pipeline.
 
     Attributes:
-        video_id:      YouTube video identifier (11-char alphanumeric).
-        title:         Video title as shown on YouTube.
-        uploader:      Human-readable channel name (e.g. "MrBeast").
-        uploader_id:   Channel handle or legacy username (e.g. "@MrBeast").
-        channel_id:    Opaque channel identifier (e.g. "UCX6OQ3DkcsbYNE6H8uQQuVA").
-        status:        ``"success"`` on clean extraction; ``"error"`` on failure.
-        description:   Full video description.
-        upload_date:   ISO-8601 date string ``YYYY-MM-DD`` derived from raw ``YYYYMMDD``.
-        duration:      Video length in whole seconds.
-        view_count:    Total view count at time of extraction.
-        like_count:    Like count; ``None`` when hidden.
-        thumbnail_url: URL of the video's highest-quality static thumbnail.
-        categories:    YouTube category list.
-        tags:          Creator-supplied tag list.
-        transcript:    Full transcript text, whitespace-joined.
-        language:      BCP-47 language code, e.g. ``"en"``.
-        error_message: Human-readable reason when ``status == "error"``.
+        video_id:         YouTube video identifier (11-char alphanumeric).
+        title:            Video title as shown on YouTube.
+        uploader:         Human-readable channel name (e.g. "MrBeast").
+        uploader_id:      Channel handle or legacy username (e.g. "@MrBeast").
+        channel_id:       Opaque channel identifier (e.g. "UCX6OQ3DkcsbYNE6H8uQQuVA").
+        status:           ``"success"`` on clean extraction; ``"error"`` on failure.
+        description:      Full video description.
+        upload_date:      ISO-8601 date string ``YYYY-MM-DD`` derived from raw ``YYYYMMDD``.
+        duration:         Video length in whole seconds.
+        view_count:       Total view count at time of extraction.
+        like_count:       Like count; ``None`` when hidden.
+        thumbnail_url:    URL of the video's highest-quality static thumbnail.
+        categories:       YouTube category list.
+        tags:             Creator-supplied tag list.
+        transcript:       Full transcript text, whitespace-joined.
+        language:         BCP-47 language code, e.g. ``"en"``.
+        channel_metadata: Channel-level metadata container for the video's channel.
+        error_message:    Human-readable reason when ``status == "error"``.
     """
 
     model_config = ConfigDict(frozen=True, populate_by_name=True)
@@ -88,6 +144,7 @@ class VideoMetadata(BaseModel):
     tags: list[str] = []
     transcript: Optional[str] = None
     language: Optional[str] = None
+    channel_metadata: Optional[ChannelMetadata] = None
     error_message: Optional[str] = None
 
     # --- validators ---
@@ -872,7 +929,9 @@ class ControllerExecutionResult(BaseModel):
     final_creative_score: Optional[float] = None
     final_creative_decision: Optional[str] = None
     final_design_type: Optional[str] = None
-    final_image_path: str
+    final_image_path: Optional[str] = None
+    before_after_image_path: Optional[str] = None
+    youtube_mockup_image_path: Optional[str] = None
     attempts: list[GenerationAttemptRecord] = Field(default_factory=list)
     summary_reason: str
     completed_at: str
@@ -1112,3 +1171,370 @@ class NativeCompositionMetadata(BaseModel):
     cutout_used: bool = False
     output_path: str
     created_at: str
+
+
+# ---------------------------------------------------------------------------
+# Phase N.8 — Personalized Outreach Message Models
+# ---------------------------------------------------------------------------
+
+FORBIDDEN_CLAIM_PATTERNS: tuple[str, ...] = (
+    r"\bguarante(?:e|ed|es|eing)\b",
+    r"\bincrease\s+(?:your\s+)?ctr\b",
+    r"\bboost\s+(?:your\s+)?ctr\b",
+    r"\bhigher\s+ctr\b",
+    r"\bctr\s+increase\b",
+    r"\bmore\s+views\b",
+    r"\bget\s+more\s+views\b",
+    r"\bboost\s+(?:your\s+)?views\b",
+    r"\bboost\s+(?:your\s+)?revenue\b",
+    r"\bmore\s+revenue\b",
+    r"\bmore\s+subscribers\b",
+    r"\bboost\s+subscribers\b",
+    r"\bviral\s+performance\b",
+    r"\balgorithm\s+performance\b",
+    r"\bguaranteed\s+algorithm\b",
+    r"\bfor\s+free\b",
+    r"\bno\s+strings\s+attached\b",
+    r"\bhappy\s+to\s+do\s+more\b",
+    r"\bdo\s+more\s+for\s+free\b",
+    # Template Clichés & Generic Filler (N.10.9 Anti-Template Rules)
+    r"\bwhile\s+reviewing\s+the\s+original\s+thumbnail\b",
+    r"\bif\s+you'd\s+like\s+to\s+discuss\b",
+    r"\breally\s+enjoyed\s+your\s+content\b",
+    r"\blove\s+the\s+vibe\b",
+    r"\bloved\s+the\s+energy\b",
+    r"\bcontent\s+is\s+amazing\b",
+    r"\bgreat\s+video\b",
+    r"\breally\s+enjoyed\s+this\s+upload\b",
+    r"\bloved\s+your\s+video\b",
+    r"\bbeen\s+following\s+your\s+channel\b",
+    r"\bnoticed\s+you\s+always\b",
+    r"iafsar2007@gmail\.com",
+)
+
+
+def contains_forbidden_claim(text: str) -> bool:
+    """
+    Check whether a text string contains forbidden CTR, revenue, view, or viral guarantees.
+    """
+    if not text:
+        return False
+    import re
+    lower_text = text.lower()
+    for pat in FORBIDDEN_CLAIM_PATTERNS:
+        if re.search(pat, lower_text):
+            return True
+    return False
+
+
+class PersonalizedMessageInput(BaseModel):
+    """
+    Strongly-typed input container for Module N.8 (Personalized Outreach Message Module).
+    Synthesizes upstream M2 VideoMetadata (including ChannelMetadata), StoryUnderstanding,
+    SourceAnalysis, CreativeBrief, and ControllerExecutionResult for the current video.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    video_id: str
+    email: str
+    video_url: str
+    video_metadata: Optional[VideoMetadata] = None
+    story_understanding: Optional[StoryUnderstanding] = None
+    source_analysis: Optional[SourceAnalysis] = None
+    creative_brief: Optional[CreativeBrief] = None
+    controller_result: Optional[ControllerExecutionResult] = None
+
+    @field_validator("video_id", "email", "video_url")
+    @classmethod
+    def must_not_be_empty(cls, v: str) -> str:
+        if not v or not v.strip():
+            raise ValueError("video_id, email, and video_url must not be empty")
+        return v.strip()
+
+
+class PersonalizedMessageResult(BaseModel):
+    """
+    Strongly-typed output artifact produced by Module N.8 (Personalized Outreach Message Module).
+    Contains subject line, personalized message body, signals used, and preserved artifact paths.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    video_id: str
+    email: str
+    uploader: str
+    video_title: str
+    status: Literal["SUCCESS", "FALLBACK", "ERROR"] = "SUCCESS"
+    subject_line: str
+    message_body: str
+    personalization_signals_used: list[str] = Field(default_factory=list)
+    generated_thumbnail_image_path: Optional[str] = None
+    original_thumbnail_image_path: Optional[str] = None
+    before_after_image_path: Optional[str] = None
+    youtube_mockup_image_path: Optional[str] = None
+    created_at: str
+    error_message: Optional[str] = None
+
+    @field_validator("subject_line", "message_body")
+    @classmethod
+    def validate_no_forbidden_claims(cls, v: str) -> str:
+        if contains_forbidden_claim(v):
+            raise ValueError(f"Forbidden performance or CTR claim detected in outreach message: {v!r}")
+        return v
+
+
+# ---------------------------------------------------------------------------
+# Phase N.9 — Email Drafting / Gmail Draft Models
+# ---------------------------------------------------------------------------
+
+
+class EmailDraftInput(BaseModel):
+    """
+    Input contract for Module N.9 (Email Drafting / Gmail Draft Module).
+    Consumes a successful or fallback PersonalizedMessageResult from Phase N.8.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    message_result: PersonalizedMessageResult
+
+    @field_validator("message_result")
+    @classmethod
+    def validate_message_result_status(cls, v: PersonalizedMessageResult) -> PersonalizedMessageResult:
+        if v.status == "ERROR":
+            raise ValueError("Cannot create email draft for a failed PersonalizedMessageResult (status='ERROR')")
+        if not v.email or not v.email.strip():
+            raise ValueError("Recipient email address in PersonalizedMessageResult must not be empty")
+        if not v.subject_line or not v.subject_line.strip():
+            raise ValueError("Subject line in PersonalizedMessageResult must not be empty")
+        if not v.message_body or not v.message_body.strip():
+            raise ValueError("Message body in PersonalizedMessageResult must not be empty")
+        return v
+
+
+class EmailDraftResult(BaseModel):
+    """
+    Output contract produced by Module N.9 (Email Drafting / Gmail Draft Module).
+    Captures Gmail draft creation status, draft ID, recipient email, and attached artifacts.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    video_id: str
+    recipient_email: str
+    subject_line: str
+    status: Literal["SUCCESS", "PARTIAL", "FAILURE"] = "SUCCESS"
+    draft_id: Optional[str] = None
+    generated_thumbnail_attached: bool = False
+    original_thumbnail_attached: bool = False
+    before_after_attached: bool = False
+    youtube_mockup_attached: bool = False
+    created_at: str
+    error_message: Optional[str] = None
+
+
+# ---------------------------------------------------------------------------
+# Module 0 — YouTube Prospect Discovery Models
+# ---------------------------------------------------------------------------
+
+
+class CandidateVideo(BaseModel):
+    """
+    Strongly-typed record representing a raw YouTube video candidate discovered by Module 0.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    video_id: str = Field(description="YouTube video identifier (11-character string)")
+    video_url: str = Field(description="Canonical YouTube video URL")
+    title: str = Field(description="Video title as shown on YouTube")
+    channel_id: str = Field(description="Opaque YouTube channel identifier")
+    channel_name: str = Field(description="Human-readable channel title")
+    channel_url: str = Field(description="Canonical YouTube channel URL")
+    published_at: str = Field(description="ISO-8601 publication timestamp string")
+    thumbnail_url: str = Field(description="URL of the candidate video thumbnail")
+
+    channel_handle: Optional[str] = Field(None, description="Creator channel handle (@handle)")
+    view_count: int = Field(0, description="Total video view count")
+    like_count: Optional[int] = Field(None, description="Video like count, if publicly visible")
+    comment_count: Optional[int] = Field(None, description="Video comment count, if publicly visible")
+    subscriber_count: Optional[int] = Field(None, description="Channel subscriber count")
+    duration_seconds: Optional[int] = Field(None, description="Video length in seconds")
+    description: Optional[str] = Field(None, description="Video description text")
+
+    @field_validator(
+        "video_id",
+        "video_url",
+        "title",
+        "channel_id",
+        "channel_name",
+        "channel_url",
+        "published_at",
+        "thumbnail_url",
+    )
+    @classmethod
+    def must_not_be_empty(cls, v: str) -> str:
+        if not v or not v.strip():
+            raise ValueError("Field must not be empty string")
+        return v.strip()
+
+
+class ThumbnailWeaknessAnalysis(BaseModel):
+    """
+    Structured breakdown of thumbnail visual quality, weakness analysis, and redesign opportunity.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    # Core Four-Score System (0 to 100)
+    current_thumbnail_quality_score: float = Field(
+        50.0, ge=0.0, le=100.0, description="Overall existing thumbnail visual quality (0 = terrible, 100 = professional)"
+    )
+    thumbnail_weakness_score: float = Field(
+        50.0, ge=0.0, le=100.0, description="Explicit degree of genuine visual weakness (0 = pristine, 100 = severe visual flaws)"
+    )
+    redesign_opportunity_score: float = Field(
+        50.0, ge=0.0, le=100.0, description="Strength of sales/redesign opportunity (0 = no reason to redesign, 100 = massive opportunity)"
+    )
+    outreach_value_score: float = Field(
+        50.0, ge=0.0, le=100.0, description="Overall commercial prospect outreach value score (0-100)"
+    )
+
+    # Qualification Flags
+    is_genuinely_weak: bool = Field(True, description="Whether current thumbnail has genuine material visual deficiencies")
+    is_redesign_worthwhile: bool = Field(True, description="Whether a professional redesign would yield a substantially better thumbnail")
+    is_unstable: bool = Field(False, description="Whether Qwen vision scores exhibited high variance (>15 points) across runs")
+    score_variance: Optional[float] = Field(None, description="Max absolute score difference across evaluation runs")
+
+    # Specific Weakness Breakdown
+    primary_weakness: str = Field("", description="Primary concrete visual flaw identified")
+    secondary_weaknesses: list[str] = Field(default_factory=list, description="Secondary visual weaknesses")
+
+    # Granular Ratings (0 to 100)
+    mobile_readability: float = Field(50.0, ge=0.0, le=100.0, description="Mobile typography and legibility rating (0-100)")
+    visual_hierarchy: float = Field(50.0, ge=0.0, le=100.0, description="Subject and text visual hierarchy rating (0-100)")
+    topic_clarity: float = Field(50.0, ge=0.0, le=100.0, description="Niche and topic clarity rating (0-100)")
+
+    # Legacy 6-dimension scores for backward compatibility (0.0 to 10.0 scale)
+    composition_score: float = Field(
+        5.0, ge=0.0, le=10.0, description="Score for visual composition (0 = very weak, 10 = strong)"
+    )
+    subject_clarity_score: float = Field(
+        5.0, ge=0.0, le=10.0, description="Score for main subject clarity (0 = very weak, 10 = strong)"
+    )
+    face_expression_score: float = Field(
+        5.0, ge=0.0, le=10.0, description="Score for face expression prominence (0 = weak/missing, 10 = strong)"
+    )
+    background_clutter_score: float = Field(
+        5.0, ge=0.0, le=10.0, description="Score for background clutter (0 = cluttered, 10 = clean)"
+    )
+    text_legibility_score: float = Field(
+        5.0, ge=0.0, le=10.0, description="Score for text legibility on mobile (0 = illegible, 10 = clear)"
+    )
+    contrast_score: float = Field(
+        5.0, ge=0.0, le=10.0, description="Score for color contrast & pop (0 = dull, 10 = high contrast)"
+    )
+
+    identified_weaknesses: list[str] = Field(
+        default_factory=list, description="Categorized list of specific visual weaknesses"
+    )
+    redesign_potential_score: float = Field(
+        50.0, ge=0.0, le=100.0, description="Calculated redesign potential score (0 = low potential, 100 = massive candidate)"
+    )
+    estimated_ctr_lift_pct: float = Field(0.0, ge=0.0, description="Estimated CTR percentage lift if redesigned")
+    pipeline_compatibility: bool = Field(True, description="Whether candidate matches existing pipeline capabilities")
+    evaluation_reasoning: str = Field(
+        "Evaluated thumbnail quality and redesign opportunity.",
+        description="Detailed textual rationale for scores and redesign potential",
+    )
+
+    @property
+    def reason(self) -> str:
+        return self.evaluation_reasoning
+
+
+class CreatorContact(BaseModel):
+    """
+    Publicly available contact information discovered for a creator.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    email: Optional[str] = Field(None, description="Discovered contact email address")
+    source: Literal[
+        "youtube_business_email",
+        "youtube_channel_about",
+        "channel_about",
+        "youtube_video_description",
+        "video_description",
+        "creator_website",
+        "creator_contact_page",
+        "youtube_channel_about_inaccessible",
+        "social_link",
+        "none",
+    ] = Field(
+        "none", description="Source location of email discovery"
+    )
+    confidence_score: float = Field(
+        0.0, ge=0.0, le=1.0, description="Confidence rating of email validity/source (0.0 to 1.0)"
+    )
+    raw_snippet: Optional[str] = Field(None, description="Contextual snippet where email was discovered")
+    discovery_status: Literal[
+        "FOUND",
+        "NOT_FOUND",
+        "BROWSER_ERROR",
+        "NAVIGATION_ERROR",
+        "VERIFICATION_REQUIRED",
+        "VERIFICATION_TIMEOUT",
+        "EXTRACTION_ERROR",
+        "RATE_LIMITED",
+        "UNKNOWN_ERROR",
+    ] = Field(
+        "NOT_FOUND", description="Detailed email discovery status outcome"
+    )
+    failure_reason: Optional[str] = Field(None, description="Detailed explanation if email discovery was unsuccessful")
+    verification_occurred: bool = Field(False, description="Whether a YouTube verification challenge occurred")
+
+    @field_validator("email")
+    @classmethod
+    def validate_email_if_present(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None:
+            stripped = v.strip()
+            if not stripped:
+                return None
+            return stripped
+        return None
+
+
+class ProspectRecord(BaseModel):
+    """
+    Complete record representing a candidate evaluated throughout the Module 0 prospecting lifecycle.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    candidate: CandidateVideo = Field(..., description="Candidate video information")
+    thumbnail_analysis: Optional[ThumbnailWeaknessAnalysis] = Field(None, description="Thumbnail visual weakness analysis")
+    contact: Optional[CreatorContact] = Field(None, description="Creator contact discovery result")
+    opportunity_score: float = Field(0.0, ge=0.0, le=100.0, description="Overall calculated outreach opportunity score")
+    qualification_status: Literal[
+        "QUALIFIED",
+        "REJECTED_FILTER",
+        "REJECTED_WEAK_OPPORTUNITY",
+        "REJECTED_NO_EMAIL",
+        "REJECTED_DUPLICATE",
+        "REJECTED_UNSTABLE_VISION",
+    ] = Field("REJECTED_FILTER", description="Final qualification decision status")
+    rejection_reason: Optional[str] = Field(None, description="Explanation for rejection if not qualified")
+    discovered_at: str = Field(..., description="ISO-8601 discovery timestamp string")
+
+    @field_validator("discovered_at")
+    @classmethod
+    def timestamp_must_not_be_empty(cls, v: str) -> str:
+        if not v or not v.strip():
+            raise ValueError("discovered_at must not be empty")
+        return v.strip()
+
+
+
