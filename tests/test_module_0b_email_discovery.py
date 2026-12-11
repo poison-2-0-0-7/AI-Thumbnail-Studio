@@ -249,7 +249,7 @@ class TestEmailDiscoveryEngine:
 
     def test_18_19_20_five_candidates_processed_independently(self, tmp_path: Path):
         """18, 19, 20. 5 candidates processed independently; 1 technical failure does not abort remaining 4; Module0B only marks REJECTED_NO_EMAIL for genuine NOT_FOUND."""
-        bridge = Module0BIntakeBridge(run_downstream=False, dry_run=True, csv_path=tmp_path / "creators.csv")
+        bridge = Module0BIntakeBridge(run_downstream=False, auto_email_discovery=True, dry_run=True, csv_path=tmp_path / "creators.csv", state_path=tmp_path / "selection.json")
         bridge.dedup = MagicMock()
         bridge.dedup.is_duplicate.return_value = MagicMock(is_duplicate=False)
 
@@ -596,9 +596,9 @@ class TestEmailDiscoveryEngine:
         assert res.discovery_status == "BROWSER_ERROR"
         assert res.discovery_status != "NOT_FOUND"
 
-    def test_37_technical_statuses_in_intake_bridge_never_rejected_no_email(self):
+    def test_37_technical_statuses_in_intake_bridge_never_rejected_no_email(self, tmp_path):
         """Technical statuses (EXTRACTION_ERROR, BROWSER_ERROR, etc.) in intake_bridge are NEVER marked REJECTED_NO_EMAIL."""
-        bridge = Module0BIntakeBridge(run_downstream=False)
+        bridge = Module0BIntakeBridge(run_downstream=False, auto_email_discovery=True, csv_path=tmp_path / "creators.csv", state_path=tmp_path / "selection.json")
         cand = make_cand(video_id="dQw4w9WgXcQ", channel_name="Tech Error Candidate")
 
         # Mock email_finder to return EXTRACTION_ERROR

@@ -687,6 +687,7 @@ def refresh_gmail_access_token(token_file_path: Path = DEFAULT_TOKEN_PATH) -> Op
 
 
 import email
+from email.utils import parseaddr
 import email.utils
 import hashlib
 
@@ -1694,25 +1695,13 @@ def verify_titan_draft_post_append(
         f_hash = hashlib.sha256(target_plain.encode("utf-8")).hexdigest()
         ver_content = bool(target_plain) and bool(target_html) and bool(target_subj)
 
-        ver_recipient = True
-        if recipient and recipient.strip() and target_to:
-            ver_recipient = recipient.strip().lower() in target_to.lower()
+        ver_recipient = not recipient or parseaddr(target_to)[1].casefold() == recipient.strip().casefold()
+        ver_from = not from_email or parseaddr(target_from)[1].casefold() == from_email.strip().casefold()
+        ver_subject = not subject or target_subj == subject
+        draft_flag_present = re.search(r"\bFLAGS\s*\([^)]*\\Draft(?=\s|\))", target_flags_str, re.IGNORECASE) is not None
+        ver_mid = not message_id or target_mid.strip() == message_id.strip()
 
-        ver_from = True
-        if from_email and from_email.strip() and target_from:
-            ver_from = from_email.strip().lower() in target_from.lower()
-
-        draft_flag_present = True
-        if "FLAGS" in target_flags_str.upper() or "\\Draft" in target_flags_str or "\\draft" in target_flags_str.lower():
-            draft_flag_present = "\\Draft" in target_flags_str or "\\draft" in target_flags_str.lower()
-
-        ver_mid = True
-        if message_id and message_id.strip() and target_mid:
-            exp_clean = message_id.strip("<>").lower()
-            tgt_clean = target_mid.strip("<>").lower()
-            ver_mid = (exp_clean in tgt_clean) or (tgt_clean in exp_clean) or (bool(video_id) and video_id.lower() in tgt_clean)
-
-        ver_ok = ver_content and ver_recipient and ver_from and draft_flag_present and ver_mid
+        ver_ok = ver_content and ver_recipient and ver_from and ver_subject and draft_flag_present and ver_mid
 
         metrics = {
             "video_id": video_id,
@@ -1734,7 +1723,7 @@ def verify_titan_draft_post_append(
             reason = (
                 f"Post-append verification failed in '{drafts_folder}': "
                 f"content_ok={ver_content}, recipient_match={ver_recipient} ('{target_to}'), "
-                f"from_match={ver_from} ('{target_from}'), draft_flag={draft_flag_present}, mid_match={ver_mid}"
+                f"subject_match={ver_subject}, from_match={ver_from} ('{target_from}'), draft_flag={draft_flag_present}, mid_match={ver_mid}"
             )
             return False, reason, metrics
 

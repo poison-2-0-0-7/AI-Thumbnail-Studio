@@ -279,7 +279,7 @@ class TestEmailScraperBackend:
         assert "Email Syntax & Deliverability" in labels
 
     def test_failure_diagnosis_classification(self, clean_environment):
-        """Distinguishes between clean NOT_FOUND, technical RESEARCH_ERROR, and AUTH_ERROR."""
+        """Distinguishes between clean NOT_FOUND, technical SEARCH_TIMEOUT, and AUTH_REQUIRED."""
         scraper_mgr, prospecting_mgr, state_file, cache_dir, csv_file = clean_environment
 
         # 1. Clean not found
@@ -298,7 +298,7 @@ class TestEmailScraperBackend:
             "error": "HTTP Connection timed out after 30s",
         }), encoding="utf-8")
         err_detail = scraper_mgr.get_creator_detail("vid_err_02")
-        assert err_detail["status"] == "RESEARCH_ERROR"
+        assert err_detail["status"] == "SEARCH_TIMEOUT"
         assert "timed out" in err_detail["failure_reason"]
 
         # 3. Auth gate / bot challenge
@@ -308,7 +308,7 @@ class TestEmailScraperBackend:
             "error": "YOUTUBE_BOT_CHALLENGE: sign in to confirm you are not a robot",
         }), encoding="utf-8")
         auth_detail = scraper_mgr.get_creator_detail("vid_auth_03")
-        assert auth_detail["status"] == "AUTH_ERROR"
+        assert auth_detail["status"] == "AUTH_REQUIRED"
         assert "bot" in auth_detail["failure_reason"].lower()
 
     def test_live_research_progress_and_event_publishing(self, clean_environment):
@@ -379,7 +379,7 @@ class TestEmailScraperBackend:
 
 class TestEmailScraperApiRoutes:
 
-    def test_api_get_email_scraper_empty_and_populated(self, clean_environment):
+    def test_api_get_email_scraper_empty_and_populated(self, clean_environment, monkeypatch):
         """GET /api/email-scraper returns correct status and JSON response."""
         scraper_mgr, prospecting_mgr, state_file, cache_dir, csv_file = clean_environment
 
@@ -408,6 +408,7 @@ class TestEmailScraperApiRoutes:
             "exported_candidates": [],
         }), encoding="utf-8")
 
+        monkeypatch.setattr(router.pipeline_mgr, "has_active_run", lambda: True)
         code, ctype, body = router.handle_get("/api/email-scraper", {})
         assert code == 200
         data = json.loads(body.decode("utf-8"))

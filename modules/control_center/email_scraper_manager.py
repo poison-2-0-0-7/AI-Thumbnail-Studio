@@ -765,8 +765,10 @@ class EmailScraperManager:
                             is_canc = self.is_creator_cancelled(cvid)
                             task_info = getattr(self, "_active_tasks", {}).get(cvid, {})
                             cached = get_cached_contact(cvid, cache_dir=self.cache_dir)
+                            cached_detail = {}
                             if cached:
-                                st_val = "COMPLETED"
+                                cached_detail = self.get_creator_detail(cvid) or {}
+                                st_val = "CANCELLED" if is_canc else cached_detail.get("status", "QUEUED")
                                 s_acc = getattr(cached, "search_account_id", None) or getattr(cached, "search_account_email", None) or "N/A"
                                 disc_meth = getattr(cached, "discovery_method", None) or "YOUTUBE_ABOUT"
                                 rev_att = getattr(cached, "reveal_attempted", False)
@@ -786,6 +788,10 @@ class EmailScraperManager:
                                 "channel_handle": cand.get("channel_handle", ""),
                                 "video_url": cand.get("video_url", f"https://www.youtube.com/watch?v={cvid}"),
                                 "status": st_val,
+                                "email": cached_detail.get("primary_email") if st_val == "FOUND" else None,
+                                "all_emails": cached_detail.get("all_emails", []) if st_val == "FOUND" else [],
+                                "found_via": cached_detail.get("found_via", "—"),
+                                "failure_reason": cached_detail.get("failure_reason", ""),
                                 "search_account": s_acc,
                                 "search_account_id": (getattr(cached, "search_account_id", None) if cached else task_info.get("search_account_id")),
                                 "search_account_email": (getattr(cached, "search_account_email", None) if cached else task_info.get("search_account")),
@@ -795,6 +801,31 @@ class EmailScraperManager:
                                 "current_source": "Completed" if (is_canc or cached) else "Queue",
                                 "current_process": "Completed" if cached else ("Cancelled" if is_canc else "Waiting in queue"),
                             })
+                    statuses = [item["status"] for item in fb_items]
+                    found = statuses.count("FOUND")
+                    not_found = statuses.count("NOT_FOUND")
+                    timeout = statuses.count("SEARCH_TIMEOUT")
+                    failed = statuses.count("SEARCH_FAILED")
+                    queued = statuses.count("QUEUED")
+                    completed = found + not_found + timeout + failed
+                    searching = len(fb_items) - completed - queued - statuses.count("CANCELLED") - statuses.count("AUTH_REQUIRED")
+                    rate = calculate_email_research_success_rate(found, completed)
+                    counts = {
+                        "found": found,
+                        "not_found": not_found,
+                        "timeout": timeout,
+                        "search_timeout": timeout,
+                        "failed": failed,
+                        "search_failed": failed,
+                        "technical_failures": failed + timeout,
+                        "searching": searching,
+                        "queued": queued,
+                        "pending": queued,
+                        "completed": completed,
+                        "completed_attempts": completed,
+                        "success_rate": rate.value or 0,
+                        "success_rate_display": rate.display,
+                    }
                     return {
                         "run_id": eff_run or getattr(self, "_current_run_id", None) or "Current Session",
                         "queue": fb_items,
@@ -802,38 +833,9 @@ class EmailScraperManager:
                         "count": len(fb_items),
                         "total": len(fb_items),
                         "filtered_count": len(fb_items),
-                        "summary": {
-                            "total": len(fb_items),
-                            "found": 0,
-                            "not_found": 0,
-                            "timeout": 0,
-                            "search_timeout": 0,
-                            "failed": 0,
-                            "search_failed": 0,
-                            "technical_failures": 0,
-                            "searching": 0,
-                            "queued": len(fb_items),
-                            "pending": len(fb_items),
-                            "completed": 0,
-                            "completed_attempts": 0,
-                            "success_rate": 0,
-                            "success_rate_display": "—",
-                        },
+                        "summary": {"total": len(fb_items), **counts},
                         "total_count": len(fb_items),
-                        "searching": 0,
-                        "queued": len(fb_items),
-                        "pending": len(fb_items),
-                        "found": 0,
-                        "not_found": 0,
-                        "timeout": 0,
-                        "search_timeout": 0,
-                        "failed": 0,
-                        "search_failed": 0,
-                        "technical_failures": 0,
-                        "completed": 0,
-                        "completed_attempts": 0,
-                        "success_rate": 0,
-                        "success_rate_display": "—",
+                        **counts,
                         "is_running": self.is_research_running(),
                         "authenticated": True,
                         "stage_status": self._stage_record.status.value,
@@ -1243,55 +1245,56 @@ class EmailScraperManager:
                     all_emails = getattr(cached, "all_emails", []) or ([cached.effective_email] if cached.effective_email else [])
                     failure_reason = ""
                     error_category = None
-                err = cached.error_message or cached.rejection_reason or ""
-                rejection = cached.rejection_reason or ""
-                evidence = cached.evidence_reason or ""
-                outcome_cat = getattr(cached, "outcome_category", "") or ""
-                all_text = f"{err} {rejection} {evidence} {outcome_cat}".upper()
-
-                is_auth_issue = any(k in all_text for k in ("NO_ACCOUNT_AVAILABLE", "AUTH_REQUIRED", "YOUTUBE_AUTH_REQUIRED", "AUTH_ERROR", "RESEARCH_BLOCKED")) or ("HEALTHY YOUTUBE" in all_text and "ACCOUNT" in all_text) or ("GOOGLE ACCOUNTS AVAILABLE" in all_text)
-                is_timeout = "TIMEOUT" in all_text or "TIMED OUT" in all_text
-
-                if is_auth_issue:
-                    status = "AUTH_REQUIRED"
-                    error_category = "AUTH_REQUIRED"
-                    email = "—"
-                    found_via = "Auth Required"
-                    current_source = "Completed"
-                    current_process = f"Research blocked: {err or rejection or 'Required authenticated accounts unavailable'}"
-                    source_url = ""
-                    all_emails = []
-                    failure_reason = err or rejection or "No healthy YouTube Google accounts available in pool"
-                elif is_timeout:
-                    status = "SEARCH_TIMEOUT"
-                    error_category = "SEARCH_TIMEOUT"
-                    email = "—"
-                    found_via = "Timeout"
-                    current_source = "Completed"
-                    current_process = f"Research timed out: {err or rejection or 'Operation timed out'}"
-                    source_url = ""
-                    all_emails = []
-                    failure_reason = err or rejection or "Email search timed out"
-                elif cached.contact_state in (ContactState.DISCOVERY_ERROR, ContactState.FAILED_DISCOVERY) or cached.error_message or "FAILED" in outcome_cat or "ERROR" in outcome_cat:
-                    status = "SEARCH_FAILED"
-                    error_category = "SEARCH_FAILED"
-                    email = "—"
-                    found_via = "Failed"
-                    current_source = "Completed"
-                    current_process = f"Research failed: {err or rejection or 'Search operation failed'}"
-                    source_url = ""
-                    all_emails = []
-                    failure_reason = err or rejection or "Search operation failed"
                 else:
-                    status = "NOT_FOUND"
-                    error_category = "EMAIL_NOT_FOUND"
-                    email = "—"
-                    found_via = "Not found"
-                    current_source = "Completed"
-                    current_process = "No public email found"
-                    source_url = ""
-                    all_emails = []
-                    failure_reason = cached.rejection_reason or "No public email found"
+                    err = cached.error_message or cached.rejection_reason or ""
+                    rejection = cached.rejection_reason or ""
+                    evidence = cached.evidence_reason or ""
+                    outcome_cat = getattr(cached, "outcome_category", "") or ""
+                    all_text = f"{err} {rejection} {evidence} {outcome_cat}".upper()
+
+                    is_auth_issue = any(k in all_text for k in ("NO_ACCOUNT_AVAILABLE", "AUTH_REQUIRED", "YOUTUBE_AUTH_REQUIRED", "AUTH_ERROR", "RESEARCH_BLOCKED", "YOUTUBE_BOT_CHALLENGE")) or ("HEALTHY YOUTUBE" in all_text and "ACCOUNT" in all_text) or ("GOOGLE ACCOUNTS AVAILABLE" in all_text)
+                    is_timeout = "TIMEOUT" in all_text or "TIMED OUT" in all_text
+
+                    if is_auth_issue:
+                        status = "AUTH_REQUIRED"
+                        error_category = "AUTH_REQUIRED"
+                        email = "—"
+                        found_via = "Auth Required"
+                        current_source = "Completed"
+                        current_process = f"Research blocked: {err or rejection or 'Required authenticated accounts unavailable'}"
+                        source_url = ""
+                        all_emails = []
+                        failure_reason = err or rejection or "No healthy YouTube Google accounts available in pool"
+                    elif is_timeout:
+                        status = "SEARCH_TIMEOUT"
+                        error_category = "SEARCH_TIMEOUT"
+                        email = "—"
+                        found_via = "Timeout"
+                        current_source = "Completed"
+                        current_process = f"Research timed out: {err or rejection or 'Operation timed out'}"
+                        source_url = ""
+                        all_emails = []
+                        failure_reason = err or rejection or "Email search timed out"
+                    elif cached.contact_state in (ContactState.DISCOVERY_ERROR, ContactState.FAILED_DISCOVERY) or cached.error_message or "FAILED" in outcome_cat or "ERROR" in outcome_cat:
+                        status = "SEARCH_FAILED"
+                        error_category = "SEARCH_FAILED"
+                        email = "—"
+                        found_via = "Failed"
+                        current_source = "Completed"
+                        current_process = f"Research failed: {err or rejection or 'Search operation failed'}"
+                        source_url = ""
+                        all_emails = []
+                        failure_reason = err or rejection or "Search operation failed"
+                    else:
+                        status = "NOT_FOUND"
+                        error_category = "EMAIL_NOT_FOUND"
+                        email = "—"
+                        found_via = "Not found"
+                        current_source = "Completed"
+                        current_process = "No public email found"
+                        source_url = ""
+                        all_emails = []
+                        failure_reason = cached.rejection_reason or "No public email found"
 
                 duration_seconds = cached.duration_seconds
                 all_paths = cached.all_discovery_paths or ([cached.discovery_path] if cached.discovery_path else [])
@@ -1368,7 +1371,7 @@ class EmailScraperManager:
                 "duration_seconds": duration_seconds,
                 "all_discovery_paths": all_paths,
                 "evidence_reason": evidence_reason,
-                "can_retry": status in ("NOT_FOUND", "RESEARCH_ERROR", "AUTH_ERROR"),
+                "can_retry": status in ("NOT_FOUND", "SEARCH_FAILED", "SEARCH_TIMEOUT", "AUTH_REQUIRED"),
             }
 
     def start_research(

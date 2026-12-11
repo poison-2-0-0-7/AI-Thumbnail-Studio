@@ -575,6 +575,10 @@ class ApiRouter:
             if not has_run_context:
                 return 200, "application/json", json.dumps({
                     "queue": [],
+                    "items": [],
+                    "count": 0,
+                    "total": 0,
+                    "filtered_count": 0,
                     "active_tasks": 0,
                     "stage": "IDLE",
                     "run_id": None,
@@ -600,6 +604,7 @@ class ApiRouter:
                     or q in item.get("video_id", "").lower()
                     or q in (item.get("email") or "").lower()
                 ]
+            data["items"] = data.get("queue", [])
             data["filtered_count"] = len(data.get("queue", []))
             return 200, "application/json", json.dumps(data).encode("utf-8")
 
