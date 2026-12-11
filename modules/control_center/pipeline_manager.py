@@ -3635,6 +3635,7 @@ class PipelineManager:
                 filtered_items = [
                     it for it in filtered_items
                     if q in it["channel_name"].lower()
+                    or q in it["channel_handle"].lower()
                     or q in it["video_title"].lower()
                     or q in it["video_id"].lower()
                     or q in it["email"].lower()

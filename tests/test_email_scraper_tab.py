@@ -51,6 +51,8 @@ def test_creator_queue_preserves_research_fallback_identity():
     assert item["channel_name"] == candidate["channel_name"]
     assert item["channel_handle"] == "@brigetteanddanielle"
     assert item["video_title"] == candidate["video_title"]
+    assert PipelineManager.get_unified_queue(manager, search_query="@BRIGETTEANDDANIELLE")["items"] == [item]
+    assert PipelineManager.get_unified_queue(manager, search_query="@anotherchannel")["items"] == []
 
 
 def test_titan_retry_forwards_the_validated_comparison_and_mockup(tmp_path, monkeypatch):

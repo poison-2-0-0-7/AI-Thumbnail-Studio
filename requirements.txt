@@ -13,6 +13,9 @@ PyYAML>=6.0.0
 # ── Module 3 (Thumbnail Downloader) ──────────────────────────────────────────
 requests>=2.31.0
 Pillow>=10.0.0
+numpy>=1.24
+opencv-python-headless>=4.8
+beautifulsoup4>=4.12
 
 # ── Qwen Multimodal AI Stage (Ollama) ────────────────────────────────────────
 ollama>=0.3.0
@@ -21,8 +24,8 @@ ollama>=0.3.0
 playwright>=1.40.0
 
 # ── Windows Virtual Desktop Automation (Dedicated Desktop 3 Mode) ─────────────
-pyvda>=0.6.0
-comtypes>=1.4.0
+pyvda>=0.6.0; sys_platform == "win32"
+comtypes>=1.4.0; sys_platform == "win32"
 psutil>=5.9.0
 
 # ── Testing ───────────────────────────────────────────────────────────────────

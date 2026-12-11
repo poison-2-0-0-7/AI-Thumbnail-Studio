@@ -2379,7 +2379,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
           <div id="queue-search-filter-bar" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; background: var(--bg-card); padding: 12px 14px; border-radius: 8px; border: 1px solid var(--border-subtle);">
             <div style="display: flex; align-items: center; gap: 8px; flex: 1; min-width: 260px;">
               <span style="font-size: 14px; color: var(--text-dim);">🔍</span>
-              <input type="text" id="queue-search-input" placeholder="Search creator, channel, video title, or video ID..." 
+              <input type="text" id="queue-search-input" placeholder="Search creator, handle, title, or video ID..."
                      oninput="onQueueSearchChanged()" 
                      style="width: 100%; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 6px; padding: 7px 12px; color: var(--text-main); font-size: 12px; outline: none;">
             </div>
@@ -7749,10 +7749,11 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       if (_queueSearch) {
         filtered = filtered.filter(item => {
           const cName = (item.channel_name || '').toLowerCase();
+          const handle = (item.channel_handle || '').toLowerCase();
           const vTitle = (item.video_title || '').toLowerCase();
           const vId = (item.video_id || '').toLowerCase();
           const email = (item.discovered_email || item.email || '').toLowerCase();
-          return cName.includes(_queueSearch) || vTitle.includes(_queueSearch) || vId.includes(_queueSearch) || email.includes(_queueSearch);
+          return cName.includes(_queueSearch) || handle.includes(_queueSearch) || vTitle.includes(_queueSearch) || vId.includes(_queueSearch) || email.includes(_queueSearch);
         });
       }
 
