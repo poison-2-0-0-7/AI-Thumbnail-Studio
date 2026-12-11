@@ -1,7 +1,10 @@
+from types import SimpleNamespace
 from unittest.mock import Mock
 
+import pytest
+
 from modules.gemini_clarification_workflow import ResponseClassification, classify_gemini_response
-from modules.gemini_images_automation import verify_post_submission_dispatch
+from modules.gemini_images_automation import submit_single_generation_request, verify_post_submission_dispatch
 
 
 def test_public_figure_refusal_takes_precedence_over_follow_up_question():
@@ -30,3 +33,22 @@ def test_rate_limit_notice_is_reported_before_composer_fallback():
     assert not dispatched
     assert "GEMINI_RATE_LIMIT" in message
     assert evidence["provider_rate_limit"] is True
+
+
+@pytest.mark.parametrize("throttled", [False, True])
+def test_generation_click_is_paced_and_skipped_if_throttled(monkeypatch, throttled):
+    calls = []
+    button = SimpleNamespace(is_visible=lambda **_: True, click=lambda: calls.append("click"))
+    page = SimpleNamespace(url="https://gemini.google.com/images", locator=lambda _: SimpleNamespace(first=button))
+    gate = SimpleNamespace(acquire_submission_slot=lambda **_: calls.append("slot"))
+    monkeypatch.setattr("modules.generation_v2.submission_stagger.get_submission_stagger_gate", lambda: gate)
+    monkeypatch.setattr("modules.gemini_images_automation._visible_gemini_rate_limit", lambda _: throttled)
+    monkeypatch.setattr("modules.gemini_images_automation.verify_post_submission_dispatch", lambda **_: (True, "accepted", {}))
+
+    ok, message, timestamp = submit_single_generation_request(page)
+
+    assert ok is not throttled
+    assert calls == (["slot"] if throttled else ["slot", "click"])
+    assert bool(timestamp) is not throttled
+    if throttled:
+        assert "GEMINI_RATE_LIMIT" in message

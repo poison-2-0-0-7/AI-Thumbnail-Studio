@@ -4738,6 +4738,16 @@ def submit_single_generation_request(
     if submit_btn is None:
         return False, "PROMPT_SUBMISSION_FAILED: Submit / Generate button not found", ""
 
+    # Pace the actual browser click across workers while allowing generation to overlap.
+    from modules.generation_v2.submission_stagger import get_submission_stagger_gate
+
+    try:
+        get_submission_stagger_gate().acquire_submission_slot(worker_id=video_id or "gemini-images")
+    except Exception as exc:
+        return False, f"PROMPT_SUBMISSION_FAILED: Could not reserve a Gemini submission slot: {exc}", ""
+    if _visible_gemini_rate_limit(page):
+        return False, "PROMPT_SUBMISSION_FAILED: TRANSIENT_SERVICE_ERROR: GEMINI_RATE_LIMIT (Too many requests. Try again later.)", ""
+
     submission_ts = datetime.datetime.now(datetime.timezone.utc).isoformat()
     try:
         submit_btn.click()
