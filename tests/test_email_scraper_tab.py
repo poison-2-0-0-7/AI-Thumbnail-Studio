@@ -53,6 +53,50 @@ def test_creator_queue_preserves_research_fallback_identity():
     assert item["video_title"] == candidate["video_title"]
 
 
+def test_titan_retry_forwards_the_validated_comparison_and_mockup(tmp_path, monkeypatch):
+    vid = "A418nUWRz_M"
+    qa_dir = tmp_path / "data" / "qa" / vid
+    qa_dir.mkdir(parents=True)
+    thumbnail = qa_dir / f"{vid}.png"
+    comparison = qa_dir / "validated-comparison.png"
+    mockup = qa_dir / f"{vid}_youtube_mockup.png"
+    mockup.touch()
+    candidate = {
+        "video_id": vid,
+        "channel_name": "Brigette and Danielle",
+        "video_title": "nyc during christmas time",
+        "email": "creator@example.com",
+    }
+    manager = SimpleNamespace(
+        _lock=RLock(),
+        _video_jobs={vid: candidate},
+        _current_run_id="test-run",
+        is_canary_mode=lambda: False,
+        get_selected_titan_sender=lambda: "sender@example.com",
+        _is_valid_email=lambda value: True,
+        _update_disk_summary_draft_status=MagicMock(),
+        event_manager=SimpleNamespace(publish=MagicMock()),
+    )
+    writer = MagicMock(return_value=SimpleNamespace(
+        status="SUCCESS", draft_id="mock-draft", draft_uid="1", verified_in_mailbox=True,
+    ))
+    monkeypatch.setattr("modules.control_center.pipeline_manager.PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr("modules.stage0_lead_ingestion.get_cached_contact", lambda _: None)
+    monkeypatch.setattr("modules.identity_binding_validator.validate_identity_binding", lambda **_: SimpleNamespace(is_valid=True))
+    monkeypatch.setattr("modules.control_center.pipeline_manager.find_and_validate_canonical_thumbnail", lambda *_: (True, thumbnail))
+    monkeypatch.setattr("modules.control_center.pipeline_manager.find_and_validate_before_after", lambda *_: ("VERIFIED", comparison, ""))
+    monkeypatch.setattr("modules.email_drafter.create_titan_draft", writer)
+
+    ok, message = PipelineManager.retry_draft(manager, vid)
+
+    assert ok, message
+    writer.assert_called_once()
+    draft = writer.call_args.kwargs["input_data"]
+    assert draft.generated_thumbnail_image_path == str(thumbnail)
+    assert draft.before_after_image_path == str(comparison)
+    assert draft.youtube_mockup_image_path == str(mockup)
+
+
 @pytest.fixture
 def clean_environment(tmp_path):
     """Sets up an isolated environment with temporary state files."""
