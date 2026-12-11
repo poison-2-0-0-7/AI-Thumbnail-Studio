@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import concurrent.futures
 import imaplib
+import email.policy
 import json
 from pathlib import Path
 import sys
@@ -102,6 +103,44 @@ def _make_sample_msg_result(**overrides: Any) -> PersonalizedMessageResult:
     return PersonalizedMessageResult(**base)
 
 
+def _mock_titan_mailbox():
+    mailbox = MagicMock()
+    mailbox.login.return_value = ("OK", [b"Logged in"])
+    mailbox.list.return_value = ("OK", [rb'(\Drafts) "/" "Drafts"'])
+    mailbox.select.return_value = ("OK", [b"1"])
+    mailbox.append.return_value = ("OK", [b"[APPENDUID 1 1]"])
+    mailbox.uid.side_effect = lambda *args: (
+        "OK", [(rb'1 (UID 1 FLAGS (\Draft)', mailbox.append.call_args.args[3]), b")"]
+    )
+    return mailbox
+
+
+@pytest.fixture
+def create_verified_draft(tmp_path):
+    from PIL import Image
+
+    def create(provider, message, **kwargs):
+        vid = message.video_id
+        fixture_dir = tmp_path / vid
+        fixture_dir.mkdir(exist_ok=True)
+        (fixture_dir / f"{vid}.json").write_text(json.dumps({
+            "video_id": vid, "uploader": message.uploader, "title": message.video_title,
+        }), encoding="utf-8")
+        paths = {}
+        for field, color in (
+            ("generated_thumbnail_image_path", "red"),
+            ("before_after_image_path", "blue"),
+            ("youtube_mockup_image_path", "green"),
+        ):
+            path = fixture_dir / f"{field}.png"
+            Image.new("RGB", (1280, 720), color).save(path)
+            paths[field] = str(path)
+        kwargs.setdefault("qa_dir", fixture_dir / "qa")
+        return provider.create_draft(message.model_copy(update=paths), metadata_dir=fixture_dir, **kwargs)
+
+    return create
+
+
 class TestTitanDraftProviderModule:
     """Comprehensive unit test suite for Phase N.10.8 Titan IMAP Draft Provider."""
 
@@ -113,36 +152,32 @@ class TestTitanDraftProviderModule:
         assert provider.imap_port == TITAN_IMAP_PORT
         assert provider.drafts_folder == TITAN_DRAFTS_FOLDER
 
-    def test_02_titan_authentication(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_02_titan_authentication(self, monkeypatch: pytest.MonkeyPatch, create_verified_draft) -> None:
         """2. Verify IMAP login authentication call with correct parameters."""
         monkeypatch.setenv("TITAN_PASSWORD", "secret_test_pass")
         msg_res = _make_sample_msg_result()
         provider = TitanImapDraftProvider()
 
         with patch("imaplib.IMAP4_SSL") as mock_imap_cls:
-            mock_imap = MagicMock()
-            mock_imap.login.return_value = ("OK", [b"Logged in"])
-            mock_imap.append.return_value = ("OK", [b"APPEND completed"])
+            mock_imap = _mock_titan_mailbox()
             mock_imap_cls.return_value = mock_imap
 
-            res = provider.create_draft(msg_res, force_refresh=True)
+            res = create_verified_draft(provider, msg_res, force_refresh=True)
 
             assert res.status == "SUCCESS"
             mock_imap.login.assert_called_once_with(TITAN_EMAIL, "secret_test_pass")
 
-    def test_03_drafts_folder_selection(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_03_drafts_folder_selection(self, monkeypatch: pytest.MonkeyPatch, create_verified_draft) -> None:
         """3. Verify target Drafts folder is selected/appended."""
         monkeypatch.setenv("TITAN_PASSWORD", "secret_pass")
         msg_res = _make_sample_msg_result()
         provider = TitanImapDraftProvider(drafts_folder="Drafts")
 
         with patch("imaplib.IMAP4_SSL") as mock_imap_cls:
-            mock_imap = MagicMock()
-            mock_imap.login.return_value = ("OK", [b"Logged in"])
-            mock_imap.append.return_value = ("OK", [b"APPEND completed"])
+            mock_imap = _mock_titan_mailbox()
             mock_imap_cls.return_value = mock_imap
 
-            res = provider.create_draft(msg_res, force_refresh=True)
+            res = create_verified_draft(provider, msg_res, force_refresh=True)
             assert res.status == "SUCCESS"
             assert "Drafts" in mock_imap.append.call_args[0][0]
 
@@ -153,105 +188,93 @@ class TestTitanDraftProviderModule:
         assert mime_msg["To"] == VALID_EMAIL
         assert mime_msg["Subject"] == msg_res.subject_line
 
-    def test_05_imap_append(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_05_imap_append(self, monkeypatch: pytest.MonkeyPatch, create_verified_draft) -> None:
         """5. Verify IMAP APPEND is invoked with raw MIME bytes."""
         monkeypatch.setenv("TITAN_PASSWORD", "secret_pass")
         msg_res = _make_sample_msg_result()
         provider = TitanImapDraftProvider()
 
         with patch("imaplib.IMAP4_SSL") as mock_imap_cls:
-            mock_imap = MagicMock()
-            mock_imap.login.return_value = ("OK", [b"Logged in"])
-            mock_imap.append.return_value = ("OK", [b"APPEND completed"])
+            mock_imap = _mock_titan_mailbox()
             mock_imap_cls.return_value = mock_imap
 
-            res = provider.create_draft(msg_res, force_refresh=True)
+            res = create_verified_draft(provider, msg_res, force_refresh=True)
             assert res.status == "SUCCESS"
             assert mock_imap.append.called
             raw_bytes = mock_imap.append.call_args[0][-1]
             assert isinstance(raw_bytes, bytes)
             assert len(raw_bytes) > 0
 
-    def test_06_draft_flag(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_06_draft_flag(self, monkeypatch: pytest.MonkeyPatch, create_verified_draft) -> None:
         """6. Verify \\Draft flag is passed in IMAP APPEND."""
         monkeypatch.setenv("TITAN_PASSWORD", "secret_pass")
         msg_res = _make_sample_msg_result()
         provider = TitanImapDraftProvider()
 
         with patch("imaplib.IMAP4_SSL") as mock_imap_cls:
-            mock_imap = MagicMock()
-            mock_imap.login.return_value = ("OK", [b"Logged in"])
-            mock_imap.append.return_value = ("OK", [b"APPEND completed"])
+            mock_imap = _mock_titan_mailbox()
             mock_imap_cls.return_value = mock_imap
 
-            res = provider.create_draft(msg_res, force_refresh=True)
+            res = create_verified_draft(provider, msg_res, force_refresh=True)
             assert res.status == "SUCCESS"
             flags_arg = mock_imap.append.call_args[0][1]
             assert "\\Draft" in flags_arg
 
-    def test_07_sender(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_07_sender(self, monkeypatch: pytest.MonkeyPatch, create_verified_draft) -> None:
         """7. Verify From: header is set to Titan sender account."""
         monkeypatch.setenv("TITAN_PASSWORD", "secret_pass")
         msg_res = _make_sample_msg_result()
         provider = TitanImapDraftProvider()
 
         with patch("imaplib.IMAP4_SSL") as mock_imap_cls:
-            mock_imap = MagicMock()
-            mock_imap.login.return_value = ("OK", [b"Logged in"])
-            mock_imap.append.return_value = ("OK", [b"APPEND completed"])
+            mock_imap = _mock_titan_mailbox()
             mock_imap_cls.return_value = mock_imap
 
-            provider.create_draft(msg_res, force_refresh=True)
+            create_verified_draft(provider, msg_res, force_refresh=True)
             raw_bytes = mock_imap.append.call_args[0][-1]
             assert b"From: afsar@aithumbnailstudio.in" in raw_bytes
 
-    def test_08_recipient(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_08_recipient(self, monkeypatch: pytest.MonkeyPatch, create_verified_draft) -> None:
         """8. Verify To: header matches creator recipient email."""
         monkeypatch.setenv("TITAN_PASSWORD", "secret_pass")
-        msg_res = _make_sample_msg_result(email="target_creator@youtube.com")
+        msg_res = _make_sample_msg_result(email="creator@example.com")
         provider = TitanImapDraftProvider()
 
         with patch("imaplib.IMAP4_SSL") as mock_imap_cls:
-            mock_imap = MagicMock()
-            mock_imap.login.return_value = ("OK", [b"Logged in"])
-            mock_imap.append.return_value = ("OK", [b"APPEND completed"])
+            mock_imap = _mock_titan_mailbox()
             mock_imap_cls.return_value = mock_imap
 
-            res = provider.create_draft(msg_res, force_refresh=True)
-            assert res.recipient_email == "target_creator@youtube.com"
+            res = create_verified_draft(provider, msg_res, force_refresh=True)
+            assert res.recipient_email == "creator@example.com"
             raw_bytes = mock_imap.append.call_args[0][-1]
-            assert b"To: target_creator@youtube.com" in raw_bytes
+            assert b"To: creator@example.com" in raw_bytes
 
-    def test_09_subject(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_09_subject(self, monkeypatch: pytest.MonkeyPatch, create_verified_draft) -> None:
         """9. Verify Subject: header matches personalized message subject."""
         monkeypatch.setenv("TITAN_PASSWORD", "secret_pass")
         msg_res = _make_sample_msg_result(subject_line="Special Redesign Proposal")
         provider = TitanImapDraftProvider()
 
         with patch("imaplib.IMAP4_SSL") as mock_imap_cls:
-            mock_imap = MagicMock()
-            mock_imap.login.return_value = ("OK", [b"Logged in"])
-            mock_imap.append.return_value = ("OK", [b"APPEND completed"])
+            mock_imap = _mock_titan_mailbox()
             mock_imap_cls.return_value = mock_imap
 
-            res = provider.create_draft(msg_res, force_refresh=True)
+            res = create_verified_draft(provider, msg_res, force_refresh=True)
             assert res.subject_line == "Special Redesign Proposal"
             raw_bytes = mock_imap.append.call_args[0][-1]
-            assert b"Subject: Special Redesign Proposal" in raw_bytes
+            assert str(email.message_from_bytes(raw_bytes, policy=email.policy.default)["Subject"]) == res.subject_line
 
-    def test_10_html_body(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_10_html_body(self, monkeypatch: pytest.MonkeyPatch, create_verified_draft) -> None:
         """10. Verify HTML body formatting is included."""
         monkeypatch.setenv("TITAN_PASSWORD", "secret_pass")
         msg_res = _make_sample_msg_result()
         provider = TitanImapDraftProvider()
 
         with patch("imaplib.IMAP4_SSL") as mock_imap_cls:
-            mock_imap = MagicMock()
-            mock_imap.login.return_value = ("OK", [b"Logged in"])
-            mock_imap.append.return_value = ("OK", [b"APPEND completed"])
+            mock_imap = _mock_titan_mailbox()
             mock_imap_cls.return_value = mock_imap
 
-            provider.create_draft(msg_res, force_refresh=True)
+            create_verified_draft(provider, msg_res, force_refresh=True)
             raw_bytes = mock_imap.append.call_args[0][-1]
             from email.parser import BytesParser
             from email.policy import default
@@ -264,35 +287,31 @@ class TestTitanDraftProviderModule:
             assert "<p>" in html_content
             assert "spurthi" in html_content.lower() or "portfolio" in html_content.lower()
 
-    def test_11_plain_text_body(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_11_plain_text_body(self, monkeypatch: pytest.MonkeyPatch, create_verified_draft) -> None:
         """11. Verify plain-text alternative is included."""
         monkeypatch.setenv("TITAN_PASSWORD", "secret_pass")
         msg_res = _make_sample_msg_result()
         provider = TitanImapDraftProvider()
 
         with patch("imaplib.IMAP4_SSL") as mock_imap_cls:
-            mock_imap = MagicMock()
-            mock_imap.login.return_value = ("OK", [b"Logged in"])
-            mock_imap.append.return_value = ("OK", [b"APPEND completed"])
+            mock_imap = _mock_titan_mailbox()
             mock_imap_cls.return_value = mock_imap
 
-            provider.create_draft(msg_res, force_refresh=True)
+            create_verified_draft(provider, msg_res, force_refresh=True)
             raw_bytes = mock_imap.append.call_args[0][-1]
             assert b"text/plain" in raw_bytes
 
-    def test_12_portfolio_url(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_12_studio_url(self, monkeypatch: pytest.MonkeyPatch, create_verified_draft) -> None:
         """12. Verify Portfolio URL with visible text Portfolio."""
         monkeypatch.setenv("TITAN_PASSWORD", "secret_pass")
         msg_res = _make_sample_msg_result()
         provider = TitanImapDraftProvider()
 
         with patch("imaplib.IMAP4_SSL") as mock_imap_cls:
-            mock_imap = MagicMock()
-            mock_imap.login.return_value = ("OK", [b"Logged in"])
-            mock_imap.append.return_value = ("OK", [b"APPEND completed"])
+            mock_imap = _mock_titan_mailbox()
             mock_imap_cls.return_value = mock_imap
 
-            provider.create_draft(msg_res, force_refresh=True)
+            create_verified_draft(provider, msg_res, force_refresh=True)
             raw_bytes = mock_imap.append.call_args[0][-1]
             from email.parser import BytesParser
             from email.policy import default
@@ -303,94 +322,65 @@ class TestTitanDraftProviderModule:
                     html_content = part.get_content()
                     break
 
-            portfolio_url = "https://drive.google.com/drive/folders/1Y38v9rz3R0rZm_J7GSl0SneZZSkYkQn1"
-            assert portfolio_url in html_content
-            assert ">Portfolio<" in html_content
+            assert 'href="https://aithumbnailstudio.in"' in html_content
+            assert "drive.google.com" not in html_content
 
-    def test_13_generated_thumbnail_attachment(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_13_generated_thumbnail_attachment(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, create_verified_draft) -> None:
         """13. Verify generated redesigned thumbnail is attached."""
         monkeypatch.setenv("TITAN_PASSWORD", "secret_pass")
-        gen_img = tmp_path / "gen.png"
-        gen_img.write_bytes(b"\x89PNG\r\n\x1a\n\x00fake_gen_image_data")
-
-        msg_res = _make_sample_msg_result(generated_thumbnail_image_path=str(gen_img))
+        msg_res = _make_sample_msg_result()
         provider = TitanImapDraftProvider()
 
         with patch("imaplib.IMAP4_SSL") as mock_imap_cls:
-            mock_imap = MagicMock()
-            mock_imap.login.return_value = ("OK", [b"Logged in"])
-            mock_imap.append.return_value = ("OK", [b"APPEND completed"])
+            mock_imap = _mock_titan_mailbox()
             mock_imap_cls.return_value = mock_imap
 
-            res = provider.create_draft(msg_res, force_refresh=True)
+            res = create_verified_draft(provider, msg_res, force_refresh=True)
             assert res.generated_thumbnail_attached is True
             raw_bytes = mock_imap.append.call_args[0][-1]
             assert b"<generated_thumbnail>" in raw_bytes
 
-    def test_14_before_after_attachment(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_14_before_after_attachment(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, create_verified_draft) -> None:
         """14. Verify Before/After comparison image is attached."""
         monkeypatch.setenv("TITAN_PASSWORD", "secret_pass")
-        ba_img = tmp_path / "ba.png"
-        ba_img.write_bytes(b"\x89PNG\r\n\x1a\n\x00fake_ba_image_data")
-
-        msg_res = _make_sample_msg_result(before_after_image_path=str(ba_img))
+        msg_res = _make_sample_msg_result()
         provider = TitanImapDraftProvider()
 
         with patch("imaplib.IMAP4_SSL") as mock_imap_cls:
-            mock_imap = MagicMock()
-            mock_imap.login.return_value = ("OK", [b"Logged in"])
-            mock_imap.append.return_value = ("OK", [b"APPEND completed"])
+            mock_imap = _mock_titan_mailbox()
             mock_imap_cls.return_value = mock_imap
 
-            res = provider.create_draft(msg_res, force_refresh=True)
+            res = create_verified_draft(provider, msg_res, force_refresh=True)
             assert res.before_after_attached is True
             raw_bytes = mock_imap.append.call_args[0][-1]
             assert b"<before_after>" in raw_bytes
 
-    def test_15_youtube_homepage_attachment(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_15_youtube_homepage_attachment(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, create_verified_draft) -> None:
         """15. Verify YouTube homepage mockup image is attached."""
         monkeypatch.setenv("TITAN_PASSWORD", "secret_pass")
-        yt_img = tmp_path / "yt.png"
-        yt_img.write_bytes(b"\x89PNG\r\n\x1a\n\x00fake_yt_image_data")
-
-        msg_res = _make_sample_msg_result(youtube_mockup_image_path=str(yt_img))
+        msg_res = _make_sample_msg_result()
         provider = TitanImapDraftProvider()
 
         with patch("imaplib.IMAP4_SSL") as mock_imap_cls:
-            mock_imap = MagicMock()
-            mock_imap.login.return_value = ("OK", [b"Logged in"])
-            mock_imap.append.return_value = ("OK", [b"APPEND completed"])
+            mock_imap = _mock_titan_mailbox()
             mock_imap_cls.return_value = mock_imap
 
-            res = provider.create_draft(msg_res, force_refresh=True)
+            res = create_verified_draft(provider, msg_res, force_refresh=True)
             assert res.youtube_mockup_attached is True
             raw_bytes = mock_imap.append.call_args[0][-1]
             assert b"<youtube_mockup>" in raw_bytes
 
-    def test_16_attachment_order(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_16_attachment_order(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, create_verified_draft) -> None:
         """16. Verify attachment order: Redesign, Before/After, YouTube mockup."""
         monkeypatch.setenv("TITAN_PASSWORD", "secret_pass")
-        gen_img = tmp_path / "gen.png"
-        gen_img.write_bytes(b"GEN")
-        ba_img = tmp_path / "ba.png"
-        ba_img.write_bytes(b"BA")
-        yt_img = tmp_path / "yt.png"
-        yt_img.write_bytes(b"YT")
-
-        msg_res = _make_sample_msg_result(
-            generated_thumbnail_image_path=str(gen_img),
-            before_after_image_path=str(ba_img),
-            youtube_mockup_image_path=str(yt_img),
-        )
+        msg_res = _make_sample_msg_result()
         provider = TitanImapDraftProvider()
 
         with patch("imaplib.IMAP4_SSL") as mock_imap_cls:
-            mock_imap = MagicMock()
-            mock_imap.login.return_value = ("OK", [b"Logged in"])
-            mock_imap.append.return_value = ("OK", [b"APPEND completed"])
+            mock_imap = _mock_titan_mailbox()
             mock_imap_cls.return_value = mock_imap
 
-            res = provider.create_draft(msg_res, force_refresh=True)
+            res = create_verified_draft(provider, msg_res, force_refresh=True)
             assert res.generated_thumbnail_attached is True
             assert res.before_after_attached is True
             assert res.youtube_mockup_attached is True
@@ -422,86 +412,78 @@ class TestTitanDraftProviderModule:
 
             res = provider.create_draft(msg_res, force_refresh=True)
             assert res.original_thumbnail_attached is False
-            raw_bytes = mock_imap.append.call_args[0][-1]
-            assert b"ORIGINAL_THUMBNAIL_BYTES" not in raw_bytes
+            assert res.status == "FAILURE"
+            mock_imap_cls.assert_not_called()
 
-    def test_18_authentication_failure(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_18_authentication_failure(self, monkeypatch: pytest.MonkeyPatch, create_verified_draft) -> None:
         """18. Verify IMAP authentication failure returns status='FAILURE'."""
         monkeypatch.setenv("TITAN_PASSWORD", "invalid_pass")
         msg_res = _make_sample_msg_result()
         provider = TitanImapDraftProvider()
 
         with patch("imaplib.IMAP4_SSL") as mock_imap_cls:
-            mock_imap = MagicMock()
+            mock_imap = _mock_titan_mailbox()
             mock_imap.login.return_value = ("NO", [b"Authentication failed"])
             mock_imap_cls.return_value = mock_imap
 
-            res = provider.create_draft(msg_res, force_refresh=True)
+            res = create_verified_draft(provider, msg_res, force_refresh=True)
             assert res.status == "FAILURE"
             assert res.draft_id is None
             assert "authentication failed" in res.error_message.lower()
 
-    def test_19_connection_failure(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_19_connection_failure(self, monkeypatch: pytest.MonkeyPatch, create_verified_draft) -> None:
         """19. Verify IMAP socket connection failure returns status='FAILURE'."""
         monkeypatch.setenv("TITAN_PASSWORD", "secret_pass")
         msg_res = _make_sample_msg_result()
         provider = TitanImapDraftProvider()
 
         with patch("imaplib.IMAP4_SSL", side_effect=OSError("Connection refused")):
-            res = provider.create_draft(msg_res, force_refresh=True)
+            res = create_verified_draft(provider, msg_res, force_refresh=True)
             assert res.status == "FAILURE"
             assert res.draft_id is None
             assert "connection refused" in res.error_message.lower()
 
-    def test_20_append_failure(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_20_append_failure(self, monkeypatch: pytest.MonkeyPatch, create_verified_draft) -> None:
         """20. Verify IMAP APPEND failure returns status='FAILURE'."""
         monkeypatch.setenv("TITAN_PASSWORD", "secret_pass")
         msg_res = _make_sample_msg_result()
         provider = TitanImapDraftProvider()
 
         with patch("imaplib.IMAP4_SSL") as mock_imap_cls:
-            mock_imap = MagicMock()
-            mock_imap.login.return_value = ("OK", [b"Logged in"])
+            mock_imap = _mock_titan_mailbox()
             mock_imap.append.return_value = ("NO", [b"APPEND failed: Quota exceeded"])
             mock_imap_cls.return_value = mock_imap
 
-            res = provider.create_draft(msg_res, force_refresh=True)
+            res = create_verified_draft(provider, msg_res, force_refresh=True)
             assert res.status == "FAILURE"
             assert res.draft_id is None
             assert "append failed" in res.error_message.lower()
 
-    def test_21_clean_logout(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_21_clean_logout(self, monkeypatch: pytest.MonkeyPatch, create_verified_draft) -> None:
         """21. Verify IMAP session cleanly logs out in finally block."""
         monkeypatch.setenv("TITAN_PASSWORD", "secret_pass")
         msg_res = _make_sample_msg_result()
         provider = TitanImapDraftProvider()
 
         with patch("imaplib.IMAP4_SSL") as mock_imap_cls:
-            mock_imap = MagicMock()
-            mock_imap.login.return_value = ("OK", [b"Logged in"])
-            mock_imap.append.return_value = ("OK", [b"APPEND completed"])
+            mock_imap = _mock_titan_mailbox()
             mock_imap_cls.return_value = mock_imap
 
-            provider.create_draft(msg_res, force_refresh=True)
+            create_verified_draft(provider, msg_res, force_refresh=True)
             mock_imap.logout.assert_called_once()
 
-    def test_22_concurrent_draft_creation(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_22_concurrent_draft_creation(self, monkeypatch: pytest.MonkeyPatch, create_verified_draft) -> None:
         """22. Verify concurrent draft creation in multiple threads is thread-safe."""
         monkeypatch.setenv("TITAN_PASSWORD", "secret_pass")
         provider = TitanImapDraftProvider()
 
         def _worker(idx: int) -> EmailDraftResult:
             msg_res = _make_sample_msg_result(video_id=f"vid_conc_{idx}")
-            with patch("imaplib.IMAP4_SSL") as mock_imap_cls:
-                mock_imap = MagicMock()
-                mock_imap.login.return_value = ("OK", [b"Logged in"])
-                mock_imap.append.return_value = ("OK", [b"APPEND completed"])
-                mock_imap_cls.return_value = mock_imap
-                return provider.create_draft(msg_res, mock_draft_id=f"draft_conc_{idx}", force_refresh=True)
+            return create_verified_draft(provider, msg_res, force_refresh=True)
 
-        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
-            futures = [executor.submit(_worker, i) for i in range(4)]
-            results = [f.result() for f in futures]
+        with patch("imaplib.IMAP4_SSL", side_effect=lambda *args, **kwargs: _mock_titan_mailbox()):
+            with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
+                results = list(executor.map(_worker, range(4)))
 
         assert len(results) == 4
         for i, res in enumerate(results):
@@ -528,36 +510,32 @@ class TestTitanDraftProviderModule:
         assert res.status == "SUCCESS"
         assert res.draft_id == "gmail_rollback_123"
 
-    def test_25_titan_provider_does_not_call_smtp(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_25_titan_provider_does_not_call_smtp(self, monkeypatch: pytest.MonkeyPatch, create_verified_draft) -> None:
         """25. Security Assertion: Titan provider NEVER calls SMTP."""
         monkeypatch.setenv("TITAN_PASSWORD", "secret_pass")
         msg_res = _make_sample_msg_result()
         provider = TitanImapDraftProvider()
 
         with patch("smtplib.SMTP") as mock_smtp, patch("smtplib.SMTP_SSL") as mock_smtp_ssl, patch("imaplib.IMAP4_SSL") as mock_imap_cls:
-            mock_imap = MagicMock()
-            mock_imap.login.return_value = ("OK", [b"Logged in"])
-            mock_imap.append.return_value = ("OK", [b"APPEND completed"])
+            mock_imap = _mock_titan_mailbox()
             mock_imap_cls.return_value = mock_imap
 
-            res = provider.create_draft(msg_res, force_refresh=True)
+            res = create_verified_draft(provider, msg_res, force_refresh=True)
             assert res.status == "SUCCESS"
             assert not mock_smtp.called
             assert not mock_smtp_ssl.called
 
-    def test_26_titan_provider_does_not_call_gmail(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_26_titan_provider_does_not_call_gmail(self, monkeypatch: pytest.MonkeyPatch, create_verified_draft) -> None:
         """26. Security Assertion: Titan provider NEVER calls Gmail REST API."""
         monkeypatch.setenv("TITAN_PASSWORD", "secret_pass")
         msg_res = _make_sample_msg_result()
         provider = TitanImapDraftProvider()
 
         with patch("requests.post") as mock_post, patch("imaplib.IMAP4_SSL") as mock_imap_cls:
-            mock_imap = MagicMock()
-            mock_imap.login.return_value = ("OK", [b"Logged in"])
-            mock_imap.append.return_value = ("OK", [b"APPEND completed"])
+            mock_imap = _mock_titan_mailbox()
             mock_imap_cls.return_value = mock_imap
 
-            res = provider.create_draft(msg_res, force_refresh=True)
+            res = create_verified_draft(provider, msg_res, force_refresh=True)
             assert res.status == "SUCCESS"
             assert not mock_post.called
 
@@ -572,11 +550,11 @@ class TestTitanDraftProviderModule:
             res_str = str(res.model_dump())
             assert "super_secret_pass_999" not in res_str
 
-    def test_28_cached_artifact_paths_remain_correct(self, tmp_path: Path) -> None:
+    def test_28_cached_artifact_paths_remain_correct(self, tmp_path: Path, create_verified_draft) -> None:
         """28. Verify cached draft result artifacts are persisted to qa_dir."""
         msg_res = _make_sample_msg_result()
         provider = TitanImapDraftProvider()
-        res = provider.create_draft(msg_res, mock_draft_id="mock_cached_456", qa_dir=tmp_path)
+        res = create_verified_draft(provider, msg_res, mock_draft_id="mock_cached_456", qa_dir=tmp_path)
 
         draft_file = tmp_path / VALID_VIDEO_ID / "email_draft_result.json"
         assert draft_file.exists()
