@@ -4651,6 +4651,14 @@ def verify_post_submission_dispatch(
     # Idle Landing-Page Detection
     if is_idle_landing_route or is_landing_heading:
         if composer_empty:
+            evidence["empty_composer_reset"] = bool(
+                dom_state.get("domEvaluated")
+                and dom_state.get("composerScoped")
+                and composer_len == 0
+                and chip_count == 0
+                and not is_conv
+                and urlparse(cur_url).hostname == "gemini.google.com"
+            )
             evidence["dispatch_state"] = DispatchVerificationState.DISPATCH_FAILED.value
             err_msg = (
                 "PROMPT_SUBMISSION_FAILED: SUBMISSION_NOT_DISPATCHED "
@@ -4690,6 +4698,7 @@ def submit_single_generation_request(
     qa_dir: Optional[Union[str, Path]] = None,
     require_attachment: bool = False,
     expected_prompt: Optional[str] = None,
+    outcome_evidence: Optional[Dict[str, Any]] = None,
 ) -> Tuple[bool, str, str]:
     """
     Submits exactly ONE generation request after verifying:
@@ -4707,13 +4716,6 @@ def submit_single_generation_request(
         if auth_res.is_policy_blocked:
             logger.warning(f"[GEMINI_IMAGES][SUBMIT_INTERLOCK][{video_id}] {auth_res.reason}")
             return False, auth_res.reason, ""
-
-    is_bare_mock = hasattr(page, "_mock_return_value")
-    if require_attachment and not is_bare_mock:
-        comp_ok, comp_reason, comp_dom = inspect_composer_readiness(page, expected_prompt=expected_prompt)
-        if not comp_ok and comp_dom.get("domEvaluated"):
-            logger.error(f"[GEMINI_IMAGES][PRE_SUBMIT_ATTACHMENT_GUARD][{video_id}] {comp_reason}")
-            return False, comp_reason, ""
 
     logger.info(f"[GEMINI_IMAGES][SUBMISSION][{video_id}] Submitting generation request (strictly 1 attempt)...")
 
@@ -4748,6 +4750,15 @@ def submit_single_generation_request(
     if _visible_gemini_rate_limit(page):
         return False, "PROMPT_SUBMISSION_FAILED: TRANSIENT_SERVICE_ERROR: GEMINI_RATE_LIMIT (Too many requests. Try again later.)", ""
 
+    is_bare_mock = hasattr(page, "_mock_return_value")
+    composer_ready_before_send = False
+    if require_attachment and not is_bare_mock:
+        comp_ok, comp_reason, comp_dom = inspect_composer_readiness(page, expected_prompt=expected_prompt)
+        if not comp_ok and comp_dom.get("domEvaluated"):
+            logger.error(f"[GEMINI_IMAGES][PRE_SUBMIT_ATTACHMENT_GUARD][{video_id}] {comp_reason}")
+            return False, comp_reason, ""
+        composer_ready_before_send = bool(comp_ok and comp_dom.get("domEvaluated"))
+
     submission_ts = datetime.datetime.now(datetime.timezone.utc).isoformat()
     try:
         submit_btn.click()
@@ -4762,6 +4773,10 @@ def submit_single_generation_request(
         video_id=video_id,
         timeout_seconds=verification_timeout_seconds,
     )
+
+    if outcome_evidence is not None:
+        outcome_evidence.update(dispatch_evidence)
+        outcome_evidence["composer_ready_before_send"] = composer_ready_before_send
 
     if not dispatch_ok:
         logger.error(
@@ -6723,6 +6738,7 @@ def run_gemini_images_generation(
         # PART 2: Submit Exactly-Once Generation Request
         import inspect as _inspect
         _sub_kwargs: Dict[str, Any] = {"video_id": video_id}
+        dispatch_evidence: Dict[str, Any] = {}
         is_mock_submit = hasattr(submit_single_generation_request, "mock_calls") or hasattr(submit_single_generation_request, "_mock_return_value")
         try:
             target_sig_fn = getattr(submit_single_generation_request, "side_effect", None) if is_mock_submit else submit_single_generation_request
@@ -6733,11 +6749,25 @@ def run_gemini_images_generation(
                     _sub_kwargs["require_attachment"] = True
                 if _sub_var_kw or "expected_prompt" in _sub_sig.parameters:
                     _sub_kwargs["expected_prompt"] = effective_prompt
+                if "outcome_evidence" in _sub_sig.parameters:
+                    _sub_kwargs["outcome_evidence"] = dispatch_evidence
         except (TypeError, ValueError):
             pass
         sub_ok, sub_msg, sub_ts = submit_single_generation_request(page, **_sub_kwargs)
         res.submission_timestamp = sub_ts
         if not sub_ok:
+            if (
+                dispatch_evidence.get("composer_ready_before_send")
+                and dispatch_evidence.get("empty_composer_reset")
+            ):
+                logger.warning(
+                    "[GEMINI_IMAGES][COMPOSER_RESET_AFTER_SEND] video=%s account=%s start_path=%s final_path=%s",
+                    video_id, account_id,
+                    urlparse(dispatch_evidence.get("original_url", "")).path,
+                    urlparse(dispatch_evidence.get("final_url", "")).path,
+                )
+                if account_session is not None and eff_run_id:
+                    account_session.router.hold_account_after_composer_reset(account_id, eff_run_id, video_id)
             try:
                 page.screenshot(path=str(output_image_path.parent / "live_dispatch_failed.png"), full_page=False)
             except Exception as exc:

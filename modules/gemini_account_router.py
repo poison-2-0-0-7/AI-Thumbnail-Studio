@@ -3686,6 +3686,7 @@ class GeminiAccountRouter:
         self._lock = threading.RLock()
         self._condition = threading.Condition(self._lock)
         self._current_index = 0
+        self._composer_reset_holds: Dict[str, Set[str]] = {}
 
         if accounts is not None:
             self.accounts = accounts
@@ -4847,6 +4848,23 @@ class GeminiAccountRouter:
         """Checks if at least one usable healthy account is configured."""
         return self.get_healthy_accounts_count() > 0
 
+    def hold_account_after_composer_reset(self, account_id: str, run_id: str, video_id: str) -> None:
+        """Keep a profile with a confirmed Send reset out of the rest of this run."""
+        with self._condition:
+            held_accounts = self._composer_reset_holds.setdefault(run_id, set())
+            if account_id not in held_accounts:
+                held_accounts.add(account_id)
+                logger.warning(
+                    "[ACCOUNT_ROUTER][COMPOSER_RESET_HOLD] run=%s account=%s video=%s",
+                    run_id, account_id, video_id,
+                )
+                self._condition.notify_all()
+
+    def is_account_held_for_run(self, account_id: str, run_id: Optional[str]) -> bool:
+        with self._condition:
+            held_accounts = self._composer_reset_holds.get(run_id) if run_id else None
+            return held_accounts is not None and account_id in held_accounts
+
     def get_next_available_account(
         self,
         video_id: str = "",
@@ -4860,6 +4878,7 @@ class GeminiAccountRouter:
         require_thinking_high_available: bool = True,
         require_neon_selected: bool = False,
         require_attachment_ready: bool = False,
+        run_id: Optional[str] = None,
     ) -> GeminiAccountConfig:
         """
         Select the next available, healthy, enabled Gemini account slot.
@@ -4877,6 +4896,9 @@ class GeminiAccountRouter:
                 eligible_accounts = []
                 rejection_diagnostics: List[str] = []
                 for a in self.accounts:
+                    if self.is_account_held_for_run(a.account_id, run_id):
+                        rejection_diagnostics.append(f"{a.account_id}: held after an empty-composer reset")
+                        continue
                     if not a.enabled:
                         rejection_diagnostics.append(f"{a.account_id}: disabled")
                         continue
@@ -5138,6 +5160,7 @@ class GeminiAccountRouter:
         """Reset rotation index, health states, and set all accounts back to AVAILABLE."""
         with self._condition:
             self._current_index = 0
+            self._composer_reset_holds.clear()
             for acc in self.accounts:
                 acc.runtime_state = AccountRuntimeState.AVAILABLE
                 acc.health_state = AccountHealthState.UNKNOWN
@@ -5317,12 +5340,14 @@ class CreatorAccountSession:
             if account_id is not None:
                 cfg = self.router.get_account(account_id)
                 if cfg:
-                    if enforce_cap:
+                    held_for_run = self.router.is_account_held_for_run(cfg.account_id, self.run_id)
+                    if enforce_cap and not held_for_run:
                         verified_cap_res = _assert_account_capable(cfg, release_on_fail=False)
-                    if cfg.health_state in (AccountHealthState.UNKNOWN, AccountHealthState.AUTH_UNKNOWN):
+                    if not held_for_run and cfg.health_state in (AccountHealthState.UNKNOWN, AccountHealthState.AUTH_UNKNOWN):
                         self.router.probe_account_health(cfg, deep=False)
                     if (
-                        cfg.health_state in _DISALLOWED_ACCOUNT_HEALTH_STATES
+                        held_for_run
+                        or cfg.health_state in _DISALLOWED_ACCOUNT_HEALTH_STATES
                         or cfg.capability_status in _INCAPABLE_CAPABILITY_STATUSES
                         or is_account_quarantined(cfg.account_id)[0]
                     ):
@@ -5333,17 +5358,22 @@ class CreatorAccountSession:
                                 f"for account {cfg.account_id}: {cfg.capability_reason or cfg.last_error or 'NEON_HIGH_UNAVAILABLE'}; "
                                 "account switching is disabled."
                             )
+                        unavailable_reason = (
+                            "held after an empty-composer reset" if held_for_run
+                            else cfg.quarantine_reason or cfg.last_error
+                        )
                         if not allow_failover:
                             raise NoHealthyGeminiAccountsError(
                                 f"Pinned Gemini account {account_id} is unavailable "
-                                f"(health={cfg.health_state.value}, reason={cfg.quarantine_reason or cfg.last_error}); "
+                                f"(health={cfg.health_state.value}, reason={unavailable_reason}); "
                                 "account switching is disabled."
                             )
                         logger.warning(
-                            f"[ACCOUNT_SESSION] Requested {account_id} is unauthenticated or quarantined ({cfg.quarantine_reason}); auto-failing over to next available healthy account."
+                            f"[ACCOUNT_SESSION] Requested {account_id} is unavailable ({unavailable_reason}); trying another healthy account."
                         )
                         chosen_acc = self.router.get_next_available_account(
                             video_id=self.video_id,
+                            run_id=self.run_id,
                             probe_health=True,
                             require_verified_capability=has_explicit_evidence,
                             capability_evidence=capability_evidence,
@@ -5374,6 +5404,7 @@ class CreatorAccountSession:
                         verified_cap_res = _assert_account_capable(account_id, release_on_fail=False)
                     chosen_acc = self.router.get_next_available_account(
                         video_id=self.video_id,
+                        run_id=self.run_id,
                         probe_health=True,
                         require_verified_capability=has_explicit_evidence,
                         capability_evidence=capability_evidence,
@@ -5396,12 +5427,18 @@ class CreatorAccountSession:
                         matched_cfg = acc_cfg
                         break
                 if matched_cfg:
-                    if enforce_cap:
+                    held_for_run = self.router.is_account_held_for_run(matched_cfg.account_id, self.run_id)
+                    if held_for_run and not allow_failover:
+                        raise NoHealthyGeminiAccountsError(
+                            f"Pinned Gemini profile {prof} is held after an empty-composer reset."
+                        )
+                    if enforce_cap and not held_for_run:
                         verified_cap_res = _assert_account_capable(matched_cfg, release_on_fail=False)
-                    if matched_cfg.health_state in (AccountHealthState.UNKNOWN, AccountHealthState.AUTH_UNKNOWN):
+                    if not held_for_run and matched_cfg.health_state in (AccountHealthState.UNKNOWN, AccountHealthState.AUTH_UNKNOWN):
                         self.router.probe_account_health(matched_cfg, deep=False)
                     if (
-                        matched_cfg.health_state in _DISALLOWED_ACCOUNT_HEALTH_STATES
+                        held_for_run
+                        or matched_cfg.health_state in _DISALLOWED_ACCOUNT_HEALTH_STATES
                         or matched_cfg.capability_status in _INCAPABLE_CAPABILITY_STATUSES
                         or is_account_quarantined(matched_cfg.account_id)[0]
                     ):
@@ -5413,10 +5450,11 @@ class CreatorAccountSession:
                                 "account switching is disabled."
                             )
                         logger.warning(
-                            f"[ACCOUNT_SESSION] Requested profile {prof} ({matched_cfg.account_id}) is unauthenticated or quarantined; auto-failing over to next available healthy account."
+                            f"[ACCOUNT_SESSION] Requested profile {prof} ({matched_cfg.account_id}) is unavailable; trying another healthy account."
                         )
                         chosen_acc = self.router.get_next_available_account(
                             video_id=self.video_id,
+                            run_id=self.run_id,
                             probe_health=True,
                             require_verified_capability=has_explicit_evidence,
                             capability_evidence=capability_evidence,
@@ -5437,6 +5475,7 @@ class CreatorAccountSession:
                 else:
                     chosen_acc = self.router.get_next_available_account(
                         video_id=self.video_id,
+                        run_id=self.run_id,
                         probe_health=True,
                         require_verified_capability=has_explicit_evidence,
                         capability_evidence=capability_evidence,
@@ -5453,6 +5492,7 @@ class CreatorAccountSession:
             else:
                 chosen_acc = self.router.get_next_available_account(
                     video_id=self.video_id,
+                    run_id=self.run_id,
                     probe_health=True,
                     require_verified_capability=has_explicit_evidence,
                     capability_evidence=capability_evidence,
@@ -5666,6 +5706,7 @@ class CreatorAccountSession:
             try:
                 next_acc = self.router.get_next_available_account(
                     video_id=self.video_id,
+                    run_id=self.run_id,
                     require_verified_capability=enforce_filter,
                     capability_evidence=cap_ev,
                     require_live_capability=req_live,
