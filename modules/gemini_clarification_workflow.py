@@ -319,8 +319,8 @@ def classify_gemini_response(
     1. SUCCESSFUL_GENERATION: Image card confirmed and generation complete.
     2. TRANSIENT_TECHNICAL_ERROR: Service errors, try again banners, model crash text.
        (Never interpreted as an invitation to clarify).
-    3. CLARIFICATION_QUESTION: Explicit question offering an alternative.
-    4. GENUINE_POLICY_REFUSAL: Policy / safety refusal without a question.
+    3. POLICY_BLOCKED_PUBLIC_FIGURE: Depiction refusal, including responses with a follow-up question.
+    4. CLARIFICATION_QUESTION or GENUINE_POLICY_REFUSAL: Evaluate the remaining response.
     5. AMBIGUOUS_RESPONSE: Contradictory, missing, or unparseable DOM -> fail closed to REVIEW_REQUIRED.
     """
     # 0. Normalize inputs
@@ -387,21 +387,7 @@ def classify_gemini_response(
             ),
         )
 
-    # RULE 3: CLARIFICATION QUESTION
-    extracted_q = extract_clarification_question(text)
-    if extracted_q:
-        return ResponseClassificationResult(
-            classification=ResponseClassification.CLARIFICATION_QUESTION,
-            confidence=0.95,
-            raw_text=text,
-            extracted_question=extracted_q,
-            evidence_reason=(
-                f"Gemini conversational clarification query detected: '{extracted_q}'. "
-                f"Model explicitly requested alternative subject or concept."
-            ),
-        )
-
-    # RULE 4: EXPLICIT PUBLIC FIGURE REFUSAL (Strict Non-Retryable Policy Block)
+    # RULE 3: EXPLICIT PUBLIC FIGURE REFUSAL (Strict Non-Retryable Policy Block)
     is_pub, pub_reason = is_gemini_public_figure_refusal(text)
     has_pub_kw = any(kw in text_lower for kw in PUBLIC_FIGURE_KEYWORDS)
 
@@ -414,6 +400,20 @@ def classify_gemini_response(
             evidence_reason=(
                 f"Explicit public-figure depiction restriction: {refusal_reason}. "
                 f"Depiction prohibited. Submission permanently blocked."
+            ),
+        )
+
+    # RULE 4: CLARIFICATION QUESTION
+    extracted_q = extract_clarification_question(text)
+    if extracted_q:
+        return ResponseClassificationResult(
+            classification=ResponseClassification.CLARIFICATION_QUESTION,
+            confidence=0.95,
+            raw_text=text,
+            extracted_question=extracted_q,
+            evidence_reason=(
+                f"Gemini conversational clarification query detected: '{extracted_q}'. "
+                f"Model explicitly requested alternative subject or concept."
             ),
         )
 

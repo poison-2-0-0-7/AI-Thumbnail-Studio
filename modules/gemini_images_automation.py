@@ -4262,6 +4262,14 @@ def inspect_composer_readiness(
     )
 
 
+def _visible_gemini_rate_limit(page: Any) -> bool:
+    try:
+        notice = page.get_by_text(re.compile(r"^Too many requests\.\s*Try again later\.(?:\s*\(\d+\))?$", re.I))
+        return notice.first.is_visible() is True
+    except Exception:
+        return False
+
+
 def verify_post_submission_dispatch(
     page: Any,
     original_url: str = "",
@@ -4356,6 +4364,10 @@ def verify_post_submission_dispatch(
             evidence["error"] = "Browser page closed unexpectedly during verification"
             evidence["dispatch_state"] = DispatchVerificationState.DISPATCH_UNCERTAIN.value
             return False, "PROMPT_SUBMISSION_FAILED: BROWSER_CLOSED_DURING_VERIFICATION", evidence
+
+        if _visible_gemini_rate_limit(page):
+            evidence["provider_rate_limit"] = True
+            return False, "PROMPT_SUBMISSION_FAILED: TRANSIENT_SERVICE_ERROR: GEMINI_RATE_LIMIT (Too many requests. Try again later.)", evidence
 
         cur_url = ""
         try:
@@ -4942,6 +4954,9 @@ def wait_for_gemini_images_generation(
         try:
             # Check for explicit UI error bubbles or 'Try again' button first
             found_ui_error = None
+            if _visible_gemini_rate_limit(page):
+                ts = datetime.datetime.now(datetime.timezone.utc).isoformat()
+                return GeminiImagesStatus.PROMPT_SUBMISSION_FAILED, None, "TRANSIENT_SERVICE_ERROR: GEMINI_RATE_LIMIT (Too many requests. Try again later.)", ts
             if not (hasattr(page, "_mock_return_value") or type(page).__name__ == "MagicMock"):
                 try:
                     if page.locator('button:has-text("Try again"), .error-banner, [data-test-id*="error"]').first.is_visible(timeout=100) is True:
@@ -6708,6 +6723,10 @@ def run_gemini_images_generation(
         sub_ok, sub_msg, sub_ts = submit_single_generation_request(page, **_sub_kwargs)
         res.submission_timestamp = sub_ts
         if not sub_ok:
+            try:
+                page.screenshot(path=str(output_image_path.parent / "live_dispatch_failed.png"), full_page=False)
+            except Exception as exc:
+                logger.debug(f"[GEMINI_IMAGES][EVIDENCE] Dispatch screenshot unavailable: {exc}")
             res.metadata["attachment_confirmed"] = False
             res.metadata["gemini_request_accepted"] = False
             res.metadata["submission_stage"] = (
