@@ -26,7 +26,7 @@ from typing import Any, Dict, Optional, Tuple, Union
 
 from loguru import logger
 
-from modules.config import PROJECT_ROOT, TELEGRAM_CHAT_ID
+from modules.config import PROJECT_ROOT, TELEGRAM_CHAT_ID, resolve_gui_python_executable
 
 DEFAULT_CONTROL_STATE_PATH = PROJECT_ROOT / "data" / "commander_control_state.json"
 
@@ -68,6 +68,7 @@ def _is_pipeline_process(pid: Optional[int]) -> bool:
                 ["wmic", "process", "where", f"ProcessId={pid}", "get", "CommandLine"],
                 stderr=subprocess.DEVNULL,
                 text=True,
+                creationflags=subprocess.CREATE_NO_WINDOW,
             )
             cmdline = output.lower()
             return any(k in cmdline for k in ["main.py", "cli", "python", "sleep", "tai"])
@@ -88,7 +89,13 @@ def _terminate_pid(pid: int, force: bool = False) -> bool:
         if sys.platform == "win32":
             flags = ["/F", "/T"] if force else ["/T"]
             cmd = ["taskkill", "/PID", str(pid)] + flags
-            subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+            subprocess.run(
+                cmd,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+                creationflags=subprocess.CREATE_NO_WINDOW,
+            )
         else:
             sig = signal.SIGKILL if force else signal.SIGTERM
             os.kill(pid, sig)
@@ -112,11 +119,13 @@ class CommandHandler:
         metrics_collector: Optional[Any] = None,
         authorized_chat_id: Optional[Union[str, int]] = None,
         control_state_path: Optional[Path] = None,
+        pipeline_manager: Optional[Any] = None,
     ) -> None:
         self.state_manager = state_manager
         self.metrics_collector = metrics_collector
         self.authorized_chat_id = str(authorized_chat_id or TELEGRAM_CHAT_ID or "").strip()
         self.control_state_path = control_state_path or DEFAULT_CONTROL_STATE_PATH
+        self.pipeline_manager = pipeline_manager
 
         self._active_proc: Optional[subprocess.Popen] = None
         self._load_control_state()
@@ -171,7 +180,7 @@ class CommandHandler:
             getattr(self.state_manager, "pipeline_pid", None) if self.state_manager else None
         )
 
-        alive = _is_pid_alive(pid)
+        alive = _is_pid_alive(pid) if pid else False
         mgr_state = getattr(self.state_manager, "state", "IDLE") if self.state_manager else "IDLE"
         mgr_state_str = getattr(mgr_state, "value", str(mgr_state)).upper()
         is_paused = (mgr_state_str == "PAUSED") or (self.state_manager and hasattr(self.state_manager, "is_pause_requested") and self.state_manager.is_pause_requested())
@@ -249,10 +258,17 @@ class CommandHandler:
         else:
             return False, f"❌ <b>Command Not Allowed</b>\n\nUnknown or disabled commander control command: '{text}'."
 
-    def start_pipeline(self, target_drafts: int = 10, use_dummy: bool = False) -> Tuple[bool, str]:
+    def start_pipeline(
+        self,
+        target_drafts: int = 10,
+        titan_sender: Optional[str] = None,
+        use_dummy: bool = False,
+        headless: bool = True,
+    ) -> Tuple[bool, str]:
         """
         Start execution pipeline using the real production entry point (`main.py run --limit N`).
         Guaranteed: If already running, returns "🟡 PIPELINE ALREADY RUNNING" without spawning a second process.
+        Runs invisibly without opening console windows or unwanted browser tabs.
         """
         status, pid = self.get_pipeline_operational_status()
 
@@ -265,14 +281,51 @@ class CommandHandler:
             if hasattr(self.state_manager, "start"):
                 self.state_manager.start()
 
+        # If integrated with Control Center pipeline_manager and not testing dummy, run in-process
+        if self.pipeline_manager and not use_dummy and not os.getenv("PYTEST_CURRENT_TEST"):
+            candidates = []
+            if hasattr(self.pipeline_manager, "prospecting_mgr") and self.pipeline_manager.prospecting_mgr:
+                candidates = self.pipeline_manager.prospecting_mgr.get_selected_candidates()
+            if not candidates and hasattr(self.pipeline_manager, "_resolve_candidates_from_storage"):
+                candidates = self.pipeline_manager._resolve_candidates_from_storage()
+            if candidates:
+                ok, msg = self.pipeline_manager.start_pipeline_from_prospecting(
+                    candidates=candidates[:target_drafts],
+                    titan_sender=titan_sender,
+                )
+                self._save_control_state()
+                if ok:
+                    return True, f"▶️ <b>STARTING PIPELINE...</b>\n\n🟢 <b>PIPELINE STARTED</b>\nBatch: {min(len(candidates), target_drafts)} creators\n{msg}"
+                return False, f"❌ <b>PIPELINE START FAILED</b>\n\n{msg}"
+            return False, "❌ <b>PIPELINE START FAILED</b>\n\nNo candidates selected in Module 0B. Please select creators before starting."
+
+        py_exec = resolve_gui_python_executable()
         # Build real production command line or dummy test command line if specified
         if use_dummy or os.getenv("PYTEST_CURRENT_TEST"):
-            cmd = [sys.executable, "-c", "import time; time.sleep(60)"]
+            cmd = [py_exec, "-c", "import time; time.sleep(60)"]
         else:
-            cmd = [sys.executable, str(PROJECT_ROOT / "main.py"), "run", "--limit", str(target_drafts)]
+            cmd = [py_exec, str(PROJECT_ROOT / "main.py"), "run", "--limit", str(target_drafts)]
+            if titan_sender:
+                cmd.extend(["--titan-sender", str(titan_sender).strip()])
+            if headless:
+                cmd.append("--headless")
 
         try:
-            self._active_proc = subprocess.Popen(cmd, cwd=str(PROJECT_ROOT))
+            flags = 0
+            if sys.platform == "win32":
+                flags = subprocess.CREATE_NO_WINDOW
+            sub_env = os.environ.copy()
+            if titan_sender:
+                sub_env["TITAN_EMAIL"] = str(titan_sender).strip()
+
+            self._active_proc = subprocess.Popen(
+                cmd,
+                cwd=str(PROJECT_ROOT),
+                creationflags=flags,
+                env=sub_env,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
             pid = self._active_proc.pid
             if self.state_manager and hasattr(self.state_manager, "pipeline_pid"):
                 self.state_manager.pipeline_pid = pid
@@ -293,7 +346,7 @@ class CommandHandler:
             self.state_manager.request_pause()
 
         self._save_control_state()
-        return True, "⏸️ <b>PAUSING PIPELINE...</b>\n\n⏸️ <b>PIPELINE PAUSED</b>"
+        return True, "⏸️ <b>PAUSING PIPELINE...</b>\n\n⏸️ <b>PIPELINE PAUSED</b>\n(Pause Requested)"
 
     def resume_pipeline(self) -> Tuple[bool, str]:
         """Resume paused pipeline."""
@@ -302,13 +355,15 @@ class CommandHandler:
             return False, f"🟡 <b>PIPELINE IS NOT PAUSED</b>\n\nCurrent status is {status}."
 
         if self.state_manager:
-            if hasattr(self.state_manager, "resume"):
+            if hasattr(self.state_manager, "request_resume"):
+                self.state_manager.request_resume()
+            elif hasattr(self.state_manager, "resume"):
                 self.state_manager.resume()
             elif hasattr(self.state_manager, "start"):
                 self.state_manager.start()
 
         self._save_control_state()
-        return True, "▶️ <b>RESUMING PIPELINE...</b>\n\n🟢 <b>PIPELINE RUNNING</b>"
+        return True, "▶️ <b>RESUMING PIPELINE...</b>\n\n🟢 <b>PIPELINE RUNNING</b>\n(Pipeline Resumed)"
 
     def stop_pipeline(self) -> Tuple[bool, str]:
         """
@@ -358,7 +413,7 @@ class CommandHandler:
 
         self._save_control_state()
         pid_display = f"PID: <code>{target_pid}</code>" if target_pid else "PID: N/A"
-        return True, f"⏹️ <b>STOPPING PIPELINE...</b>\n\n⏹️ <b>PIPELINE STOPPED</b>\n{pid_display}"
+        return True, f"⏹️ <b>STOPPING PIPELINE...</b>\n\n⏹️ <b>PIPELINE STOPPED</b>\n(Shutdown Requested)\n{pid_display}"
 
     def restart_pipeline(self, target_drafts: int = 10, use_dummy: bool = False) -> Tuple[bool, str]:
         """
@@ -393,11 +448,20 @@ class CommandHandler:
         target_drafts = getattr(self.state_manager, "get_target_drafts", lambda: 10)() if self.state_manager else 10
         current_drafts = getattr(self.state_manager, "get_completed_drafts", lambda: 0)() if self.state_manager else 0
 
+        gpu_str = "Unavailable"
+        if self.metrics_collector and hasattr(self.metrics_collector, "query_gpu_telemetry"):
+            try:
+                g = self.metrics_collector.query_gpu_telemetry()
+                gpu_str = f"{g.gpu_name} (VRAM: {g.vram_used_mb}/{g.vram_total_mb} MB, {g.gpu_utilization_pct}%)"
+            except Exception:
+                gpu_str = "Unavailable"
+
         msg = (
-            f"{status_icon} <b>TAI COMMANDER STATUS</b>\n\n"
+            f"{status_icon} <b>TAI COMMANDER STATUS — AI THUMBNAIL STUDIO</b>\n\n"
             f"<b>Status:</b> {status}\n"
             f"<b>{pid_str}</b>\n\n"
             f"<b>Campaign Progress:</b> {current_drafts} / {target_drafts} drafts\n\n"
+            f"<b>GPU:</b> {gpu_str}\n\n"
             "For detailed progress, use 📊 Progress Bot."
         )
         return True, msg

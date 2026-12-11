@@ -26,6 +26,11 @@
     return;
   }
 
+  // Execute ONLY on YouTube origins or mock test contexts (never on external non-YouTube sites)
+  if (location.hostname && !location.hostname.includes("youtube.com") && !location.hostname.includes("localhost") && !location.hostname.includes("127.0.0.1")) {
+    return;
+  }
+
   console.log(`[MODULE0B][SELECTION_STATE] event=DOCUMENT_INIT url=${location.href} selected_count=${window.__taiCandidates ? window.__taiCandidates.length : 0}`);
 
   // Prevent multiple script initialization
@@ -61,13 +66,14 @@
       }
     }
 
-    // STALE SYNC GUARD: Ignore incoming state if version is older than local optimistic version
-    if (incomingVersion !== null && incomingVersion < window.__taiSelectionVersion) {
+    // STALE SYNC GUARD: Ignore incoming state if version is older than local optimistic version,
+    // unless this is an authoritative rejection or direct RPC response
+    if (source !== "RPC_SELECT_REJECTED" && incomingVersion !== null && incomingVersion < window.__taiSelectionVersion) {
       console.log(`[MODULE0B][SELECTION_STATE] event=STALE_SYNC_DISCARDED incoming_version=${incomingVersion} current_version=${window.__taiSelectionVersion} source=${source || "UNKNOWN"}`);
       return;
     }
 
-    if (incomingVersion !== null && incomingVersion >= window.__taiSelectionVersion) {
+    if (incomingVersion !== null) {
       window.__taiSelectionVersion = incomingVersion;
     }
 
@@ -548,6 +554,36 @@
     return false;
   }
 
+  function normalizeCreatorDisplayName(rawName) {
+    if (!rawName) return "";
+    let cleaned = String(rawName).replace(/\s+/g, " ").trim();
+    // Strip YouTube collaboration attribution suffixes such as " and 2 more",
+    // ", and 1 other", or " & 3 others" while preserving ordinary channel names
+    // containing "and" (e.g. "Mark and Sarah").
+    cleaned = cleaned
+      .replace(/(?:\s*,)?\s+(?:and|&)\s+\d+\s+(?:more|others?)\b.*$/i, "")
+      .replace(/\s+[•·|]\s*$/, "")
+      .trim();
+    return cleaned;
+  }
+
+  function channelPageIdentity(cardElem) {
+    if (location.hostname !== "www.youtube.com" && location.hostname !== "youtube.com") return null;
+    const match = location.pathname.match(/^\/(?:(@[^/]+)|(channel\/(UC[\w-]{22}))|((?:c|user)\/[^/]+))\/videos\/?$/);
+    const browse = cardElem.closest("ytd-browse:not([hidden])");
+    if (!match || !browse || !cardElem.closest("ytd-rich-grid-renderer, ytd-grid-renderer")) return null;
+
+    const header = browse.querySelector("yt-page-header-view-model, ytd-page-header-renderer, ytd-c4-tabbed-header-renderer");
+    const name = header?.querySelector("h1 yt-dynamic-text-view-model, #channel-name #text") ||
+      header?.querySelector("h1, #channel-name");
+    return {
+      name: normalizeCreatorDisplayName(name?.textContent) || match[1] || "",
+      url: `https://www.youtube.com/${match[1] || match[2] || match[4]}`,
+      id: match[3] || "",
+      handle: match[1] || "",
+    };
+  }
+
   function extractMetadata(cardElem) {
     if (isInvalidCardContainer(cardElem)) return null;
 
@@ -563,7 +599,7 @@
 
     // Title
     let title = "";
-    const titleElem = cardElem.querySelector("#video-title, #video-title-link, yt-formatted-string#video-title, span#video-title, h3, a.yt-core-attributed-string__link");
+    const titleElem = cardElem.querySelector("#video-title, #video-title-link, .yt-lockup-metadata-view-model__title, h3, a.yt-core-attributed-string__link");
     if (titleElem) {
       title = (titleElem.textContent || titleElem.getAttribute("title") || "").trim();
     }
@@ -572,10 +608,11 @@
     }
     if (!title) title = "YouTube Video " + videoId;
 
-    // Channel name & ID
+    // Channel name, handle & canonical ID
     let channelName = "";
     let channelUrl = "";
     let channelId = "";
+    let channelHandle = "";
 
     const chanElem = cardElem.querySelector(
       "#channel-name a, ytd-channel-name a, #byline a, a[href*='/@'], a[href*='/channel/'], a[href*='/c/'], .ytd-channel-name a"
@@ -586,7 +623,8 @@
       if (cHref) {
         channelUrl = cHref.startsWith("http") ? cHref : `https://www.youtube.com${cHref}`;
         if (cHref.includes("/@")) {
-          channelId = cHref.split("/@")[1].split("/")[0].split("?")[0];
+          const slug = cHref.split("/@")[1].split("/")[0].split("?")[0];
+          if (slug) channelHandle = `@${slug}`;
         } else if (cHref.includes("/channel/")) {
           channelId = cHref.split("/channel/")[1].split("/")[0].split("?")[0];
         }
@@ -598,8 +636,17 @@
       if (bylineElem) channelName = (bylineElem.textContent || "").trim();
     }
 
+    channelName = normalizeCreatorDisplayName(channelName);
+    const pageChannel = !channelUrl ? channelPageIdentity(cardElem) : null;
+    if (pageChannel) {
+      channelName = channelName || pageChannel.name;
+      channelUrl = pageChannel.url;
+      channelId = pageChannel.id;
+      channelHandle = pageChannel.handle;
+    }
     if (!channelName) channelName = "YouTube Creator";
-    if (!channelId) channelId = channelName !== "YouTube Creator" ? channelName : `ch_${videoId}`;
+    // Never substitute channel handle or display name into canonical channel_id.
+    if (!channelId) channelId = "";
 
     // Thumbnail URL
     let thumbnailUrl = "";
@@ -616,6 +663,7 @@
       video_url: videoUrl,
       title: title,
       channel_id: channelId,
+      channel_handle: channelHandle || null,
       channel_name: channelName,
       channel_url: channelUrl,
       thumbnail_url: thumbnailUrl,
@@ -625,7 +673,7 @@
   // ---------------------------------------------------------------------------
   // 5. BUTTON CREATION & POSITIONING ENGINE
   // ---------------------------------------------------------------------------
-  function createButtonElement(videoId, meta) {
+  function createButtonElement(videoId) {
     const isSelected = window.__taiSelectedVideoIds.has(videoId);
     const btnText = isSelected ? "✓ SELECTED" : "🎯 SELECT";
     const btnClass = isSelected ? "tai-select-btn tai-selected" : "tai-select-btn";
@@ -643,6 +691,8 @@
       e.stopPropagation();
       e.stopImmediatePropagation();
 
+      const meta = window.__taiOverlaysByVideoId.get(videoId)?.meta;
+      if (!meta) return;
       window.__taiSelectionVersion += 1;
       const isCurrentlySelected = window.__taiSelectedVideoIds.has(videoId);
 
@@ -682,10 +732,25 @@
           try {
             const res = await window.pySelectCandidate(meta);
             if (res) {
-              syncFromPayloads(res, "RPC_SELECT_RESPONSE");
+              if (res.status === "duplicate" || res.status === "error") {
+                console.warn(`[TAI 0B] Selection rejected by backend (${res.status}): ${res.message || "No reason provided"}`);
+                window.__taiSelectedVideoIds.delete(videoId);
+                window.__taiCandidates = window.__taiCandidates.filter(c => c.video_id !== videoId);
+                btn.textContent = "🎯 SELECT";
+                btn.classList.remove("tai-selected");
+                updateWidgetUI();
+                syncFromPayloads(res, "RPC_SELECT_REJECTED");
+              } else {
+                syncFromPayloads(res, "RPC_SELECT_RESPONSE");
+              }
             }
           } catch (err) {
             console.error("[TAI 0B] RPC select error:", err);
+            window.__taiSelectedVideoIds.delete(videoId);
+            window.__taiCandidates = window.__taiCandidates.filter(c => c.video_id !== videoId);
+            btn.textContent = "🎯 SELECT";
+            btn.classList.remove("tai-selected");
+            updateWidgetUI();
           }
         }
       }
@@ -841,7 +906,7 @@
 
         // Ensure button element exists inside overlay root
         if (!rec.button || !document.body.contains(rec.button)) {
-          rec.button = createButtonElement(videoId, scanned.meta);
+          rec.button = createButtonElement(videoId);
           overlayRoot.appendChild(rec.button);
         } else {
           rec.button.textContent = isSelected ? "✓ SELECTED" : "🎯 SELECT";
@@ -855,7 +920,7 @@
         // Create exactly ONE button element
         let btn = overlayRoot.querySelector(`.tai-select-btn[data-tai-video-id="${CSS.escape(videoId)}"]`);
         if (!btn) {
-          btn = createButtonElement(videoId, scanned.meta);
+          btn = createButtonElement(videoId);
           overlayRoot.appendChild(btn);
         } else {
           btn.textContent = isSelected ? "✓ SELECTED" : "🎯 SELECT";

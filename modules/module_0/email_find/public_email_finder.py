@@ -440,6 +440,81 @@ class PublicEmailFinder:
             resp = self.session.get(about_url, timeout=self.request_timeout)
             if resp.status_code == 200:
                 html = resp.text
+
+                # 1. Parse ytInitialData JSON view models
+                m = re.search(r'var ytInitialData = ({.*?});</script>', html, re.DOTALL)
+                if not m:
+                    m = re.search(r'ytInitialData\s*=\s*({.+?});', html, re.DOTALL)
+                if m:
+                    try:
+                        data = json.loads(m.group(1))
+
+                        def _find_keys(obj, target_key):
+                            if isinstance(obj, dict):
+                                for k, v in obj.items():
+                                    if k == target_key:
+                                        yield v
+                                    yield from _find_keys(v, target_key)
+                            elif isinstance(obj, list):
+                                for item in obj:
+                                    yield from _find_keys(item, target_key)
+
+                        for lvm in _find_keys(data, "channelExternalLinkViewModel"):
+                            title_obj = lvm.get("title", {})
+                            title = (title_obj.get("content", "") if isinstance(title_obj, dict) else str(title_obj)) or ""
+                            link_obj = lvm.get("link", {})
+                            link_content = (link_obj.get("content", "") if isinstance(link_obj, dict) else str(link_obj)) or ""
+
+                            if link_content and is_valid_creator_email(link_content):
+                                return (
+                                    CreatorContact(
+                                        email=link_content.strip().lower(),
+                                        source="youtube_channel_about",
+                                        confidence_score=0.95,
+                                        raw_snippet=f"Channel About link [{title}]: {link_content}",
+                                    ),
+                                    [],
+                                )
+
+                            runs = link_obj.get("commandRuns", []) if isinstance(link_obj, dict) else []
+                            if runs and isinstance(runs, list):
+                                on_tap_url = runs[0].get("onTap", {}).get("urlEndpoint", {}).get("url", "")
+                                if on_tap_url:
+                                    parsed_tap = urllib.parse.urlparse(on_tap_url)
+                                    qs = urllib.parse.parse_qs(parsed_tap.query)
+                                    if "q" in qs:
+                                        for q_val in qs["q"]:
+                                            unquoted_q = urllib.parse.unquote(q_val).strip()
+                                            if is_valid_creator_email(unquoted_q):
+                                                return (
+                                                    CreatorContact(
+                                                        email=unquoted_q.lower(),
+                                                        source="youtube_channel_about",
+                                                        confidence_score=0.95,
+                                                        raw_snippet=f"Channel About redirect [{title}]: {unquoted_q}",
+                                                    ),
+                                                    [],
+                                                )
+                                            elif unquoted_q.startswith("http") and not any(d in unquoted_q.lower() for d in DISALLOWED_WEBSITE_DOMAINS):
+                                                discovered_links.append(unquoted_q)
+                    except Exception:
+                        pass
+
+                # 2. Extract unquoted redirect URLs in HTML
+                for match in re.finditer(r'q=([A-Za-z0-9._%+-]+(?:%40|@)[A-Za-z0-9.-]+\.[A-Za-z]{2,})', html):
+                    unquoted = urllib.parse.unquote(match.group(1)).strip().lower()
+                    if is_valid_creator_email(unquoted):
+                        return (
+                            CreatorContact(
+                                email=unquoted,
+                                source="youtube_channel_about",
+                                confidence_score=0.95,
+                                raw_snippet=f"Channel About redirect link: {unquoted}",
+                            ),
+                            [],
+                        )
+
+                # 3. Direct HTML regex matches
                 matches = EMAIL_EXTRACT_REGEX.findall(html)
                 valid = [e for e in matches if is_valid_creator_email(e)]
                 if valid:

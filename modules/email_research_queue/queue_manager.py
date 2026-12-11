@@ -151,21 +151,34 @@ def enrich_queue_item_metadata(item: QueueItem) -> QueueItem:
 
 class EmailResearchQueueManager:
 
-    def __init__(self, queue_path: Path = DEFAULT_QUEUE_PATH, csv_path: Path = DEFAULT_CSV_PATH) -> None:
+    def __init__(
+        self,
+        queue_path: Path = DEFAULT_QUEUE_PATH,
+        csv_path: Path = DEFAULT_CSV_PATH,
+        cohort_video_ids: Optional[Any] = None,
+    ) -> None:
         self.queue_path = Path(queue_path)
         self.csv_path = Path(csv_path)
+        self.cohort_video_ids: Optional[set[str]] = set(cohort_video_ids) if cohort_video_ids is not None else None
         self.items: List[QueueItem] = []
         self.version: int = 1
         self._load_queue()
 
+    def set_active_cohort(self, cohort_video_ids: Optional[Any]) -> None:
+        """Restricts active queue processing and summary counts to the specified cohort video IDs."""
+        self.cohort_video_ids = set(cohort_video_ids) if cohort_video_ids is not None else None
+
+    def get_scoped_items(self) -> List[QueueItem]:
+        """Returns items scoped to active cohort if configured, else all items."""
+        if self.cohort_video_ids is not None:
+            return [it for it in self.items if it.video_id in self.cohort_video_ids]
+        return list(self.items)
+
     def _extract_video_id(self, video_url_or_id: str) -> str:
         s = str(video_url_or_id).strip()
-        m = re.search(r"[?&]v=([a-zA-Z0-9_-]{11})", s)
+        m = re.search(r"[?&]v=([a-zA-Z0-9_-]{11})|shorts/([a-zA-Z0-9_-]{11})|youtu\.be/([a-zA-Z0-9_-]{11})", s)
         if m:
-            return m.group(1)
-        m2 = re.search(r"youtu\.be/([a-zA-Z0-9_-]{11})", s)
-        if m2:
-            return m2.group(1)
+            return m.group(1) or m.group(2) or m.group(3)
         if len(s) == 11 and re.match(r"^[A-Za-z0-9_-]{11}$", s):
             return s
         return s
@@ -339,11 +352,12 @@ class EmailResearchQueueManager:
         return self.get_summary()
 
     def get_summary(self) -> QueueSummary:
-        total = len(self.items)
-        completed = sum(1 for it in self.items if it.status == QueueStatus.COMPLETED)
-        rejected = sum(1 for it in self.items if it.status == QueueStatus.REJECTED)
-        unresolved = sum(1 for it in self.items if it.status in (QueueStatus.UNRESOLVED, QueueStatus.NEEDS_REVIEW))
-        pending = sum(1 for it in self.items if it.status in (QueueStatus.PENDING, QueueStatus.RESEARCHING))
+        scoped = self.get_scoped_items()
+        total = len(scoped)
+        completed = sum(1 for it in scoped if it.status == QueueStatus.COMPLETED)
+        rejected = sum(1 for it in scoped if it.status == QueueStatus.REJECTED)
+        unresolved = sum(1 for it in scoped if it.status in (QueueStatus.UNRESOLVED, QueueStatus.NEEDS_REVIEW))
+        pending = sum(1 for it in scoped if it.status in (QueueStatus.PENDING, QueueStatus.RESEARCHING))
         return QueueSummary(
             total=total,
             completed=completed,
@@ -354,7 +368,7 @@ class EmailResearchQueueManager:
         )
 
     def get_next_pending(self) -> Optional[QueueItem]:
-        for item in self.items:
+        for item in self.get_scoped_items():
             if item.status in (QueueStatus.PENDING, QueueStatus.RESEARCHING):
                 return item
         return None

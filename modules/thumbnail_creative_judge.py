@@ -25,6 +25,7 @@ import base64
 import datetime
 import io
 import json
+import os
 import re
 import sys
 import time
@@ -47,7 +48,9 @@ from modules.config import (
     DEFAULT_QA_DIR,
     DEFAULT_THUMBNAIL_DIR,
     QWEN_MODEL_NAME,
+    QWEN_OLLAMA_SEMAPHORE,
     QWEN_REQUEST_TIMEOUT_SECONDS,
+    qwen_inference_slot,
 )
 from modules.models import (
     AssetManifest,
@@ -60,6 +63,10 @@ from modules.models import (
     ThumbnailDesignType,
 )
 from modules.qwen_thumbnail_prompt import check_ollama_availability
+
+#: Phase 5.8.24: Qwen Creative Judge is removed from the live production thumbnail generation path.
+#: Default is False to prevent 100+ second local CPU inference and queue contention.
+ENABLE_CREATIVE_JUDGE: bool = os.getenv("TAI_ENABLE_CREATIVE_JUDGE", "false").lower() in ("true", "1", "yes")
 
 # ---------------------------------------------------------------------------
 from modules.logging_config import setup_process_safe_logger
@@ -403,10 +410,10 @@ def compile_creative_correction_prompt(
     elif blueprint and blueprint.composition and blueprint.composition.critical_visible_assets:
         tier1_names = blueprint.composition.critical_visible_assets
 
-    preservation_clause = "TIER-1 PRESERVATION MANDATE: Preserve 100% of authentic real subjects, people, vehicles, and key objects from the source thumbnail. Do NOT invent new props, figures, or visual elements."
-    if tier1_names:
-        clean_t1 = ", ".join([f"'{t}'" for t in tier1_names[:3]])
-        preservation_clause = f"TIER-1 PRESERVATION MANDATE: Preserve the exact real details of {clean_t1}. Do NOT replace, redraw, or invent generic props or extra elements."
+    preservation_clause = (
+        "TIER-1 PRESERVATION MANDATE: Keep the main subject, critical story elements, and overall scene structure "
+        "visually consistent with the source thumbnail. Do NOT invent new props, unknown faces, or artificial visual elements."
+    )
 
     canvas_contract_line = "FINAL CANVAS CONTRACT: Output must be 1280x720 16:9 LANDSCAPE YouTube thumbnail layout. Do NOT output portrait, square, 4:3, or poster layout."
 
@@ -808,9 +815,9 @@ def evaluate_thumbnail_creative_quality(
     vid_qa_dir.mkdir(parents=True, exist_ok=True)
     report_save_path = vid_qa_dir / "creative_qa_report.json"
 
-    # 1. Dry run mode
-    if dry_run:
-        logger.info("Dry-run creative evaluation for video_id={vid}", vid=clean_vid)
+    # 1. Dry run mode or Creative Judge disabled (Phase 5.8.24 production standard)
+    if dry_run or not ENABLE_CREATIVE_JUDGE:
+        logger.info("Creative Judge disabled/bypassed for video_id={vid} (Phase 5.8.24). Technical QA & Image Guard remain authoritative.", vid=clean_vid)
         w = CREATIVE_DIMENSION_WEIGHTS
         scores = CreativeScores(
             subject_dominance=CreativeDimensionScore(score=85.0, weight=w["subject_dominance"], positive_observations=["Hero subject is prominently centered"]),
@@ -905,25 +912,26 @@ def evaluate_thumbnail_creative_quality(
     )
 
     try:
-        response = ollama.chat(
-            model=model_name,
-            messages=[
-                {
-                    "role": "system",
-                    "content": CREATIVE_JUDGE_SYSTEM_PROMPT,
+        with qwen_inference_slot(caller_id="creative_judge", video_id=clean_vid):
+            response = ollama.chat(
+                model=model_name,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": CREATIVE_JUDGE_SYSTEM_PROMPT,
+                    },
+                    {
+                        "role": "user",
+                        "content": user_prompt,
+                        "images": [source_b64, candidate_b64],
+                    },
+                ],
+                options={
+                    "num_ctx": 8192,
+                    "temperature": 0.2,
+                    "top_p": 0.8,
                 },
-                {
-                    "role": "user",
-                    "content": user_prompt,
-                    "images": [source_b64, candidate_b64],
-                },
-            ],
-            options={
-                "num_ctx": 8192,
-                "temperature": 0.2,
-                "top_p": 0.8,
-            },
-        )
+            )
         raw_text = response.get("message", {}).get("content", "")
     except Exception as exc:
         logger.error("[video_id={vid}] Ollama inference failed: {exc}", vid=clean_vid, exc=exc)

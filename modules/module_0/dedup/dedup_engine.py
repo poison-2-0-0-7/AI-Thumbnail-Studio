@@ -156,15 +156,27 @@ class CandidateDeduplicationEngine:
         self.rejected_db_path = Path(rejected_db_path)
 
     def is_duplicate(
-        self, candidate: CandidateVideo, candidate_email: Optional[str] = None
+        self,
+        candidate: CandidateVideo,
+        candidate_email: Optional[str] = None,
+        check_channel: bool = False,
     ) -> DeduplicationResult:
         """
-        Check whether candidate is a duplicate across Tier 1, Tier 2, and Tier 3.
+        Check whether candidate violates video-specific rejection or generation-safety
+        protection guarantees.
 
-        Order of evaluation (cheap -> expensive):
-        1. Tier 1: Check creators.csv (email & video_url / video_id)
-        2. Tier 2: Check Prospect History (video_id, channel_id, email)
-        3. Tier 3: Check Rejection History (video_id, channel_id)
+        Phase 15.2 Decoupling:
+        Does NOT reject candidates merely because the creator (channel_id/email) or
+        historical records exist in `creators.csv`, `prospects.json`, historical jobs,
+        run summaries, OIS, or because the creator appears in `rejected_prospects.json`
+        for an unrelated video.
+
+        Args:
+            candidate: CandidateVideo record to evaluate.
+            candidate_email: Optional creator email string (not used for cross-video blocking).
+            check_channel: Retained for signature compatibility; channel-wide blocking is
+                           disabled under Phase 15.2 so new videos from historical creators
+                           remain eligible.
 
         Returns:
             DeduplicationResult(is_duplicate=True/False, tier=..., reason=...)
@@ -173,97 +185,77 @@ class CandidateDeduplicationEngine:
         cand_channel_id = normalize_channel_id(candidate.channel_id)
         cand_email = normalize_email(candidate_email) if candidate_email else ""
 
-        # --- Tier 1: Check creators.csv ---
-        tier1_res = self._check_tier1_creators_csv(cand_video_id, cand_email)
-        if tier1_res.is_duplicate:
-            return tier1_res
-
-        # --- Tier 2: Check Prospect History ---
-        tier2_res = self._check_tier2_prospect_history(cand_video_id, cand_channel_id, cand_email)
-        if tier2_res.is_duplicate:
-            return tier2_res
-
-        # --- Tier 3: Check Rejection History ---
-        tier3_res = self._check_tier3_rejection_history(cand_video_id, cand_channel_id)
+        # --- Tier 3: Exact Video Rejection History (video_id only; never unrelated videos) ---
+        tier3_res = self._check_tier3_rejection_history(
+            cand_video_id, cand_channel_id, check_channel=False
+        )
         if tier3_res.is_duplicate:
             return tier3_res
 
+        # --- Tier 4: Video-Specific Submission Ledgers & Generated Artifacts ---
+        tier4_res = self._check_tier4_freshness_history(cand_video_id)
+        if tier4_res.is_duplicate:
+            return tier4_res
+
         return DeduplicationResult(is_duplicate=False, tier=None, reason=None)
 
-    def _check_tier1_creators_csv(self, cand_video_id: str, cand_email: str) -> DeduplicationResult:
-        """Check existing leads in creators.csv."""
-        if not self.csv_path.exists():
+    def _check_tier4_freshness_history(self, cand_video_id: str) -> DeduplicationResult:
+        """Enforce centralized video-specific submission-ledger and generated-artifact safety."""
+        if not cand_video_id:
             return DeduplicationResult(is_duplicate=False)
+        from modules.candidate_freshness import check_candidate_freshness
 
-        creators = load_all_creators(self.csv_path)
-        for creator in creators:
-            creator_vid_id = normalize_youtube_video_id(creator.video_url)
-            if cand_video_id and creator_vid_id and cand_video_id == creator_vid_id:
-                logger.debug(f"[MODULE_0][DEDUP] Tier 1 match: video_id={cand_video_id} in creators.csv")
-                return DeduplicationResult(
-                    is_duplicate=True,
-                    tier="TIER1_CREATORS_CSV",
-                    reason=f"video_id '{cand_video_id}' already exists in creators.csv",
-                )
+        data_dir = self.prospects_db_path.parent
+        fresh_res = check_candidate_freshness(
+            cand_video_id,
+            data_dir=data_dir,
+            authoritative_db_path=data_dir / "authoritative_jobs.db",
+            check_job_registry=False,
+            check_run_history=False,
+            check_prospect_stores=False,
+            check_ois=False,
+        )
+        if not fresh_res.is_fresh:
+            logger.debug(f"[MODULE_0][DEDUP] Tier 4 match ({fresh_res.status.value}): {fresh_res.reason}")
+            return DeduplicationResult(
+                is_duplicate=True,
+                tier="TIER4_SUBMISSION_AND_RUN_HISTORY",
+                reason=fresh_res.reason,
+            )
+        return DeduplicationResult(is_duplicate=False)
 
-            creator_email = normalize_email(creator.email)
-            if cand_email and creator_email and cand_email == creator_email:
-                logger.debug(f"[MODULE_0][DEDUP] Tier 1 match: email={cand_email} in creators.csv")
-                return DeduplicationResult(
-                    is_duplicate=True,
-                    tier="TIER1_CREATORS_CSV",
-                    reason=f"email '{cand_email}' already exists in creators.csv",
-                )
-
+    def _check_tier1_creators_csv(self, cand_video_id: str, cand_email: str) -> DeduplicationResult:
+        """
+        Phase 15.2: Historical creators.csv rows must NOT block candidate admission or
+        different videos from historical creators.
+        """
         return DeduplicationResult(is_duplicate=False)
 
     def _check_tier2_prospect_history(
-        self, cand_video_id: str, cand_channel_id: str, cand_email: str
+        self,
+        cand_video_id: str,
+        cand_channel_id: str,
+        cand_email: str,
+        check_channel: bool = False,
     ) -> DeduplicationResult:
-        """Check processed prospects in data/prospects.json."""
-        prospects = ProspectStoreManager.load_records(self.prospects_db_path)
-        for rec in prospects:
-            cand_info = rec.get("candidate", {})
-            rec_vid_id = normalize_youtube_video_id(cand_info.get("video_id", ""))
-            if cand_video_id and rec_vid_id and cand_video_id == rec_vid_id:
-                logger.debug(f"[MODULE_0][DEDUP] Tier 2 match: video_id={cand_video_id} in prospect history")
-                return DeduplicationResult(
-                    is_duplicate=True,
-                    tier="TIER2_PROSPECT_HISTORY",
-                    reason=f"video_id '{cand_video_id}' already processed in prospect history",
-                )
-
-            rec_channel_id = normalize_channel_id(cand_info.get("channel_id", ""))
-            if (
-                cand_channel_id
-                and rec_channel_id
-                and not is_generic_channel_id(cand_channel_id)
-                and not is_generic_channel_id(rec_channel_id)
-                and cand_channel_id == rec_channel_id
-            ):
-                logger.debug(f"[MODULE_0][DEDUP] Tier 2 match: channel_id={cand_channel_id} in prospect history")
-                return DeduplicationResult(
-                    is_duplicate=True,
-                    tier="TIER2_PROSPECT_HISTORY",
-                    reason=f"channel_id '{cand_channel_id}' already processed in prospect history",
-                )
-
-            contact_info = rec.get("contact", {}) or {}
-            rec_email = normalize_email(contact_info.get("email", ""))
-            if cand_email and rec_email and cand_email == rec_email:
-                logger.debug(f"[MODULE_0][DEDUP] Tier 2 match: email={cand_email} in prospect history")
-                return DeduplicationResult(
-                    is_duplicate=True,
-                    tier="TIER2_PROSPECT_HISTORY",
-                    reason=f"email '{cand_email}' already processed in prospect history",
-                )
-
+        """
+        Phase 15.2: Historical prospects.json records must NOT block candidate admission
+        or new videos from previously processed creators.
+        """
         return DeduplicationResult(is_duplicate=False)
 
     def _check_tier3_rejection_history(
-        self, cand_video_id: str, cand_channel_id: str
+        self,
+        cand_video_id: str,
+        cand_channel_id: str,
+        check_channel: bool = False,
     ) -> DeduplicationResult:
-        """Check rejected candidates in data/rejected_prospects.json."""
+        """
+        Check exact video_id rejections in data/rejected_prospects.json.
+
+        Phase 15.2: Rejects ONLY when the exact candidate video_id has a prior
+        video-specific rejection record. Never rejects a creator for an unrelated video.
+        """
         rejections = ProspectStoreManager.load_records(self.rejected_db_path)
         for rec in rejections:
             rec_vid_id = normalize_youtube_video_id(rec.get("video_id", ""))
@@ -275,31 +267,6 @@ class CandidateDeduplicationEngine:
                     tier="TIER3_REJECTION_HISTORY",
                     reason=f"video_id '{cand_video_id}' previously rejected ({reason})",
                 )
-
-            rec_channel_id = normalize_channel_id(rec.get("channel_id", ""))
-            if (
-                cand_channel_id
-                and rec_channel_id
-                and not is_generic_channel_id(cand_channel_id)
-                and not is_generic_channel_id(rec_channel_id)
-                and cand_channel_id == rec_channel_id
-            ):
-                reason = rec.get("rejection_reason", "prior rejection")
-                is_ch_wide = rec.get("is_channel_wide")
-                if is_ch_wide is None:
-                    scope = rec.get("rejection_scope")
-                    if scope is not None:
-                        is_ch_wide = (scope == "CHANNEL")
-                    else:
-                        is_ch_wide = is_channel_wide_rejection_reason(reason)
-
-                if is_ch_wide:
-                    logger.debug(f"[MODULE_0][DEDUP] Tier 3 match: channel_id={cand_channel_id} (channel-wide rejection: {reason})")
-                    return DeduplicationResult(
-                        is_duplicate=True,
-                        tier="TIER3_REJECTION_HISTORY",
-                        reason=f"channel_id '{cand_channel_id}' channel-wide rejected ({reason})",
-                    )
 
         return DeduplicationResult(is_duplicate=False)
 

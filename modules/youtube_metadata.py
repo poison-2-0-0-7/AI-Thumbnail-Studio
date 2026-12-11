@@ -55,6 +55,7 @@ Public API
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -111,9 +112,11 @@ _VIDEO_ID_CHARSET: str = r"[A-Za-z0-9_-]{11}"
 #: Regex for all supported YouTube URL formats.
 _YOUTUBE_URL_RE: re.Pattern[str] = re.compile(
     r"^https://(?:www\.)?(?:"
-    r"youtube\.com/watch\?(?:[^&]*&)*v=(?P<id_long>" + _VIDEO_ID_CHARSET + r")(?:[&\s].*)?$"
+    r"youtube\.com/watch\?(?:[^&]*&)*v=(?P<id_long>" + _VIDEO_ID_CHARSET + r")(?:[&?#\s].*)?$"
     r"|"
-    r"youtu\.be/(?P<id_short>" + _VIDEO_ID_CHARSET + r")(?:[?#].*)?$"
+    r"youtube\.com/shorts/(?P<id_shorts>" + _VIDEO_ID_CHARSET + r")(?:[?#/\s].*)?$"
+    r"|"
+    r"youtu\.be/(?P<id_short>" + _VIDEO_ID_CHARSET + r")(?:[?#/\s].*)?$"
     r")"
 )
 
@@ -285,6 +288,46 @@ class CacheError(YouTubeMetadataError):
 # ---------------------------------------------------------------------------
 
 
+def normalize_youtube_url(url: str) -> str:
+    """
+    Normalize YouTube URLs into canonical watch URLs where applicable.
+
+    Specifically, converts:
+        https://www.youtube.com/shorts/VIDEO_ID -> https://www.youtube.com/watch?v=VIDEO_ID
+        https://youtube.com/shorts/VIDEO_ID -> https://www.youtube.com/watch?v=VIDEO_ID
+    (including any query parameters or fragments).
+
+    Preserves standard watch and youtu.be URLs unchanged:
+        https://www.youtube.com/watch?v=VIDEO_ID
+        https://youtu.be/VIDEO_ID
+
+    Args:
+        url: Raw YouTube video URL to normalize.
+
+    Returns:
+        Canonical watch URL for Shorts URLs, or stripped original URL for other valid formats.
+
+    Raises:
+        InvalidURLError: If the URL is empty or fails validation.
+    """
+    if not url or not url.strip():
+        raise InvalidURLError("URL must not be empty")
+
+    clean_url = url.strip()
+    match = _YOUTUBE_URL_RE.match(clean_url)
+    if not match:
+        logger.warning("Invalid YouTube URL rejected during normalization: {url}", url=clean_url)
+        raise InvalidURLError(f"Not a valid YouTube video URL: {clean_url!r}")
+
+    shorts_id = match.group("id_shorts")
+    if shorts_id:
+        normalized = f"https://www.youtube.com/watch?v={shorts_id}"
+        logger.debug("Normalized shorts URL {url} -> {norm}", url=clean_url, norm=normalized)
+        return normalized
+
+    return clean_url
+
+
 def extract_video_id(url: str) -> str:
     """
     Parse a YouTube URL and return its 11-character video ID.
@@ -292,9 +335,12 @@ def extract_video_id(url: str) -> str:
     Accepts:
     * ``https://www.youtube.com/watch?v=VIDEO_ID``
     * ``https://youtube.com/watch?v=VIDEO_ID``
+    * ``https://www.youtube.com/shorts/VIDEO_ID``
+    * ``https://youtube.com/shorts/VIDEO_ID``
     * ``https://youtu.be/VIDEO_ID``
 
-    Additional query parameters (playlists, timestamps, etc.) are
+    Shorts URLs are automatically normalized to canonical watch URLs before extraction.
+    Additional query parameters (playlists, timestamps, tracking, etc.) are
     tolerated and ignored.
 
     Args:
@@ -309,6 +355,8 @@ def extract_video_id(url: str) -> str:
     Examples:
         >>> extract_video_id("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
         'dQw4w9WgXcQ'
+        >>> extract_video_id("https://www.youtube.com/shorts/dQw4w9WgXcQ")
+        'dQw4w9WgXcQ'
         >>> extract_video_id("https://youtu.be/dQw4w9WgXcQ")
         'dQw4w9WgXcQ'
     """
@@ -316,12 +364,15 @@ def extract_video_id(url: str) -> str:
         raise InvalidURLError("URL must not be empty")
 
     clean_url = url.strip()
+    if "/shorts/" in clean_url:
+        clean_url = normalize_youtube_url(clean_url)
+
     match = _YOUTUBE_URL_RE.match(clean_url)
     if not match:
         logger.warning("Invalid YouTube URL rejected: {url}", url=clean_url)
         raise InvalidURLError(f"Not a valid YouTube video URL: {clean_url!r}")
 
-    video_id = match.group("id_long") or match.group("id_short")
+    video_id = match.group("id_long") or match.group("id_shorts") or match.group("id_short")
     logger.debug("Extracted video_id={id} from {url}", id=video_id, url=clean_url)
     return video_id
 
@@ -712,6 +763,7 @@ def _parse_yt_dlp_info(info: dict, url: str) -> VideoMetadata:
         language=info.get("language"),
         transcript=None,
         channel_metadata=channel_meta,
+        metadata_source="yt_dlp",
         status="success",
     )
 
@@ -742,11 +794,12 @@ def extract_metadata(url: str) -> VideoMetadata:
         AuthenticationError: If YouTube demands a bot-check sign-in.
         MetadataExtractionError: If yt-dlp fails after all retries.
     """
-    video_id = extract_video_id(url)
+    norm_url = normalize_youtube_url(url.strip()) if "/shorts/" in url else url.strip()
+    video_id = extract_video_id(norm_url)
     logger.info("Fetching metadata for video_id={id}", id=video_id)
 
-    info = _fetch_yt_dlp_info(url)
-    metadata = _parse_yt_dlp_info(info, url)
+    info = _fetch_yt_dlp_info(norm_url)
+    metadata = _parse_yt_dlp_info(info, norm_url)
 
     logger.info(
         "Metadata extracted: video_id={id} title={title!r}",
@@ -921,7 +974,7 @@ def _cache_path(video_id: str, cache_dir: Path) -> Path:
     return cache_dir / f"{video_id}.json"
 
 
-def save_metadata(metadata: VideoMetadata, cache_dir: Path = DEFAULT_CACHE_DIR) -> None:
+def save_metadata(metadata: VideoMetadata, cache_dir: Optional[Path] = None) -> None:
     """
     Persist a :class:`VideoMetadata` instance to a JSON file.
 
@@ -938,12 +991,18 @@ def save_metadata(metadata: VideoMetadata, cache_dir: Path = DEFAULT_CACHE_DIR) 
         CacheError: If the file cannot be written due to a permissions
             error or other OS failure.
     """
+    if cache_dir is None:
+        cache_dir = DEFAULT_CACHE_DIR
     cache_dir.mkdir(parents=True, exist_ok=True)
     target = _cache_path(metadata.video_id, cache_dir)
     tmp = target.with_suffix(".tmp")
 
     try:
-        tmp.write_text(metadata.model_dump_json(indent=2), encoding="utf-8")
+        payload = metadata.model_dump_json(indent=2)
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(payload)
+            f.flush()
+            os.fsync(f.fileno())
         tmp.replace(target)
         logger.debug(
             "Cached metadata for video_id={id} → {path}",
@@ -963,7 +1022,7 @@ def save_metadata(metadata: VideoMetadata, cache_dir: Path = DEFAULT_CACHE_DIR) 
 
 
 def load_cached_metadata(
-    video_id: str, cache_dir: Path = DEFAULT_CACHE_DIR
+    video_id: str, cache_dir: Optional[Path] = None
 ) -> Optional[VideoMetadata]:
     """
     Load a previously-cached :class:`VideoMetadata` from disk.
@@ -980,6 +1039,8 @@ def load_cached_metadata(
         CacheError: If the cache file exists but cannot be read or
             fails Pydantic validation.
     """
+    if cache_dir is None:
+        cache_dir = DEFAULT_CACHE_DIR
     target = _cache_path(video_id, cache_dir)
 
     if not target.exists():
@@ -1025,26 +1086,180 @@ def _guess_thumbnail_url(video_id: str) -> str:
     return _THUMBNAIL_URL_TEMPLATE.format(video_id=video_id)
 
 
+def _extract_handle_from_url(url: Optional[str]) -> str:
+    """Extract canonical '@handle' from a YouTube channel/profile URL, or ''."""
+    if not url:
+        return ""
+    m = re.search(r"/@([A-Za-z0-9_.-]+)", str(url))
+    return f"@{m.group(1)}" if m else ""
+
+
+def _fetch_watch_page_metadata(video_id: str) -> Optional[VideoMetadata]:
+    """
+    Fetch authoritative public video & channel metadata directly from YouTube's
+    watch page ``ytInitialPlayerResponse`` payload when yt-dlp hits bot-check.
+
+    Never fabricates missing fields; returns ``None`` if unavailable or incomplete.
+    """
+    watch_url = f"https://www.youtube.com/watch?v={video_id}"
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) "
+            "Chrome/120.0.0.0 Safari/537.36"
+        ),
+        "Accept-Language": "en-US,en;q=0.9",
+    }
+    try:
+        resp = requests.get(watch_url, headers=headers, timeout=15.0)
+        resp.raise_for_status()
+        html = resp.text or ""
+    except Exception as exc:
+        logger.debug(
+            "Watch-page metadata fetch failed for video_id={id}: {exc}",
+            id=video_id,
+            exc=str(exc),
+        )
+        return None
+
+    marker_idx = html.find("ytInitialPlayerResponse")
+    if marker_idx == -1:
+        return None
+    brace_start = html.find("{", marker_idx)
+    if brace_start == -1:
+        return None
+
+    try:
+        player_resp, _ = json.JSONDecoder().raw_decode(html, brace_start)
+    except Exception as exc:
+        logger.debug(
+            "Failed to parse ytInitialPlayerResponse for video_id={id}: {exc}",
+            id=video_id,
+            exc=str(exc),
+        )
+        return None
+
+    if not isinstance(player_resp, dict):
+        return None
+
+    vd = player_resp.get("videoDetails") or {}
+    mf = (player_resp.get("microformat") or {}).get("playerMicroformatRenderer") or {}
+
+    parsed_vid = str(vd.get("videoId") or mf.get("externalVideoId") or "").strip()
+    if parsed_vid and parsed_vid != video_id:
+        logger.warning(
+            "Watch-page videoId mismatch: expected={exp} got={got}",
+            exp=video_id,
+            got=parsed_vid,
+        )
+        return None
+
+    title = str(vd.get("title") or "").strip()
+    uploader = str(vd.get("author") or mf.get("ownerChannelName") or "").strip()
+    channel_id = str(vd.get("channelId") or mf.get("externalChannelId") or "").strip()
+    if not title or not uploader or not channel_id:
+        return None
+
+    uploader_id = _extract_handle_from_url(mf.get("ownerProfileUrl"))
+
+    raw_upload_date = mf.get("uploadDate") or mf.get("publishDate")
+    upload_date: Optional[str] = None
+    if isinstance(raw_upload_date, str) and len(raw_upload_date) >= 10:
+        upload_date = raw_upload_date[:10]
+
+    def _safe_int(val: object) -> Optional[int]:
+        if val is None or val == "":
+            return None
+        try:
+            return int(val)  # type: ignore[arg-type]
+        except (ValueError, TypeError):
+            return None
+
+    thumbs = ((vd.get("thumbnail") or {}).get("thumbnails")) or []
+    thumb_url = _guess_thumbnail_url(video_id)
+    if isinstance(thumbs, list) and thumbs:
+        best_thumb = max(
+            (t for t in thumbs if isinstance(t, dict) and t.get("url")),
+            key=lambda t: int(t.get("width") or 0) * int(t.get("height") or 0),
+            default=None,
+        )
+        if best_thumb and best_thumb.get("url"):
+            thumb_url = str(best_thumb["url"]).split("?")[0]
+
+    category = mf.get("category")
+    categories = [str(category)] if category else []
+    keywords = vd.get("keywords") or []
+    tags = [str(k) for k in keywords if k] if isinstance(keywords, list) else []
+
+    uploads_playlist_id = f"UU{channel_id[2:]}" if channel_id.startswith("UC") else None
+    channel_meta = ChannelMetadata(
+        channel_id=channel_id,
+        channel_name=uploader,
+        channel_handle=uploader_id or None,
+        uploads_playlist_id=uploads_playlist_id,
+    )
+
+    logger.info(
+        "Watch-page metadata fallback succeeded for video_id={id}: channel_id={cid} handle={hdl}",
+        id=video_id,
+        cid=channel_id,
+        hdl=uploader_id,
+    )
+    raw_mf_title = mf.get("title")
+    mf_title = ""
+    if isinstance(raw_mf_title, dict):
+        mf_title = str(raw_mf_title.get("simpleText") or "").strip()
+    elif isinstance(raw_mf_title, str):
+        mf_title = raw_mf_title.strip()
+
+    from modules.title_context_assembler import titles_match_normalized
+    alt_titles: list[str] = []
+    conflict_status: Optional[str] = None
+    if mf_title and title and not titles_match_normalized(title, mf_title):
+        alt_titles.append(mf_title)
+        conflict_status = "YOUTUBE_AB_TITLE_VARIANT"
+
+    return VideoMetadata(
+        video_id=video_id,
+        title=title,
+        description=vd.get("shortDescription"),
+        uploader=uploader,
+        uploader_id=uploader_id,
+        channel_id=channel_id,
+        upload_date=upload_date,
+        duration=_safe_int(vd.get("lengthSeconds")),
+        view_count=_safe_int(vd.get("viewCount") or mf.get("viewCount")),
+        like_count=_safe_int(mf.get("likeCount")),
+        thumbnail_url=thumb_url,
+        categories=categories,
+        tags=tags,
+        channel_metadata=channel_meta,
+        alternate_titles=alt_titles,
+        title_conflict_status=conflict_status,
+        metadata_source="youtube_watch_page",
+        status="success",
+    )
+
+
 def _fetch_oembed_metadata(video_id: str) -> Optional[VideoMetadata]:
     """
     Best-effort fallback metadata source used when the primary yt-dlp
     extraction cannot be completed (bot-check, transient network error).
 
-    YouTube's public oEmbed endpoint exposes a small but *genuine*
-    subset of a video's metadata (title, channel name, thumbnail)
-    without going through yt-dlp's extractor pipeline, so it is not
-    subject to the same bot-check. This function never fabricates
-    data: if the oEmbed request fails or returns incomplete data, it
-    returns ``None`` and the caller falls back to a hard failure.
+    Combines YouTube's public oEmbed endpoint with watch-page
+    ``ytInitialPlayerResponse`` extraction (when available) so canonical
+    ``channel_id`` and ``uploader_id`` are populated from authoritative
+    YouTube sources without fabricating any fields.
 
     Args:
         video_id: The 11-character YouTube video ID.
 
     Returns:
-        A minimal :class:`VideoMetadata` (``status="success"``) built
-        from real oEmbed data, or ``None`` if the fallback also failed.
+        A :class:`VideoMetadata` (``status="success"``) built from real
+        YouTube data, or ``None`` if the fallback also failed.
     """
     watch_url = f"https://www.youtube.com/watch?v={video_id}"
+    oembed_data: Optional[dict] = None
     try:
         response = requests.get(
             _OEMBED_URL,
@@ -1052,17 +1267,42 @@ def _fetch_oembed_metadata(video_id: str) -> Optional[VideoMetadata]:
             timeout=_OEMBED_TIMEOUT_SECONDS,
         )
         response.raise_for_status()
-        data = response.json()
+        oembed_data = response.json()
     except Exception as exc:
         logger.warning(
             "oEmbed fallback failed for video_id={id}: {exc}",
             id=video_id,
             exc=str(exc),
         )
+
+    watch_meta = _fetch_watch_page_metadata(video_id)
+    if watch_meta is not None:
+        updates: dict = {}
+        if oembed_data and oembed_data.get("author_url") and not watch_meta.uploader_id:
+            handle = _extract_handle_from_url(oembed_data.get("author_url"))
+            if handle:
+                updates["uploader_id"] = handle
+        oembed_title = str((oembed_data or {}).get("title") or "").strip()
+        if oembed_title:
+            from modules.title_context_assembler import titles_match_normalized
+            if not titles_match_normalized(watch_meta.title, oembed_title):
+                existing_alts = list(getattr(watch_meta, "alternate_titles", []) or [])
+                if not any(titles_match_normalized(a, oembed_title) for a in existing_alts):
+                    existing_alts.append(oembed_title)
+                updates["alternate_titles"] = existing_alts
+                updates["title_conflict_status"] = "YOUTUBE_AB_TITLE_VARIANT"
+        if updates:
+            watch_meta = VideoMetadata(**{
+                **watch_meta.model_dump(),
+                **updates,
+            })
+        return watch_meta
+
+    if not oembed_data:
         return None
 
-    title = data.get("title")
-    uploader = data.get("author_name")
+    title = oembed_data.get("title")
+    uploader = oembed_data.get("author_name")
     if not title or not uploader:
         logger.warning(
             "oEmbed fallback returned incomplete data for video_id={id}",
@@ -1070,7 +1310,8 @@ def _fetch_oembed_metadata(video_id: str) -> Optional[VideoMetadata]:
         )
         return None
 
-    thumbnail_url = data.get("thumbnail_url") or _guess_thumbnail_url(video_id)
+    thumbnail_url = oembed_data.get("thumbnail_url") or _guess_thumbnail_url(video_id)
+    handle = _extract_handle_from_url(oembed_data.get("author_url"))
 
     logger.info(
         "oEmbed fallback succeeded for video_id={id}: title={title!r}",
@@ -1081,9 +1322,10 @@ def _fetch_oembed_metadata(video_id: str) -> Optional[VideoMetadata]:
         video_id=video_id,
         title=title,
         uploader=uploader,
-        uploader_id="",
+        uploader_id=handle,
         channel_id="",
         thumbnail_url=thumbnail_url,
+        metadata_source="oembed_fallback",
         status="success",
     )
 
@@ -1292,3 +1534,202 @@ def _error_metadata(
         status="error",
         error_message=reason,
     )
+
+
+def resolve_authoritative_title_conflict(
+    video_id: str,
+    observed_title: str,
+    *,
+    cache_dir: Optional[Path] = None,
+    candidate_channel_id: Optional[str] = None,
+    candidate_creator: Optional[str] = None,
+    candidate_channel_handle: Optional[str] = None,
+    refresh_fn: Optional[Callable[[str], Optional[VideoMetadata]]] = None,
+) -> Dict[str, Any]:
+    """
+    Phase 15.3.1 Part D:
+    Explicitly handles YouTube A/B title testing and post-upload creator title edits
+    against the single authoritative per-video metadata cache (`cache_dir/{video_id}.json`).
+
+    Invariants:
+    - Mandatory video_id match (never merges or associates metadata across different videos).
+    - Mandatory channel identity check (channel_id / uploader / handle) before accepting
+      any A/B variant or refreshed title update.
+    - Fails closed on unresolved conflicts or channel/video-ID mismatches.
+    """
+    from datetime import datetime, timezone
+    from modules.identity_binding_validator import validate_identity_binding
+    from modules.title_context_assembler import sanitize_video_title, titles_match_normalized
+
+    clean_vid = str(video_id or "").strip()
+    clean_obs = sanitize_video_title(observed_title or "")
+    eff_dir = cache_dir or DEFAULT_CACHE_DIR
+
+    def _fail(conflict_type: str, reason: str, auth_title: str = "", channel_id: str = "") -> Dict[str, Any]:
+        return {
+            "resolved": False,
+            "conflict_type": conflict_type,
+            "authoritative_title": auth_title,
+            "observed_title": clean_obs,
+            "video_id": clean_vid,
+            "channel_id": channel_id,
+            "alternate_titles": [],
+            "updated_cache": False,
+            "reason": reason,
+        }
+
+    if not clean_vid or not clean_obs:
+        return _fail("INVALID_ARGUMENTS", "MISSING_VIDEO_ID_OR_TITLE: video_id and observed_title are required.")
+
+    cached = load_cached_metadata(clean_vid, eff_dir)
+    if cached is None:
+        return _fail("MISSING_AUTHORITATIVE_METADATA", f"No authoritative cache file found for '{clean_vid}'.")
+
+    if cached.video_id.strip().lower() != clean_vid.lower():
+        return _fail(
+            "CROSS_VIDEO_CONTAMINATION",
+            f"VIDEO_ID_MISMATCH: Cached record belongs to '{cached.video_id}', not '{clean_vid}'.",
+            channel_id=cached.channel_id,
+        )
+
+    # Mandatory channel identity validation before ANY title reconciliation
+    chan_check = validate_identity_binding(
+        candidate={
+            "video_id": clean_vid,
+            "creator_name": candidate_creator,
+            "channel_id": candidate_channel_id,
+            "channel_handle": candidate_channel_handle,
+        },
+        metadata=cached,
+    )
+    if not chan_check.is_valid:
+        return _fail("CHANNEL_OR_VIDEO_IDENTITY_CONFLICT", chan_check.error_message, cached.title, cached.channel_id)
+
+    # 1. Case / harmless whitespace match against current authoritative title
+    if titles_match_normalized(cached.title, clean_obs):
+        ctype = "NO_CONFLICT" if cached.title.strip() == clean_obs else "CASE_OR_WHITESPACE_NORMALIZED"
+        return {
+            "resolved": True,
+            "conflict_type": ctype,
+            "authoritative_title": cached.title,
+            "observed_title": clean_obs,
+            "video_id": clean_vid,
+            "channel_id": cached.channel_id,
+            "alternate_titles": list(cached.alternate_titles),
+            "updated_cache": False,
+            "reason": f"Title matches authoritative metadata ({ctype}).",
+        }
+
+    # 2. Match against already-recorded A/B variant for this exact video_id + channel
+    existing_alts = list(cached.alternate_titles or [])
+    if any(titles_match_normalized(alt, clean_obs) for alt in existing_alts):
+        return {
+            "resolved": True,
+            "conflict_type": "YOUTUBE_AB_TITLE_VARIANT",
+            "authoritative_title": cached.title,
+            "observed_title": clean_obs,
+            "video_id": clean_vid,
+            "channel_id": cached.channel_id,
+            "alternate_titles": existing_alts,
+            "updated_cache": False,
+            "reason": f"Matched verified A/B title variant for '{clean_vid}'; using authoritative primary '{cached.title}'.",
+        }
+
+    # 3. Attempt live authoritative refresh ONLY if refresh_fn is supplied
+    if refresh_fn is None:
+        return _fail(
+            "UNRESOLVED_TITLE_CONFLICT",
+            f"TITLE_METADATA_MISMATCH: '{clean_obs}' conflicts with authoritative cached '{cached.title}' for '{clean_vid}'.",
+            auth_title=cached.title,
+            channel_id=cached.channel_id,
+        )
+
+    fresh_meta = refresh_fn(clean_vid)
+    if fresh_meta is None or getattr(fresh_meta, "status", "error") != "success":
+        return _fail(
+            "UNRESOLVED_TITLE_CONFLICT",
+            f"TITLE_CONFLICT_REFRESH_FAILED: Could not verify '{clean_obs}' against live YouTube source for '{clean_vid}'.",
+            auth_title=cached.title,
+            channel_id=cached.channel_id,
+        )
+
+    if str(fresh_meta.video_id).strip().lower() != clean_vid.lower():
+        return _fail(
+            "CROSS_VIDEO_CONTAMINATION",
+            f"CROSS_VIDEO_REFRESH_REJECTED: Refreshed metadata video_id '{fresh_meta.video_id}' != '{clean_vid}'.",
+            auth_title=cached.title,
+            channel_id=cached.channel_id,
+        )
+
+    fresh_chan_check = validate_identity_binding(
+        candidate={
+            "video_id": clean_vid,
+            "creator_name": cached.uploader or candidate_creator,
+            "channel_id": cached.channel_id or candidate_channel_id,
+            "channel_handle": cached.uploader_id or candidate_channel_handle,
+        },
+        metadata=fresh_meta,
+    )
+    if not fresh_chan_check.is_valid:
+        return _fail(
+            "CHANNEL_OR_VIDEO_IDENTITY_CONFLICT",
+            f"REFRESH_CHANNEL_MISMATCH: {fresh_chan_check.error_message}",
+            auth_title=cached.title,
+            channel_id=cached.channel_id,
+        )
+
+    fresh_title = sanitize_video_title(fresh_meta.title)
+    fresh_alts = [sanitize_video_title(t) for t in (getattr(fresh_meta, "alternate_titles", None) or []) if sanitize_video_title(t)]
+    matches_fresh_primary = titles_match_normalized(fresh_title, clean_obs)
+    matches_fresh_alt = any(titles_match_normalized(alt, clean_obs) for alt in fresh_alts)
+    if not matches_fresh_primary and not matches_fresh_alt:
+        return _fail(
+            "UNRESOLVED_TITLE_CONFLICT",
+            f"GENUINE_TITLE_MISMATCH: Candidate '{clean_obs}' matches neither cached '{cached.title}' nor refreshed '{fresh_title}' for '{clean_vid}'.",
+            auth_title=fresh_title or cached.title,
+            channel_id=cached.channel_id,
+        )
+
+    conflict_kind = "POST_UPLOAD_TITLE_UPDATE" if (matches_fresh_primary and not fresh_alts) else "YOUTUBE_AB_TITLE_VARIANT"
+    new_primary = fresh_title if matches_fresh_primary else fresh_title
+    merged_alts: list[str] = []
+    for t in [cached.title, clean_obs, *existing_alts, *fresh_alts]:
+        clean_t = sanitize_video_title(t)
+        if clean_t and not titles_match_normalized(clean_t, new_primary):
+            if not any(titles_match_normalized(x, clean_t) for x in merged_alts):
+                merged_alts.append(clean_t)
+
+    history = list(cached.title_conflict_history or [])
+    history.append({
+        "detected_at": datetime.now(timezone.utc).isoformat(),
+        "conflict_type": conflict_kind,
+        "previous_authoritative_title": cached.title,
+        "observed_title": clean_obs,
+        "resolved_authoritative_title": new_primary,
+        "metadata_source": getattr(fresh_meta, "metadata_source", None) or "refreshed_youtube",
+    })
+
+    updated = VideoMetadata(**{
+        **cached.model_dump(),
+        "title": new_primary,
+        "alternate_titles": merged_alts,
+        "title_conflict_status": conflict_kind,
+        "title_conflict_history": history,
+        "metadata_source": getattr(fresh_meta, "metadata_source", None) or cached.metadata_source,
+    })
+    save_metadata(updated, eff_dir)
+    logger.warning(
+        f"[METADATA][{clean_vid}] Reconciled {conflict_kind}: "
+        f"'{cached.title}' -> '{new_primary}' (alternates={merged_alts})"
+    )
+    return {
+        "resolved": True,
+        "conflict_type": conflict_kind,
+        "authoritative_title": new_primary,
+        "observed_title": clean_obs,
+        "video_id": clean_vid,
+        "channel_id": cached.channel_id,
+        "alternate_titles": merged_alts,
+        "updated_cache": True,
+        "reason": f"Resolved {conflict_kind} for '{clean_vid}' via single authoritative metadata store.",
+    }
