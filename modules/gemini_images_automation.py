@@ -3056,12 +3056,15 @@ def inspect_gemini_images_page_capability(
     elif not is_mock_page and not _is_gemini_images_route_url(cur_url):
         try:
             snap_probe = inspect_composer_readiness_state(page)
+            # The /app shell can be signed in before the composer mounts at all.
+            # Wait for its mode picker before taking evidence for the compact Images route.
+            is_app_landing = normalize_url_path(cur_url) == "https://gemini.google.com/app"
             if (
                 snap_probe.status == ComposerReadinessStatus.LOADING
                 or bool(snap_probe.diagnostics.get("children_not_ready"))
                 or (
-                    snap_probe.diagnostics.get("has_model_picker_container")
-                    and not snap_probe.mode_picker_visible
+                    not snap_probe.mode_picker_visible
+                    and (is_app_landing or snap_probe.diagnostics.get("has_model_picker_container"))
                 )
             ):
                 _find_scoped_visible_mode_trigger(

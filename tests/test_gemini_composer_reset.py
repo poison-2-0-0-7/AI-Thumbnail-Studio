@@ -80,3 +80,27 @@ def test_send_reset_holds_profile_for_the_current_batch_only(tmp_path, monkeypat
     fresh = accounts.CreatorAccountSession("fresh", router=router, run_id="batch-b")
     assert fresh.acquire_initial(account_id="ACCOUNT_4", allow_failover=False)[0] == "ACCOUNT_4"
     fresh.release_all()
+
+
+def test_app_probe_waits_for_mode_picker_before_composer_mounts(monkeypatch):
+    page = SimpleNamespace(url="https://gemini.google.com/app", content=Mock(return_value="<html></html>"))
+    composer = SimpleNamespace(
+        status=images.ComposerReadinessStatus.READY,
+        diagnostics={},
+        mode_picker_visible=False,
+        ready=False,
+        upload_visible=False,
+    )
+    monkeypatch.setattr(images, "inspect_composer_readiness_state", lambda _: composer)
+
+    def mount_picker(*_args, **_kwargs):
+        page.content.assert_not_called()
+        composer.mode_picker_visible = True
+        composer.ready = True
+
+    wait_for_picker = Mock(side_effect=mount_picker)
+    monkeypatch.setattr(images, "_find_scoped_visible_mode_trigger", wait_for_picker)
+    images.inspect_gemini_app_mode_capability(page, timeout_seconds=3, select_neon_if_available=False)
+
+    wait_for_picker.assert_called_once_with(page, images.QUALITY_TRIGGER_SELECTORS, timeout_seconds=3, poll_interval=0.15)
+    page.content.assert_called_once_with()
