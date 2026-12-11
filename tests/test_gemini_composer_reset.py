@@ -17,7 +17,25 @@ from modules import gemini_images_automation as images
 )
 def test_send_reset_requires_a_real_empty_landing_composer(monkeypatch, final_dom, reset_detected):
     page = SimpleNamespace(url="https://gemini.google.com/images")
-    click = Mock(side_effect=lambda: setattr(page, "url", "https://gemini.google.com/app"))
+    listeners = {}
+    page.on = listeners.__setitem__
+
+    def remove_listener(event, listener):
+        assert listeners.pop(event) is listener
+
+    page.remove_listener = remove_listener
+
+    def click_send():
+        page.url = "https://gemini.google.com/app"
+        post = SimpleNamespace(method="POST", resource_type="fetch")
+        listeners["response"](SimpleNamespace(
+            request=post, url="https://gemini.google.com/example?private=query", status=403,
+        ))
+        listeners["response"](SimpleNamespace(
+            request=post, url="https://other.example/example", status=200,
+        ))
+
+    click = Mock(side_effect=click_send)
     button = SimpleNamespace(is_visible=lambda **_: True, click=click, count=lambda: 0)
     page.locator = lambda _: SimpleNamespace(first=button, count=button.count)
     monkeypatch.setattr(images, "inspect_composer_readiness", lambda *_args, **_kw: (
@@ -40,6 +58,8 @@ def test_send_reset_requires_a_real_empty_landing_composer(monkeypatch, final_do
     click.assert_called_once_with()
     assert not ok
     assert evidence["composer_ready_before_send"]
+    assert evidence["send_response_statuses"] == [("POST", 403)]
+    assert not listeners
     assert bool(evidence.get("empty_composer_reset")) is reset_detected
 
 

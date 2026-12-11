@@ -4762,24 +4762,54 @@ def submit_single_generation_request(
             return False, comp_reason, ""
         composer_ready_before_send = bool(comp_ok and comp_dom.get("domEvaluated"))
 
+    # Observe transport metadata only while deciding whether Send dispatched.
+    responses: List[Tuple[str, int]] = []
+
+    def record_send_response(response: Any) -> None:
+        try:
+            request = response.request
+            if urlparse(response.url).hostname != "gemini.google.com":
+                return
+            if request.resource_type == "document":
+                kind = "document"
+            elif request.method == "POST" and request.resource_type in ("xhr", "fetch"):
+                kind = "POST"
+            else:
+                return
+            if len(responses) < 20:
+                responses.append((kind, response.status))
+        except (TypeError, ValueError, AttributeError):
+            pass
+
+    observe_responses = not is_bare_mock and callable(getattr(page, "on", None)) and callable(
+        getattr(page, "remove_listener", None)
+    )
+    if observe_responses:
+        page.on("response", record_send_response)
+
     submission_ts = datetime.datetime.now(datetime.timezone.utc).isoformat()
     try:
-        submit_btn.click()
-        logger.info(f"[GEMINI_IMAGES][SUBMISSION][{video_id}] Submitted at {submission_ts}")
-    except Exception as exc:
-        return False, f"PROMPT_SUBMISSION_FAILED: Failed to click submit button: {exc}", submission_ts
+        try:
+            submit_btn.click()
+            logger.info(f"[GEMINI_IMAGES][SUBMISSION][{video_id}] Submitted at {submission_ts}")
+        except Exception as exc:
+            return False, f"PROMPT_SUBMISSION_FAILED: Failed to click submit button: {exc}", submission_ts
 
-    # Stage 4F Post-Submission Dispatch Verification (strictly passive, zero second clicks)
-    dispatch_ok, dispatch_msg, dispatch_evidence = verify_post_submission_dispatch(
-        page=page,
-        original_url=original_url,
-        video_id=video_id,
-        timeout_seconds=verification_timeout_seconds,
-    )
+        # Verify dispatch passively. Send is clicked exactly once.
+        dispatch_ok, dispatch_msg, dispatch_evidence = verify_post_submission_dispatch(
+            page=page,
+            original_url=original_url,
+            video_id=video_id,
+            timeout_seconds=verification_timeout_seconds,
+        )
+    finally:
+        if observe_responses:
+            page.remove_listener("response", record_send_response)
 
     if outcome_evidence is not None:
         outcome_evidence.update(dispatch_evidence)
         outcome_evidence["composer_ready_before_send"] = composer_ready_before_send
+        outcome_evidence["send_response_statuses"] = responses
 
     if not dispatch_ok:
         logger.error(
@@ -6764,10 +6794,11 @@ def run_gemini_images_generation(
                 and dispatch_evidence.get("empty_composer_reset")
             ):
                 logger.warning(
-                    "[GEMINI_IMAGES][COMPOSER_RESET_AFTER_SEND] video=%s account=%s start_path=%s final_path=%s",
+                    "[GEMINI_IMAGES][COMPOSER_RESET_AFTER_SEND] video={} account={} start_path={} final_path={} responses={}",
                     video_id, account_id,
                     urlparse(dispatch_evidence.get("original_url", "")).path,
                     urlparse(dispatch_evidence.get("final_url", "")).path,
+                    dispatch_evidence.get("send_response_statuses", []),
                 )
                 if account_session is not None and eff_run_id:
                     account_session.router.hold_account_after_composer_reset(account_id, eff_run_id, video_id)

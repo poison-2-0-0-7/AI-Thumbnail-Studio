@@ -4855,7 +4855,7 @@ class GeminiAccountRouter:
             if account_id not in held_accounts:
                 held_accounts.add(account_id)
                 logger.warning(
-                    "[ACCOUNT_ROUTER][COMPOSER_RESET_HOLD] run=%s account=%s video=%s",
+                    "[ACCOUNT_ROUTER][COMPOSER_RESET_HOLD] run={} account={} video={}",
                     run_id, account_id, video_id,
                 )
                 self._condition.notify_all()
