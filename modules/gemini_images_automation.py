@@ -5238,8 +5238,13 @@ def hold_manual_inspection(
     - Inspection wait start
     - Inspection wait end
     """
+    if duration_seconds <= 0:
+        return {}
     env_dur = os.environ.get("TAI_INSPECTION_WAIT_SECONDS")
-    eff_duration = float(env_dur) if env_dur is not None else duration_seconds
+    try:
+        eff_duration = float(env_dur) if env_dur is not None else duration_seconds
+    except ValueError:
+        eff_duration = duration_seconds
 
     wait_start = datetime.datetime.now(datetime.timezone.utc).isoformat()
     logger.info(

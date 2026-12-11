@@ -3120,9 +3120,11 @@ def wait_for_operator_inspection(
     account_id: str = "ACCOUNT_1",
     result_type: str = "SUCCESS",
     duration_seconds: float = 10.0,
+    *,
+    allow_env_override: bool = True,
 ) -> None:
     """
-    Keeps the browser page open for exactly 10 seconds after a generation result
+    Keeps the browser page open for the requested duration after a generation result
     (success or definitive error/refusal) has been captured, allowing the operator
     to inspect the result on-screen before normal cleanup.
 
@@ -3136,7 +3138,7 @@ def wait_for_operator_inspection(
     wait_start_ts = now_utc
 
     eff_duration = duration_seconds
-    env_dur = os.environ.get("TAI_INSPECTION_WAIT_SECONDS")
+    env_dur = os.environ.get("TAI_INSPECTION_WAIT_SECONDS") if allow_env_override else None
     if env_dur is not None:
         try:
             eff_duration = float(env_dur)
@@ -3683,6 +3685,24 @@ def get_gemini_browser_launch_args(
     return launch_args, ignore_default_args
 
 
+def _maximize_and_minimize_generation_window(context: Any, page: Any) -> None:
+    """Minimize only this worker's Chrome window and keep its maximized restore size."""
+    session = None
+    try:
+        session = context.new_cdp_session(page)
+        window_id = session.send("Browser.getWindowForTarget")["windowId"]
+        for state in ("normal", "maximized", "minimized"):
+            session.send("Browser.setWindowBounds", {"windowId": window_id, "bounds": {"windowState": state}})
+    except Exception as exc:
+        logger.warning(f"[GEMINI_WINDOW] Could not maximize and minimize worker window: {exc}")
+    finally:
+        if session is not None:
+            try:
+                session.detach()
+            except Exception as exc:
+                logger.debug(f"[GEMINI_WINDOW] CDP detach note: {exc}")
+
+
 def _run_gemini_generation_attempt(
     thumbnail_path: Path,
     prompt_text: str,
@@ -3739,7 +3759,7 @@ def _run_gemini_generation_attempt(
     launch_args, ignore_default_args = get_gemini_browser_launch_args(
         account_id=account_id,
         browser_profile_dir=browser_profile_dir,
-        minimize_window=minimize_window,
+        minimize_window=False,
     )
     use_no_sandbox = "--no-sandbox" in launch_args
 
@@ -3754,6 +3774,8 @@ def _run_gemini_generation_attempt(
     ensure_profile_lock_released(browser_profile_dir=browser_profile_dir, owner_token=owner_token)
     context = None
     page = None
+    inspection_result = "ERROR"
+    clean_up_thread = False
 
     with sync_playwright() as p:
         try:
@@ -3790,7 +3812,7 @@ def _run_gemini_generation_attempt(
                             headless=headless,
                             args=launch_args,
                             ignore_default_args=ignore_default_args,
-                            viewport={"width": 1366, "height": 850},
+                            no_viewport=True,
                         )
                         GLOBAL_TIMING_RECORDER.record_event("browser_process_launched", {"channel": "chromium"})
                         logger.info(
@@ -3803,19 +3825,8 @@ def _run_gemini_generation_attempt(
                     except Exception as final_exc:
                         return False, None, f"Failed to launch browser: {final_exc}", True
 
-                if minimize_window and sys.platform == "win32":
-                    place_browser_window_on_current_desktop(browser_profile_dir, account_id)
-
-            # Enforce background placement immediately after launch on Windows
-            if minimize_window and sys.platform == "win32":
-                place_browser_window_on_current_desktop(browser_profile_dir, account_id)
-
             GLOBAL_TIMING_RECORDER.record_event("persistent_profile_connected")
             page = context.pages[0] if context.pages else context.new_page()
-            try:
-                page.set_viewport_size({"width": 1440, "height": 900})
-            except Exception:
-                pass
             GLOBAL_TIMING_RECORDER.record_event("browser_ready")
 
             logger.info("[TAI][GEMINI] Opening {url}", url=GEMINI_WEB_URL)
@@ -3828,16 +3839,15 @@ def _run_gemini_generation_attempt(
             # Step 0.5: Capture forensic browser diagnostics
             log_browser_forensic_diagnostics(account_id=account_id, browser_profile_dir=browser_profile_dir, page=page, step_label="IMAGE_GENERATION")
 
-            # Re-enforce background placement post-navigation
-            if minimize_window and sys.platform == "win32":
-                place_browser_window_on_current_desktop(browser_profile_dir, account_id)
-
             # Step 1: Ensure Authenticated
             is_authed = ensure_authenticated(page, login_timeout_seconds=login_timeout_seconds, browser_profile_dir=browser_profile_dir)
             if not is_authed:
                 stage_tag = "auth_timeout" if attempt == 1 else f"auth_timeout_attempt_{attempt}"
                 capture_debug_snapshot(page, video_id, stage_tag, debug_dir)
                 return False, None, f"AUTHENTICATION_REQUIRED: Persistent browser profile '{browser_profile_dir}' is not signed into Google/Gemini.", False
+
+            if not headless:
+                _maximize_and_minimize_generation_window(context, page)
 
             # Route to Dedicated Google Gemini Images Engine (Neon High) when P5 is Active
             from modules.config import is_p5_active
@@ -3853,6 +3863,7 @@ def _run_gemini_generation_attempt(
                     browser_profile=browser_profile_dir,
                     login_timeout_seconds=login_timeout_seconds,
                     generation_timeout_seconds=generation_timeout_seconds,
+                    inspection_duration_seconds=0,
                     prompt_text=prompt_text,
                     video_title=video_title,
                     creator_name=creator_name,
@@ -3864,6 +3875,7 @@ def _run_gemini_generation_attempt(
                     require_attachment_ready=bool(require_attachment_ready),
                     run_id=run_id,
                 )
+                inspection_result = images_res.status.value
                 if not images_res.success:
                     stage_tag = f"images_{images_res.status.value.lower()}"
                     capture_debug_snapshot(page, video_id, stage_tag, debug_dir)
@@ -3955,13 +3967,7 @@ def _run_gemini_generation_attempt(
                 stage_tag = "generation_failed" if attempt == 1 else f"generation_failed_attempt_{attempt}"
                 capture_debug_snapshot(page, video_id, stage_tag, debug_dir)
                 fail_cls, is_retryable = classify_gemini_failure(status_msg)
-                wait_for_operator_inspection(
-                    page,
-                    video_id=video_id,
-                    account_id=account_id,
-                    result_type=f"ERROR_{getattr(fail_cls, 'name', str(fail_cls))}",
-                    duration_seconds=10.0,
-                )
+                inspection_result = f"ERROR_{getattr(fail_cls, 'name', str(fail_cls))}"
                 return False, None, status_msg, is_retryable
 
             logger.info(
@@ -3971,18 +3977,8 @@ def _run_gemini_generation_attempt(
                 f"[GEMINI_LIFECYCLE]\nvideo_id={video_id}\naccount={account_id}\ndownload_completed\npath={saved_path}"
             )
 
-            # Wait 10 seconds for operator visual inspection before UI thread cleanup and browser close
-            wait_for_operator_inspection(
-                page,
-                video_id=video_id,
-                account_id=account_id,
-                result_type="SUCCESS",
-                duration_seconds=10.0,
-            )
-
-            # Thread / Conversation UI cleanup after download success
-            cleanup_gemini_thread_ui(page, video_id=video_id, account_id=account_id)
-
+            inspection_result = "SUCCESS"
+            clean_up_thread = True
             logger.info("GENERATION COMPLETE")
             return True, saved_path, status_msg, False
 
@@ -3999,25 +3995,28 @@ def _run_gemini_generation_attempt(
                     capture_debug_snapshot(context.pages[0], video_id, stage_tag, debug_dir)
                 except Exception:
                     pass
-            wait_for_operator_inspection(
-                page,
-                video_id=video_id,
-                account_id=account_id,
-                result_type="UNHANDLED_EXCEPTION",
-                duration_seconds=10.0,
-            )
+            inspection_result = "UNHANDLED_EXCEPTION"
             return False, None, f"Automation error: {exc}", True
 
         finally:
             try:
-                _reset_gemini_session(
-                    page=page,
-                    context=context,
-                    browser_profile_dir=browser_profile_dir,
-                    video_id=video_id,
-                    account_id=account_id,
-                    owner_token=owner_token,
-                )
+                try:
+                    if not headless and page is not None and page.is_closed() is not True:
+                        wait_for_operator_inspection(
+                            page, video_id, account_id, inspection_result,
+                            duration_seconds=20.0, allow_env_override=False,
+                        )
+                    if clean_up_thread and page.is_closed() is not True:
+                        cleanup_gemini_thread_ui(page, video_id=video_id, account_id=account_id)
+                finally:
+                    _reset_gemini_session(
+                        page=page,
+                        context=context,
+                        browser_profile_dir=browser_profile_dir,
+                        video_id=video_id,
+                        account_id=account_id,
+                        owner_token=owner_token,
+                    )
             finally:
                 _release_exclusive_profile_session(browser_profile_dir, owner_token)
 
