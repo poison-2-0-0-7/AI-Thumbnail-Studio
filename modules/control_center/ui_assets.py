@@ -5502,7 +5502,9 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
           }
 
           if (startSenderWarning) {
-            if (!hasValidSender) {
+            if (!statusData && !_cachedTitanAccounts?.length) {
+              startSenderWarning.style.display = 'none';
+            } else if (!hasValidSender) {
               startSenderWarning.style.display = 'flex';
               if (startSenderWarningText) startSenderWarningText.textContent = 'A Titan sender is required for outreach.';
             } else if (!isSenderReady) {
@@ -11194,11 +11196,11 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       const vp = document.querySelector('.viewport');
       if (vp) vp.scrollTop = 0;
       window.scrollTo(0, 0);
-      // Let the browser paint Start Center before fetching the initial dashboard data.
-      requestAnimationFrame(() => requestAnimationFrame(() => {
+      // Fetch readiness asynchronously even when the window is occluded and frames are throttled.
+      setTimeout(() => {
         if (activeTab === 'start') loadStart();
         initEventStream();
-      }));
+      }, 0);
     });
 
     // =========================================================================

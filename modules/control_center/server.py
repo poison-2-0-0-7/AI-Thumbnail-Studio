@@ -27,6 +27,7 @@ import secrets
 import socket
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 import threading
 import time
 from typing import Any, Dict, Optional, Tuple
@@ -123,6 +124,29 @@ def get_shared_api_router() -> Any:
                 require_auth=True,
             )
         return _GLOBAL_ROUTER
+
+
+_BRANDING_PATHS = frozenset(("/api/branding/logo", "/assets/logo.png", "/api/assets/logo.png", "/favicon.ico"))
+_READINESS_PATHS = frozenset(("/api/readiness", "/api/auth/readiness", "/api/readiness/status"))
+
+
+def read_branding_logo() -> Tuple[int, str, bytes]:
+    logo_path = Path(__file__).resolve().parents[2] / "data" / "assets" / "logo.png"
+    if logo_path.is_file():
+        return 200, "image/png", logo_path.read_bytes()
+    return 404, "application/json", b'{"error":"Logo asset not found"}'
+
+
+def _read_first_screen_data(path: str) -> Optional[Tuple[int, str, bytes]]:
+    # Both routes are public local GETs. The HTTP handler still enforces Origin and response headers.
+    if path in _BRANDING_PATHS:
+        return read_branding_logo()
+    if path in _READINESS_PATHS:
+        from modules.control_center.readiness_manager import get_readiness_manager
+
+        manager = get_readiness_manager(server_instance_id=SERVER_INSTANCE_ID)
+        return 200, "application/json", json.dumps(manager.get_readiness_summary(), default=str).encode("utf-8")
+    return None
 
 
 class ControlCenterHTTPHandler(BaseHTTPRequestHandler):
@@ -223,11 +247,15 @@ class ControlCenterHTTPHandler(BaseHTTPRequestHandler):
         logger.debug(f"[HTTP] GET {clean_path}")
         extra_headers: Dict[str, str] = {}
         try:
-            router = get_shared_api_router()
-            if hasattr(router, "handle_get_with_headers"):
-                code, content_type, body, extra_headers = router.handle_get_with_headers(clean_path, query, headers=dict(self.headers))
+            first_screen = _read_first_screen_data(clean_path)
+            if first_screen is not None:
+                code, content_type, body = first_screen
             else:
-                code, content_type, body = router.handle_get(clean_path, query, headers=dict(self.headers))
+                router = get_shared_api_router()
+                if hasattr(router, "handle_get_with_headers"):
+                    code, content_type, body, extra_headers = router.handle_get_with_headers(clean_path, query, headers=dict(self.headers))
+                else:
+                    code, content_type, body = router.handle_get(clean_path, query, headers=dict(self.headers))
             logger.debug(f"[HTTP] GET {clean_path} -> {code}")
         except Exception as exc:
             logger.error(f"[CONTROL_CENTER] Handler error on GET {clean_path}: {exc}")

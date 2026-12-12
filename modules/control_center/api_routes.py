@@ -293,10 +293,9 @@ class ApiRouter:
 
         # Branding Logo Endpoint (AI Thumbnail Studio Logo)
         if clean_path in ("/api/branding/logo", "/assets/logo.png", "/api/assets/logo.png", "/favicon.ico"):
-            logo_path = PROJECT_ROOT / "data" / "assets" / "logo.png"
-            if logo_path.exists():
-                return 200, "image/png", logo_path.read_bytes()
-            return 404, "application/json", json.dumps({"error": "Logo asset not found"}).encode("utf-8")
+            from modules.control_center.server import read_branding_logo
+
+            return read_branding_logo()
 
         # 1. API Status
         if clean_path == "/api/status":
