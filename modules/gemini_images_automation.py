@@ -5823,6 +5823,7 @@ def download_and_validate_generated_image(
 
         # Attempt Primary Download via download button with page.expect_download
         download_btn = None
+        activate_with_keyboard = False
         if page is not None and hasattr(page, "locator"):
             for sel in DOWNLOAD_BUTTON_SELECTORS:
                 try:
@@ -5848,10 +5849,11 @@ def download_and_validate_generated_image(
                 response_card = image_locator.locator("xpath=ancestor::section[@data-test-id='model-response'][1]")
                 menu_button = response_card.locator('button[data-test-id="image-overflow-menu-button"]')
                 if menu_button.count() == 1 and menu_button.is_visible():
-                    menu_button.click(timeout=3000)
+                    menu_button.press("Enter", timeout=3000)
                     download_option = page.get_by_role("menuitem", name=re.compile(r"^Download(?:\s.+)?$", re.I))
                     download_option.wait_for(state="visible", timeout=2000)
                     download_btn = download_option
+                    activate_with_keyboard = True
             except Exception as menu_exc:
                 logger.debug("[GEMINI_IMAGES][IMAGE_MENU] Download action unavailable: {}", type(menu_exc).__name__)
 
@@ -5859,7 +5861,10 @@ def download_and_validate_generated_image(
             try:
                 logger.info("[GEMINI_IMAGES][DOWNLOAD] Found download button. Triggering native expect_download...")
                 with page.expect_download(timeout=15000) as dl_info:
-                    download_btn.click(timeout=5000)
+                    if activate_with_keyboard:
+                        download_btn.press("Enter", timeout=5000)
+                    else:
+                        download_btn.click(timeout=5000)
                 dl = dl_info.value
 
                 # Check Playwright download failure
