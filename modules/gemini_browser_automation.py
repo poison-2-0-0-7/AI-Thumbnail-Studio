@@ -3686,17 +3686,29 @@ def get_gemini_browser_launch_args(
     return launch_args, ignore_default_args
 
 
-def _maximize_and_minimize_generation_window(context: Any, page: Any, *, minimize: bool = True) -> None:
-    """Maximize this worker's Chrome window and optionally minimize it for generation."""
+def _maximize_and_minimize_generation_window(
+    context: Any, page: Any, *, minimize: bool = True, fullscreen: bool = False,
+) -> bool:
+    """Configure the worker's Chrome window before generation."""
     session = None
     try:
         session = context.new_cdp_session(page)
         window_id = session.send("Browser.getWindowForTarget")["windowId"]
-        states = ("normal", "maximized", "minimized") if minimize else ("normal", "maximized")
+        current = session.send("Browser.getWindowBounds", {"windowId": window_id})["bounds"]
+        if current.get("windowState") == "fullscreen":
+            return True
+        if fullscreen:
+            states = ("normal", "fullscreen")
+        else:
+            states = ("normal", "maximized", "minimized") if minimize else ("normal", "maximized")
         for state in states:
             session.send("Browser.setWindowBounds", {"windowId": window_id, "bounds": {"windowState": state}})
+        if not fullscreen:
+            return True
+        return session.send("Browser.getWindowBounds", {"windowId": window_id})["bounds"]["windowState"] == "fullscreen"
     except Exception as exc:
         logger.warning(f"[GEMINI_WINDOW] Could not maximize and minimize worker window: {exc}")
+        return False
     finally:
         if session is not None:
             try:
@@ -3832,6 +3844,10 @@ def _run_gemini_generation_attempt(
         browser_profile_dir=browser_profile_dir,
         minimize_window=False,
     )
+    from modules.config import is_p5_active
+
+    use_images_engine = is_p5_active()
+    protected_window = browser_recovery is not None and not headless and sys.platform == "win32" and use_images_engine
     use_no_sandbox = "--no-sandbox" in launch_args
 
     logger.info(f"[TAI][BROWSER] Platform: {sys.platform}")
@@ -3864,7 +3880,10 @@ def _run_gemini_generation_attempt(
         nonlocal confirmed_chat
         confirmed_chat = _gemini_conversation_url(page.url) or confirmed_chat
         if defer_minimize:
-            _maximize_and_minimize_generation_window(context, page)
+            if protected_window:
+                minimize_browser_window_windows(browser_profile_dir)
+            else:
+                _maximize_and_minimize_generation_window(context, page)
 
     with sync_playwright() as p:
         try:
@@ -3928,6 +3947,10 @@ def _run_gemini_generation_attempt(
                     if not input_guard.start():
                         return False, None, "Could not enable scroll-only mode for the Gemini window.", False
                     logger.info("[GEMINI_INPUT][{}] Scroll-only inspection enabled.", video_id)
+                    if protected_window and not _maximize_and_minimize_generation_window(
+                        context, page, minimize=False, fullscreen=True,
+                    ):
+                        return False, None, "Could not hide the Chrome close button for the Gemini worker.", False
 
             logger.info("[TAI][GEMINI] Opening {url}", url=GEMINI_WEB_URL)
             GLOBAL_TIMING_RECORDER.record_event("navigation_start")
@@ -3947,11 +3970,13 @@ def _run_gemini_generation_attempt(
                 capture_debug_snapshot(page, video_id, stage_tag, debug_dir)
                 return False, None, f"AUTHENTICATION_REQUIRED: Persistent browser profile '{browser_profile_dir}' is not signed into Google/Gemini.", False
 
-            from modules.config import is_p5_active
-
-            use_images_engine = is_p5_active()
             defer_minimize = not headless and use_images_engine and str(account_id).upper() == "ACCOUNT_4"
-            if not headless:
+            if protected_window:
+                if defer_minimize:
+                    page.bring_to_front()
+                else:
+                    minimize_browser_window_windows(browser_profile_dir)
+            elif not headless:
                 if defer_minimize:
                     _maximize_and_minimize_generation_window(context, page, minimize=False)
                     page.bring_to_front()
@@ -3997,6 +4022,7 @@ def _run_gemini_generation_attempt(
                     require_attachment_ready=bool(require_attachment_ready),
                     run_id=run_id,
                     on_dispatch_confirmed=on_dispatch_confirmed if defer_minimize else None,
+                    protected_worker_window=protected_window,
                 )
                 inspection_result = images_res.status.value
                 if not images_res.success:

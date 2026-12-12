@@ -6152,6 +6152,7 @@ def run_gemini_images_generation(
     on_dispatch_confirmed: Optional[Callable[[], None]] = None,
     *,
     _service_retry: Optional[Tuple[str, str]] = None,
+    protected_worker_window: bool = False,
 ) -> GeminiImagesExecutionResult:
     """
     Executes the complete, authoritative Gemini Images generation workflow (Steps 1-4, Parts 2-4).
@@ -7142,7 +7143,9 @@ def run_gemini_images_generation(
                 if account_id == "ACCOUNT_4" and on_dispatch_confirmed is not None:
                     from modules.gemini_browser_automation import _maximize_and_minimize_generation_window
 
-                    _maximize_and_minimize_generation_window(page.context, page, minimize=False)
+                    _maximize_and_minimize_generation_window(
+                        page.context, page, minimize=False, fullscreen=protected_worker_window,
+                    )
                     page.bring_to_front()
                 page.goto(f"{GEMINI_BASE_URL}app", wait_until="domcontentloaded", timeout=15000)
                 retry_url = urlparse(page.url)
@@ -7180,6 +7183,7 @@ def run_gemini_images_generation(
                     run_id=eff_run_id,
                     on_dispatch_confirmed=on_dispatch_confirmed,
                     _service_retry=(sub_ts, gen_msg),
+                    protected_worker_window=protected_worker_window,
                 )
                 if not retry_result.success:
                     ledger.record_review_required(
