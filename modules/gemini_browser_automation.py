@@ -3685,13 +3685,14 @@ def get_gemini_browser_launch_args(
     return launch_args, ignore_default_args
 
 
-def _maximize_and_minimize_generation_window(context: Any, page: Any) -> None:
-    """Minimize only this worker's Chrome window and keep its maximized restore size."""
+def _maximize_and_minimize_generation_window(context: Any, page: Any, *, minimize: bool = True) -> None:
+    """Maximize this worker's Chrome window and optionally minimize it for generation."""
     session = None
     try:
         session = context.new_cdp_session(page)
         window_id = session.send("Browser.getWindowForTarget")["windowId"]
-        for state in ("normal", "maximized", "minimized"):
+        states = ("normal", "maximized", "minimized") if minimize else ("normal", "maximized")
+        for state in states:
             session.send("Browser.setWindowBounds", {"windowId": window_id, "bounds": {"windowState": state}})
     except Exception as exc:
         logger.warning(f"[GEMINI_WINDOW] Could not maximize and minimize worker window: {exc}")
@@ -3846,12 +3847,19 @@ def _run_gemini_generation_attempt(
                 capture_debug_snapshot(page, video_id, stage_tag, debug_dir)
                 return False, None, f"AUTHENTICATION_REQUIRED: Persistent browser profile '{browser_profile_dir}' is not signed into Google/Gemini.", False
 
-            if not headless:
-                _maximize_and_minimize_generation_window(context, page)
-
-            # Route to Dedicated Google Gemini Images Engine (Neon High) when P5 is Active
             from modules.config import is_p5_active
-            if is_p5_active():
+
+            use_images_engine = is_p5_active()
+            defer_minimize = not headless and use_images_engine and str(account_id).upper() == "ACCOUNT_4"
+            if not headless:
+                if defer_minimize:
+                    _maximize_and_minimize_generation_window(context, page, minimize=False)
+                    page.bring_to_front()
+                else:
+                    _maximize_and_minimize_generation_window(context, page)
+
+            # Route through the dedicated Gemini Images engine when P5 is active.
+            if use_images_engine:
                 from modules.gemini_images_automation import run_gemini_images_generation
                 logger.info(f"[GEMINI_IMAGES_ROUTER][{video_id}] Routing generation to dedicated Gemini Images Engine (4 Neon quality; require_thinking_high={require_thinking_high})...")
                 images_res = run_gemini_images_generation(
@@ -3874,6 +3882,9 @@ def _run_gemini_generation_attempt(
                     require_neon_selected=bool(require_neon_selected),
                     require_attachment_ready=bool(require_attachment_ready),
                     run_id=run_id,
+                    on_dispatch_confirmed=(
+                        lambda: _maximize_and_minimize_generation_window(context, page)
+                    ) if defer_minimize else None,
                 )
                 inspection_result = images_res.status.value
                 if not images_res.success:

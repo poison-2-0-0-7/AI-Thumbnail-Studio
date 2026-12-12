@@ -571,16 +571,21 @@ OVERLAY_ACCEPT_TEXT_BLOCKLIST = (
 )
 
 # Submit Button Selectors
+APP_IMAGES_SEND_SELECTOR = (
+    'form button[type="submit"][data-test-id="send-button"], '
+    'form button[type="submit"][aria-label="Send message" i]'
+)
 SUBMIT_BUTTON_SELECTORS: List[str] = [
-    'button[aria-label*="Generate" i]',
-    'button[aria-label*="Create" i]',
-    'button[aria-label*="Send" i]',
-    'button[aria-label*="Submit" i]',
-    'button:has-text("Generate")',
-    'button:has-text("Create")',
+    APP_IMAGES_SEND_SELECTOR,
+    'button[data-test-id="send-button"]',
+    'button[aria-label="Send message" i]',
+    'button[aria-label="Send" i]',
     'button.send-button',
-    'button[data-test-id*="send"]',
-    'button[data-test-id*="generate"]',
+    'button[aria-label="Generate" i]',
+    'button[aria-label="Generate image" i]',
+    'button[aria-label="Submit" i]',
+    'button[type="submit"]:text-is("Create")',
+    'button[type="submit"]:text-is("Generate")',
 ]
 
 # Active Generation Progress Indicators (specific to generation/response rendering)
@@ -4759,20 +4764,6 @@ def submit_single_generation_request(
     except Exception:
         pass
 
-    # Locate submit button
-    submit_btn = None
-    for sel in SUBMIT_BUTTON_SELECTORS:
-        try:
-            loc = page.locator(sel).first
-            if loc.is_visible(timeout=1000):
-                submit_btn = loc
-                break
-        except Exception:
-            continue
-
-    if submit_btn is None:
-        return False, "PROMPT_SUBMISSION_FAILED: Submit / Generate button not found", ""
-
     # Pace the actual browser click across workers while allowing generation to overlap.
     from modules.generation_v2.submission_stagger import get_submission_stagger_gate
 
@@ -4791,6 +4782,38 @@ def submit_single_generation_request(
             logger.error(f"[GEMINI_IMAGES][PRE_SUBMIT_ATTACHMENT_GUARD][{video_id}] {comp_reason}")
             return False, comp_reason, ""
         composer_ready_before_send = bool(comp_ok and comp_dom.get("domEvaluated"))
+
+    if require_app_images_tool and not _app_images_tool_active(page):
+        return False, "PROMPT_SUBMISSION_FAILED: Create images is no longer active in the Gemini chat composer.", ""
+
+    # Resolve the actual submit control immediately before dispatch. The Images chip
+    # has an accessible name containing "Create" but is a toggle, not a form submit.
+    submit_btn = None
+    selectors = [APP_IMAGES_SEND_SELECTOR] if require_app_images_tool else SUBMIT_BUTTON_SELECTORS
+    deadline = time.monotonic() + (6.0 if not is_bare_mock and callable(getattr(page, "content", None)) else 0.0)
+    while True:
+        for selector in selectors:
+            try:
+                candidates = page.locator(selector)
+                count = candidates.count() if hasattr(candidates, "count") else None
+                locators = (
+                    [candidates.nth(i) for i in range(count)]
+                    if isinstance(count, int) and hasattr(candidates, "nth")
+                    else [candidates.first]
+                )
+                for candidate in locators:
+                    if _is_scoped_dom_element_acceptable(candidate, is_mock_page=is_bare_mock):
+                        submit_btn = candidate
+                        break
+                if submit_btn is not None:
+                    break
+            except Exception:
+                continue
+        if submit_btn is not None or time.monotonic() >= deadline:
+            break
+        time.sleep(0.15)
+    if submit_btn is None:
+        return False, "PROMPT_SUBMISSION_FAILED: Composer Send button is unavailable", ""
 
     if require_app_images_tool and not _app_images_tool_active(page):
         return False, "PROMPT_SUBMISSION_FAILED: Create images is no longer active in the Gemini chat composer.", ""
@@ -4823,6 +4846,11 @@ def submit_single_generation_request(
     submission_ts = datetime.datetime.now(datetime.timezone.utc).isoformat()
     try:
         try:
+            if not is_bare_mock and hasattr(submit_btn, "get_attribute"):
+                logger.info(
+                    "[GEMINI_IMAGES][SEND_CONTROL][{}] label={} test_id={}",
+                    video_id, submit_btn.get_attribute("aria-label"), submit_btn.get_attribute("data-test-id"),
+                )
             submit_btn.click()
             logger.info(f"[GEMINI_IMAGES][SUBMISSION][{video_id}] Submitted at {submission_ts}")
         except Exception as exc:
@@ -5971,6 +5999,7 @@ def run_gemini_images_generation(
     prior_mode_evidence: Optional[Any] = None,
     browser_session_id: Optional[str] = None,
     run_id: Optional[str] = None,
+    on_dispatch_confirmed: Optional[Callable[[], None]] = None,
 ) -> GeminiImagesExecutionResult:
     """
     Executes the complete, authoritative Gemini Images generation workflow (Steps 1-4, Parts 2-4).
@@ -6905,6 +6934,9 @@ def run_gemini_images_generation(
         res.metadata["gemini_request_accepted"] = True
         res.metadata["submission_stage"] = "GEMINI_REQUEST_ACCEPTED"
         ledger.record_submitted(sub_ts)
+        if on_dispatch_confirmed is not None:
+            on_dispatch_confirmed()
+
 
         # PART 2 (Cont.): Wait for definitive generation completion
         from modules.generation_canary_policy import is_canary_mode_active

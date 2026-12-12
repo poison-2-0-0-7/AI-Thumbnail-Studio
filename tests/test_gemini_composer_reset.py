@@ -267,3 +267,38 @@ def test_diagnostic_account_pool_exports_four_masked_profiles(tmp_path, monkeypa
     assert [row["account_id"] for row in pool] == ["ACCOUNT_1", "ACCOUNT_2", "ACCOUNT_3", "ACCOUNT_4"]
     assert all("error" not in row for row in pool)
     assert all(row["account_identity"] == "a***@example.test" for row in pool)
+
+
+def test_chat_images_dispatch_clicks_send_and_never_the_tool_chip(monkeypatch):
+    chip = Mock()
+    chip.is_visible.return_value = True
+    send = Mock()
+    send.is_visible.return_value = True
+    send.evaluate.side_effect = [False, True]
+    selectors = []
+
+    def locate(selector):
+        selectors.append(selector)
+        button = send if selector == images.APP_IMAGES_SEND_SELECTOR else chip
+        return SimpleNamespace(first=button, count=lambda: 1, nth=lambda _: button)
+
+    page = SimpleNamespace(
+        url="https://gemini.google.com/app",
+        content=lambda: "<html></html>",
+        locator=locate,
+        get_by_role=lambda *args, **kwargs: chip,
+    )
+    monkeypatch.setattr(images, "_visible_gemini_rate_limit", lambda _: False)
+    monkeypatch.setattr(images, "verify_post_submission_dispatch", Mock(return_value=(True, "conversation confirmed", {})))
+    monkeypatch.setattr(
+        "modules.generation_v2.submission_stagger.get_submission_stagger_gate",
+        lambda: SimpleNamespace(acquire_submission_slot=lambda **_: None),
+    )
+
+    ok, _, _ = images.submit_single_generation_request(page, require_app_images_tool=True)
+
+    assert ok
+    assert selectors == [images.APP_IMAGES_SEND_SELECTOR] * 2
+    assert 'type="submit"' in selectors[0]
+    send.click.assert_called_once_with()
+    chip.click.assert_not_called()
