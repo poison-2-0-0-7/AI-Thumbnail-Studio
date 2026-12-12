@@ -6100,8 +6100,14 @@ def _short_prompt_for_service_error(
     from modules.models import is_gemini_provider_refusal
 
     response = extract_diagnostic_response_snippet(message) or ""
+    known_service_error = re.match(
+        r"^I (?:encountered|seem to be encountering) an error\b"
+        r"|^I['’]m having a hard time fulfilling your request\. Can I help you with something else instead\?",
+        response,
+        re.I,
+    )
     if (
-        not re.match(r"^I (?:encountered|seem to be encountering) an error\b", response, re.I)
+        not known_service_error
         or re.search(r"rate limit|too many requests|quota|timeout|timed out", response, re.I)
         or is_gemini_provider_refusal(response)[0]
     ):

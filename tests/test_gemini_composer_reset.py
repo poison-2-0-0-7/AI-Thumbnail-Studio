@@ -413,6 +413,9 @@ def test_gemini_chat_image_request_restricts_redirect_hosts(allowed_asset_host):
     [
         ("service", "success", False, False, 2),
         ("service_alt", "success", False, False, 2),
+        ("service_fulfillment", "success", False, False, 2),
+        ("service_fulfillment", "service_fulfillment", False, False, 2),
+        ("fulfillment_with_refusal", None, False, False, 1),
         ("service", "service", False, False, 2),
         ("service", "refusal", False, False, 2),
         ("rate_limit", None, False, False, 1),
@@ -452,9 +455,18 @@ def test_generation_retries_only_confirmed_service_error_with_same_inputs(
         f"{images.GEMINI_MODEL_SERVICE_ERROR_PREFIX}: "
         "Diagnostic snippet: 'I encountered an error doing what you asked. Could you try again?'"
     )
+    fulfillment_note = service_note.replace(
+        "I encountered an error doing what you asked. Could you try again?",
+        "I'm having a hard time fulfilling your request. Can I help you with something else instead?",
+    )
     outcomes = {
         "service": (status.PROMPT_SUBMISSION_FAILED, None, service_note, timestamp_1),
         "changed_thumbnail": (status.PROMPT_SUBMISSION_FAILED, None, service_note, timestamp_1),
+        "service_fulfillment": (status.PROMPT_SUBMISSION_FAILED, None, fulfillment_note, timestamp_1),
+        "fulfillment_with_refusal": (
+            status.PROMPT_SUBMISSION_FAILED, None,
+            fulfillment_note[:-1] + " I can't depict public figures.'", timestamp_1,
+        ),
         "service_alt": (
             status.PROMPT_SUBMISSION_FAILED, None,
             service_note.replace(
@@ -532,7 +544,7 @@ def test_generation_retries_only_confirmed_service_error_with_same_inputs(
         assert "service_retry_attempted" not in result.metadata
     assert result.success is (retry_outcome == "success")
     assert fetch.call_count == int(result.success)
-    if retry_outcome == "refusal":
+    if retry_outcome == "refusal" or initial_outcome == "fulfillment_with_refusal":
         assert ledger.load().state == images.SubmissionState.POLICY_BLOCKED_PUBLIC_FIGURE
     elif not result.success:
         assert ledger.load().state == images.SubmissionState.REVIEW_REQUIRED
