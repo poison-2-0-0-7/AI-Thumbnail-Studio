@@ -46,6 +46,7 @@ from loguru import logger
 from PIL import Image
 
 from modules.gemini_submission_ledger import (
+    GEMINI_MODEL_SERVICE_ERROR_PREFIX,
     GeminiSubmissionLedger,
     SubmissionState,
     authorize_gemini_submission,
@@ -5191,7 +5192,7 @@ def wait_for_gemini_images_generation(
             if class_res.classification == ResponseClassification.TRANSIENT_TECHNICAL_ERROR:
                 raw_snip = sanitize_gemini_diagnostic_snippet(class_res.raw_text or found_ui_error)
                 snip_suffix = f" | response='{raw_snip}'" if raw_snip and raw_snip not in str(class_res.evidence_reason or "") else ""
-                msg = f"TRANSIENT_SERVICE_ERROR: Gemini service transient model error: {class_res.evidence_reason}{snip_suffix}"
+                msg = f"{GEMINI_MODEL_SERVICE_ERROR_PREFIX}: {class_res.evidence_reason}{snip_suffix}"
                 logger.error(f"[GEMINI_IMAGES][MODEL_ERROR][{video_id}] {msg}")
                 return GeminiImagesStatus.PROMPT_SUBMISSION_FAILED, None, msg, ts
 
@@ -5237,7 +5238,7 @@ def wait_for_gemini_images_generation(
                         if fb_res.classification == ResponseClassification.TRANSIENT_TECHNICAL_ERROR:
                             raw_snip = sanitize_gemini_diagnostic_snippet(fb_res.raw_text or fallback_text or found_ui_error)
                             snip_suffix = f" | response='{raw_snip}'" if raw_snip and raw_snip not in str(fb_res.evidence_reason or "") else ""
-                            msg = f"TRANSIENT_SERVICE_ERROR: Gemini service transient model error (fallback): {fb_res.evidence_reason}{snip_suffix}"
+                            msg = f"{GEMINI_MODEL_SERVICE_ERROR_PREFIX} (fallback): {fb_res.evidence_reason}{snip_suffix}"
                             logger.error(f"[GEMINI_IMAGES][MODEL_ERROR][{video_id}] {msg}")
                             return GeminiImagesStatus.PROMPT_SUBMISSION_FAILED, None, msg, ts
                         if fb_res.classification == ResponseClassification.CLARIFICATION_QUESTION:
@@ -6085,6 +6086,37 @@ def download_and_validate_generated_image(
 # END-TO-END WORKFLOW ORCHESTRATION FUNCTION
 # ===========================================================================
 
+def _short_prompt_for_service_error(
+    status: GeminiImagesStatus, message: str, video_title: Optional[str], original_prompt: str,
+) -> Optional[str]:
+    if (
+        status != GeminiImagesStatus.PROMPT_SUBMISSION_FAILED
+        or not video_title
+        or not message.startswith(GEMINI_MODEL_SERVICE_ERROR_PREFIX)
+    ):
+        return None
+
+    from modules.gemini_clarification_workflow import extract_diagnostic_response_snippet
+    from modules.models import is_gemini_provider_refusal
+
+    response = extract_diagnostic_response_snippet(message) or ""
+    if (
+        not re.match(r"^I (?:encountered|seem to be encountering) an error\b", response, re.I)
+        or re.search(r"rate limit|too many requests|quota|timeout|timed out", response, re.I)
+        or is_gemini_provider_refusal(response)[0]
+    ):
+        return None
+
+    prompt = (
+        f'Actual YouTube video title: "{video_title}"\n\n'
+        "Create one original 16:9 YouTube thumbnail using the attached thumbnail as reference. "
+        "Keep the same people and actual event. Use a clear focal point, a fresh composition, "
+        "clean lighting, and strong contrast. Add only short, readable text if it helps tell the "
+        "story. Keep the design accurate to the video title and return one finished image."
+    )
+    return prompt if len(prompt) < len(original_prompt) else None
+
+
 def run_gemini_images_generation(
     page: Any,
     thumbnail_path: Path,
@@ -6118,18 +6150,23 @@ def run_gemini_images_generation(
     browser_session_id: Optional[str] = None,
     run_id: Optional[str] = None,
     on_dispatch_confirmed: Optional[Callable[[], None]] = None,
+    *,
+    _service_retry: Optional[Tuple[str, str]] = None,
 ) -> GeminiImagesExecutionResult:
     """
     Executes the complete, authoritative Gemini Images generation workflow (Steps 1-4, Parts 2-4).
-    Strictly single-attempt, zero retries, zero automated image QA.
+    A confirmed Gemini service error may trigger one fresh attempt with a shorter prompt.
     """
     t_start = time.perf_counter()
     orig_sha256 = hashlib.sha256(thumbnail_path.read_bytes()).hexdigest() if thumbnail_path.exists() else ""
     clean_vid = str(video_id or "").strip()
     eff_qa_dir = qa_dir if qa_dir is not None else output_image_path.parent
 
+    retry_options = {"retry_from_submission": _service_retry[0]} if _service_retry else {}
     # Authoritative Submission Policy Interlock (runs BEFORE metadata/identity/title/browser checks)
-    auth_res = authorize_gemini_submission(video_id=clean_vid, qa_dir=eff_qa_dir, allow_artifact_recovery=True)
+    auth_res = authorize_gemini_submission(
+        video_id=clean_vid, qa_dir=eff_qa_dir, allow_artifact_recovery=True, **retry_options,
+    )
     norm_pf_status = str(public_figure_status or "").strip().upper()
     explicit_policy_halt = (
         (can_proceed_to_gemini is False)
@@ -6275,10 +6312,22 @@ def run_gemini_images_generation(
 
     ledger = get_submission_ledger(video_id=video_id, qa_dir=eff_qa_dir)
     ledger_rec = ledger.load()
-    can_submit, block_reason = ledger.can_submit()
+    if _service_retry and (
+        ledger_rec.original_thumbnail_sha256 != orig_sha256 or ledger_rec.video_title != clean_title
+    ):
+        res.status = GeminiImagesStatus.PROMPT_SUBMISSION_FAILED
+        res.status_message = "SUBMISSION_BLOCKED: The title or source thumbnail changed before the retry."
+        res.is_error = True
+        return res
+    can_submit, block_reason = ledger.can_submit(**retry_options)
 
     if not can_submit:
         logger.warning(f"[GEMINI_IMAGES][INTERLOCK][{video_id}] {block_reason}")
+        if _service_retry:
+            res.status = GeminiImagesStatus.PROMPT_SUBMISSION_FAILED
+            res.status_message = block_reason
+            res.is_error = True
+            return res
         if ledger_rec.state == SubmissionState.POLICY_BLOCKED_PUBLIC_FIGURE or ledger_rec.is_policy_blocked:
             res.status = GeminiImagesStatus.POLICY_BLOCKED_PUBLIC_FIGURE
             res.status_message = block_reason
@@ -6395,7 +6444,7 @@ def run_gemini_images_generation(
     intent_guard_released = False
     try:
         # Re-check authoritative ledger inside process-local in-flight guard to eliminate TOCTOU
-        auth_recheck = authorize_gemini_submission(video_id=clean_vid, qa_dir=eff_qa_dir)
+        auth_recheck = authorize_gemini_submission(video_id=clean_vid, qa_dir=eff_qa_dir, **retry_options)
         if not auth_recheck.allowed:
             res.status = (
                 GeminiImagesStatus.POLICY_BLOCKED_PUBLIC_FIGURE
@@ -6981,6 +7030,8 @@ def run_gemini_images_generation(
                 video_title=clean_title if clean_title else None,
                 title_sha256=title_sha,
                 submitted_payload_sha256=payload_sha,
+                **retry_options,
+                **({"service_error": _service_retry[1]} if _service_retry else {}),
             )
         except Exception as intent_exc:
             err_msg = f"DURABLE_LEDGER_FAILED: Failed to record submission intent before submit: {intent_exc}"
@@ -7082,6 +7133,63 @@ def run_gemini_images_generation(
             logger.info(f"[GEMINI_IMAGES][EVIDENCE] Saved post-generation screenshot: {postgen_path}")
         except Exception as ss_exc:
             logger.debug(f"[GEMINI_IMAGES][EVIDENCE] Screenshot note: {ss_exc}")
+
+        short_prompt = None
+        if not _service_retry and sub_ts and not is_canary_mode_active():
+            short_prompt = _short_prompt_for_service_error(gen_status, gen_msg, clean_title, effective_prompt)
+        if short_prompt:
+            try:
+                if account_id == "ACCOUNT_4" and on_dispatch_confirmed is not None:
+                    from modules.gemini_browser_automation import _maximize_and_minimize_generation_window
+
+                    _maximize_and_minimize_generation_window(page.context, page, minimize=False)
+                    page.bring_to_front()
+                page.goto(f"{GEMINI_BASE_URL}app", wait_until="domcontentloaded", timeout=15000)
+                retry_url = urlparse(page.url)
+                if retry_url.netloc != "gemini.google.com" or retry_url.path.rstrip("/") != "/app":
+                    raise RuntimeError("Gemini did not open a fresh chat")
+            except Exception as retry_nav_exc:
+                logger.warning(f"[GEMINI_IMAGES][SERVICE_RETRY][{video_id}] Fresh chat unavailable: {retry_nav_exc}")
+                res.metadata["service_retry_skipped"] = "FRESH_CHAT_UNAVAILABLE"
+            else:
+                logger.info(f"[GEMINI_IMAGES][SERVICE_RETRY][{video_id}] Retrying with a short prompt.")
+                retry_result = run_gemini_images_generation(
+                    page=page,
+                    thumbnail_path=thumbnail_path,
+                    output_image_path=output_image_path,
+                    video_id=video_id,
+                    account_id=account_id,
+                    login_timeout_seconds=login_timeout_seconds,
+                    generation_timeout_seconds=generation_timeout_seconds,
+                    inspection_duration_seconds=inspection_duration_seconds,
+                    browser_profile=browser_profile,
+                    prompt_text=short_prompt,
+                    video_title=clean_title,
+                    creator_name=resolved_creator,
+                    qa_dir=eff_qa_dir,
+                    simulate_offline=simulate_offline,
+                    normalize_artifact=normalize_artifact,
+                    quality_timeout_seconds=quality_timeout_seconds,
+                    account_session=account_session,
+                    require_live_capability_authorization=require_live_capability_authorization,
+                    on_capability_verified=on_capability_verified,
+                    require_thinking_high=require_thinking_high,
+                    require_neon_selected=require_neon_selected,
+                    require_attachment_ready=require_attachment_ready,
+                    browser_session_id=eff_session_id,
+                    run_id=eff_run_id,
+                    on_dispatch_confirmed=on_dispatch_confirmed,
+                    _service_retry=(sub_ts, gen_msg),
+                )
+                if not retry_result.success:
+                    ledger.record_review_required(
+                        reason=f"Short-prompt retry failed: {retry_result.status_message}",
+                        only_if_submitted_at=sub_ts,
+                    )
+                retry_result.metadata["service_retry_attempted"] = True
+                retry_result.metadata["initial_service_error"] = gen_msg
+                retry_result.total_duration_seconds = round(time.perf_counter() - t_start, 2)
+                return retry_result
 
         if gen_status == GeminiImagesStatus.CLARIFICATION_REQUIRED:
             msg_low = str(gen_msg or "").lower()

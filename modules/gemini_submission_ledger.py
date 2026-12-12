@@ -14,8 +14,8 @@ Architectural Guarantees:
    READY -> SUBMISSION_INTENT -> SUBMITTED -> GENERATION_COMPLETED -> DOWNLOADED -> COMPLETE
    Any failure, ambiguous DOM, or crash transitions to REVIEW_REQUIRED.
 4. Permanent Automatic Submission Block:
-   Once SUBMISSION_INTENT is written, automatic submission is permanently blocked for that
-   video until an explicit, audited operator resolution authorizes a new attempt.
+   Once SUBMISSION_INTENT is written, a new attempt requires an audited operator resolution
+   or the single in-process retry authorized by a confirmed Gemini service error.
 5. Cross-Process Locking & Atomic Persistence:
    Uses cross-process FileLock with atomic file replace (tmp file -> flush -> fsync -> os.replace)
    to ensure zero race conditions and crash consistency.
@@ -67,6 +67,8 @@ LEDGER_FILENAME = "gemini_submission_record.json"
 TOMBSTONE_FILENAME = "policy_refusal_tombstone.json"
 PRE_SUBMISSION_DIAGNOSTIC_FILENAME = "pre_submission_diagnostic.json"
 DEFAULT_LOCK_TIMEOUT_SECONDS = 10.0
+GEMINI_MODEL_SERVICE_ERROR_PREFIX = "TRANSIENT_SERVICE_ERROR: Gemini service transient model error"
+_SERVICE_ERROR_RETRY_EVENT = "SHORT_PROMPT_SERVICE_ERROR_RETRY"
 
 _IN_FLIGHT_LOCKS_GUARD = threading.Lock()
 _IN_FLIGHT_VIDEO_LOCKS: Dict[str, threading.Lock] = {}
@@ -427,7 +429,20 @@ class GeminiSubmissionLedger:
             logger.error(f"[SUBMISSION_LEDGER][{self.video_id}] Atomic save failed: {exc}")
             raise RuntimeError(f"Failed to persist Gemini submission ledger for {self.video_id}: {exc}") from exc
 
-    def can_submit(self) -> Tuple[bool, str]:
+    @staticmethod
+    def _can_retry_service_error(rec: GeminiSubmissionRecord, submitted_at: Optional[str]) -> bool:
+        return (
+            bool(submitted_at)
+            and rec.state == SubmissionState.SUBMITTED
+            and rec.submission_timestamp == submitted_at
+            and not any(
+                entry.get("event") == _SERVICE_ERROR_RETRY_EVENT
+                and entry.get("retry_intent_timestamp") == rec.intent_timestamp
+                for entry in rec.recovery_history
+            )
+        )
+
+    def can_submit(self, *, retry_from_submission: Optional[str] = None) -> Tuple[bool, str]:
         """
         Checks whether a fresh Gemini submission is permitted under the write-ahead ledger.
         Returns:
@@ -442,6 +457,10 @@ class GeminiSubmissionLedger:
                     f"POLICY_BLOCKED_PUBLIC_FIGURE due to Gemini public-figure policy restriction. "
                     f"Automatic resubmission is strictly interlocked. Operator review and approval required.",
                 )
+            if retry_from_submission:
+                if self._can_retry_service_error(rec, retry_from_submission):
+                    return True, "Submission permitted: One confirmed service-error retry."
+                return False, "SUBMISSION_BLOCKED: Service-error retry is no longer available."
             if rec.state == SubmissionState.READY:
                 return True, "Submission permitted: Ledger in READY state."
             return (
@@ -460,6 +479,9 @@ class GeminiSubmissionLedger:
         video_title: Optional[str] = None,
         title_sha256: Optional[str] = None,
         submitted_payload_sha256: Optional[str] = None,
+        *,
+        retry_from_submission: Optional[str] = None,
+        service_error: str = "",
     ) -> GeminiSubmissionRecord:
         """
         DURABLE WRITE-AHEAD: Persists SUBMISSION_INTENT to disk BEFORE clicking Generate.
@@ -472,13 +494,42 @@ class GeminiSubmissionLedger:
                     f"Cannot record submission intent: Video {self.video_id} is permanently halted "
                     f"under POLICY_BLOCKED_PUBLIC_FIGURE. Resubmission forbidden without audited operator approval."
                 )
-            if rec.state != SubmissionState.READY:
+            now_iso = datetime.now(timezone.utc).isoformat()
+            if retry_from_submission:
+                from modules.models import is_gemini_provider_refusal
+
+                if (
+                    not self._can_retry_service_error(rec, retry_from_submission)
+                    or not service_error.startswith(GEMINI_MODEL_SERVICE_ERROR_PREFIX)
+                    or is_gemini_provider_refusal(service_error)[0]
+                    or not video_title
+                    or rec.video_title != video_title
+                    or rec.title_sha256 != title_sha256
+                    or rec.original_thumbnail_sha256 != original_thumbnail_sha256
+                    or rec.prompt_sha256 != prompt_sha256
+                    or rec.account_id != account_id
+                    or rec.browser_profile != str(browser_profile)
+                    or not submitted_payload_sha256
+                    or rec.submitted_payload_sha256 == submitted_payload_sha256
+                ):
+                    raise RuntimeError("SUBMISSION_BLOCKED: Invalid or already used service-error retry.")
+                rec.recovery_history.append({
+                    "event": _SERVICE_ERROR_RETRY_EVENT,
+                    "timestamp": now_iso,
+                    "first_submission_timestamp": retry_from_submission,
+                    "first_payload_sha256": rec.submitted_payload_sha256,
+                    "retry_intent_timestamp": now_iso,
+                    "retry_payload_sha256": submitted_payload_sha256,
+                    "first_error": service_error[:600],
+                })
+                rec.submission_timestamp = None
+                rec.generation_completion_timestamp = None
+            elif rec.state != SubmissionState.READY:
                 raise RuntimeError(
                     f"Cannot record submission intent: SUBMISSION_BLOCKED: Video {self.video_id} "
                     f"has existing submission record in state '{rec.state.value}'."
                 )
 
-            now_iso = datetime.now(timezone.utc).isoformat()
             rec.state = SubmissionState.SUBMISSION_INTENT
             rec.intent_timestamp = now_iso
             rec.account_id = account_id
@@ -621,6 +672,8 @@ class GeminiSubmissionLedger:
         reason: str,
         error_message: Optional[str] = None,
         raw_response_snippet: Optional[str] = None,
+        *,
+        only_if_submitted_at: Optional[str] = None,
     ) -> GeminiSubmissionRecord:
         """
         Transitions record to REVIEW_REQUIRED without clearing history.
@@ -629,6 +682,10 @@ class GeminiSubmissionLedger:
         """
         with self.get_lock():
             rec = self._load_unlocked()
+            if only_if_submitted_at and (
+                rec.state != SubmissionState.SUBMITTED or rec.submission_timestamp != only_if_submitted_at
+            ):
+                return rec
             if self._is_terminal_policy_blocked(rec):
                 return self._preserve_terminal_policy_block(rec, "record_review_required", reason)
             rec.state = SubmissionState.REVIEW_REQUIRED
@@ -857,6 +914,8 @@ def authorize_gemini_submission(
     video_id: str,
     qa_dir: Optional[Union[str, Path]] = None,
     allow_artifact_recovery: bool = False,
+    *,
+    retry_from_submission: Optional[str] = None,
 ) -> SubmissionAuthorizationResult:
     """
     Centralized authoritative submission authorization gate.
@@ -919,6 +978,18 @@ def authorize_gemini_submission(
                 reason=(
                     f"POLICY_BLOCKED_PUBLIC_FIGURE: Video {ledger.video_id} is permanently halted under "
                     f"POLICY_BLOCKED_PUBLIC_FIGURE due to Gemini public-figure policy restriction."
+                ),
+                record=rec,
+            )
+        if retry_from_submission:
+            allowed = ledger._can_retry_service_error(rec, retry_from_submission)
+            return SubmissionAuthorizationResult(
+                allowed=allowed,
+                is_policy_blocked=False,
+                state=rec.state,
+                reason=(
+                    "Submission permitted: One confirmed service-error retry."
+                    if allowed else "SUBMISSION_BLOCKED: Service-error retry is no longer available."
                 ),
                 record=rec,
             )

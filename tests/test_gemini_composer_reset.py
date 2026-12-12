@@ -405,3 +405,134 @@ def test_gemini_chat_image_request_restricts_redirect_hosts(allowed_asset_host):
         assert result is None
         page.context.request.get.assert_called_once()
         asset.body.assert_not_called()
+
+
+
+@pytest.mark.parametrize(
+    ("initial_outcome", "retry_outcome", "canary", "redirected", "expected_submissions"),
+    [
+        ("service", "success", False, False, 2),
+        ("service_alt", "success", False, False, 2),
+        ("service", "service", False, False, 2),
+        ("service", "refusal", False, False, 2),
+        ("rate_limit", None, False, False, 1),
+        ("mixed_refusal", None, False, False, 1),
+        ("service", None, True, False, 1),
+        ("changed_thumbnail", None, False, False, 1),
+        ("service", None, False, True, 1),
+    ],
+)
+def test_generation_retries_only_confirmed_service_error_with_same_inputs(
+    monkeypatch, tmp_path, initial_outcome, retry_outcome, canary, redirected, expected_submissions,
+):
+    from hashlib import sha256
+    from unittest.mock import MagicMock
+
+    video_id = "SRVRetry001"
+    title = "Wedding day | Our family reunion"
+    source = tmp_path / "source.jpg"
+    original_image = b"the same source thumbnail"
+    source.write_bytes(original_image)
+    output = tmp_path / "generated.png"
+    ledger = images.get_submission_ledger(video_id, tmp_path)
+    page = MagicMock(url="https://gemini.google.com/images")
+    page.is_closed.return_value = False
+
+    def open_fresh_chat(url, **_):
+        assert url == "https://gemini.google.com/app"
+        if initial_outcome == "changed_thumbnail":
+            source.write_bytes(b"new source contents")
+        page.url = "https://gemini.google.com/app/old-thread" if redirected else url
+
+    page.goto.side_effect = open_fresh_chat
+    status = images.GeminiImagesStatus
+    timestamp_1 = "2026-12-12T06:00:00Z"
+    timestamp_2 = "2026-12-12T06:01:00Z"
+    service_note = (
+        f"{images.GEMINI_MODEL_SERVICE_ERROR_PREFIX}: "
+        "Diagnostic snippet: 'I encountered an error doing what you asked. Could you try again?'"
+    )
+    outcomes = {
+        "service": (status.PROMPT_SUBMISSION_FAILED, None, service_note, timestamp_1),
+        "changed_thumbnail": (status.PROMPT_SUBMISSION_FAILED, None, service_note, timestamp_1),
+        "service_alt": (
+            status.PROMPT_SUBMISSION_FAILED, None,
+            service_note.replace(
+                "I encountered an error doing what you asked. Could you try again?",
+                "I seem to be encountering an error. Can I try something else for you?",
+            ),
+            timestamp_1,
+        ),
+        "mixed_refusal": (
+            status.PROMPT_SUBMISSION_FAILED, None,
+            service_note[:-1] + " I can't depict public figures.'", timestamp_1,
+        ),
+        "rate_limit": (
+            status.PROMPT_SUBMISSION_FAILED, None,
+            "TRANSIENT_SERVICE_ERROR: GEMINI_RATE_LIMIT (Too many requests. Try again later.)",
+            timestamp_1,
+        ),
+        "success": (status.GENERATION_SUCCESS, object(), "OK", timestamp_2),
+        "refusal": (status.POLICY_BLOCKED_PUBLIC_FIGURE, None, "I can't depict public figures.", timestamp_2),
+    }
+    wait_results = [outcomes[initial_outcome]]
+    if retry_outcome:
+        wait_results.append(outcomes[retry_outcome])
+    monkeypatch.setattr(images, "wait_for_gemini_images_generation", Mock(side_effect=wait_results))
+    monkeypatch.setattr(
+        "modules.generation_canary_policy.is_canary_mode_active", lambda: canary,
+    )
+    monkeypatch.setattr("modules.youtube_metadata.load_cached_metadata", lambda _: None)
+    monkeypatch.setattr(images, "navigate_to_gemini_images", Mock(return_value=(True, "OK")))
+    monkeypatch.setattr(images, "ensure_neon_high_quality", Mock(return_value=(True, "OK")))
+    upload = Mock(return_value=(True, "OK"))
+    insert = Mock(return_value=(True, "OK"))
+    monkeypatch.setattr(images, "upload_single_original_thumbnail", upload)
+    monkeypatch.setattr(images, "insert_universal_master_prompt", insert)
+    monkeypatch.setattr(images, "hold_manual_inspection", Mock(return_value={}))
+
+    submitted = []
+
+    def submit(_page, **kwargs):
+        intent = ledger.load()
+        assert intent.state == images.SubmissionState.SUBMISSION_INTENT
+        submitted.append(intent)
+        return True, "OK", (timestamp_1, timestamp_2)[len(submitted) - 1]
+
+    monkeypatch.setattr(images, "submit_single_generation_request", submit)
+
+    def download(**_):
+        output.write_bytes(b"the downloaded artifact")
+        return True, output, "OK", timestamp_2, timestamp_2
+
+    fetch = Mock(side_effect=download)
+    monkeypatch.setattr(images, "download_and_validate_generated_image", fetch)
+
+    result = images.run_gemini_images_generation(
+        page, source, output, video_id, account_id="ACCOUNT_4", video_title=title, qa_dir=tmp_path,
+    )
+
+    assert len(submitted) == expected_submissions, result.status_message
+    assert upload.call_count == expected_submissions
+    assert all(call.kwargs["thumbnail_path"] == source for call in upload.call_args_list)
+    assert all(intent.video_title == title for intent in submitted)
+    assert all(intent.original_thumbnail_sha256 == sha256(original_image).hexdigest() for intent in submitted)
+    if expected_submissions == 2:
+        original, retry = (call.kwargs["prompt_text"] for call in insert.call_args_list)
+        assert title in retry and len(retry) < len(original)
+        assert submitted[1].submitted_payload_sha256 == sha256(retry.encode()).hexdigest()
+        assert submitted[1].submission_timestamp is None
+        assert submitted[1].recovery_history[-1]["first_submission_timestamp"] == timestamp_1
+        assert submitted[1].recovery_history[-1]["first_payload_sha256"] == submitted[0].submitted_payload_sha256
+        assert result.metadata["service_retry_attempted"] is True
+        assert not ledger.can_submit(retry_from_submission=timestamp_2)[0]
+    elif initial_outcome == "changed_thumbnail":
+        assert "title or source thumbnail changed" in result.status_message
+    else:
+        assert "service_retry_attempted" not in result.metadata
+    assert result.success is (retry_outcome == "success")
+    assert fetch.call_count == int(result.success)
+    if retry_outcome == "refusal":
+        assert ledger.load().state == images.SubmissionState.POLICY_BLOCKED_PUBLIC_FIGURE
+    elif not result.success:
+        assert ledger.load().state == images.SubmissionState.REVIEW_REQUIRED
