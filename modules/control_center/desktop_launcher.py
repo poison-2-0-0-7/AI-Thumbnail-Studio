@@ -29,7 +29,6 @@ Guarantees:
 5. Window Closure Detection:
    - Monitors HWND validity (win32gui.IsWindow) and browser process state.
    - When the Control Center window is closed, detects disappearance, stops owned server, and exits launcher automatically.
-   - The launcher CMD window created for `tai` automatically terminates.
 6. Idempotent shutdown:
    - Browser closes first -> server stopped -> launcher exits.
    - Server dies first -> browser closed -> launcher exits.
@@ -96,7 +95,6 @@ def _show_early_fatal_error(title: str, message: str) -> None:
 try:
     from loguru import logger
     from modules.config import PROJECT_ROOT, resolve_gui_python_executable
-    from modules.control_center.server import get_control_center_server
     from modules.control_center.instance_lock import (
         acquire_instance_ownership,
         release_instance_ownership,
@@ -996,6 +994,7 @@ class LauncherLifecycleSupervisor:
 
         # If port is in use, verify server identity and pipeline state before touching anything
         server_reused = False
+        initialize_reused_server = False
         port_was_in_use = _is_port_in_use(self.host, self.port)
         if port_was_in_use:
             is_tai_http, data, probe_err = _probe_tai_server_status(self.host, self.port, timeout=1.5)
@@ -1026,7 +1025,7 @@ class LauncherLifecycleSupervisor:
                     logger.info(f"[LAUNCHER] Reconnecting to existing pipeline (Run: {run_id}, State: {st_val}). Server preserved.")
                 else:
                     logger.info(f"[LAUNCHER] Existing server on port {self.port} is idle. Initializing fresh runtime...")
-                    self._initialize_fresh_run_on_server()
+                    initialize_reused_server = True
                 server_reused = True
             else:
                 logger.info(f"[LAUNCHER] Port {self.port} holds an unresponsive TAI server ({port_desc}: {probe_err}). Terminating stale server...")
@@ -1110,8 +1109,8 @@ class LauncherLifecycleSupervisor:
 
         logger.info(f"[LAUNCHER] Server ready at {self.app_url} (Instance: {self.ownership.server_instance_id}, Server PID: {self.ownership.server_pid})")
 
-        # Authorize fresh run init cleanly only when server wasn't freshly started (fresh server already runs initialize_fresh_run_context)
-        if server_reused:
+        # A newly spawned server initializes itself. Preserve active and completed reused runs.
+        if initialize_reused_server:
             self._initialize_fresh_run_on_server()
 
         return True
@@ -1903,9 +1902,6 @@ def launch_control_center_desktop(
     Ensures local server is running, then launches or focuses a dedicated standalone desktop window.
     Supervises lifecycle and exits cleanly when window is closed.
     """
-    from modules.ois_client import is_ois_required
-
-    ois_is_required = is_ois_required() if require_ois is None else bool(require_ois)
     supervisor = LauncherLifecycleSupervisor(
         host=host,
         port=port,
@@ -1916,18 +1912,22 @@ def launch_control_center_desktop(
         ois_readiness_timeout=ois_readiness_timeout,
         ois_startup_log=ois_startup_log,
     )
-    supervisor.ownership.ois_required = ois_is_required
 
     try:
-        # 0. Validate core runtime Python dependencies before starting services
+        # Focus a running window before cold-start setup and dependency checks.
+        if supervisor.check_existing_instance(force_restart_server=force_restart_server):
+            return 0
+
+        # Validate core runtime Python dependencies before starting services.
         dep_ok, dep_msg = validate_startup_dependencies()
         if not dep_ok:
             show_startup_error("Missing Python Dependencies", dep_msg)
             return 1
 
-        # 1. If an instance is already open, focus it and exit
-        if supervisor.check_existing_instance(force_restart_server=force_restart_server):
-            return 0
+        from modules.ois_client import is_ois_required
+
+        ois_is_required = is_ois_required() if require_ois is None else bool(require_ois)
+        supervisor.ownership.ois_required = ois_is_required
 
         # 1.5. Validate production environment and database connections
         try:
@@ -1958,9 +1958,6 @@ def launch_control_center_desktop(
                 show_startup_error("OIS Gatekeeper Startup Failed", msg)
                 supervisor.shutdown(reason="OIS_GATEKEEPER_FAILED")
                 return 1
-        else:
-            # Standalone mode: non-blocking informational check only; NEVER spawn or abort TAI startup!
-            supervisor.probe_optional_ois_status()
 
         # 3. Start Control Center server (only after mandatory service checks pass)
         if not supervisor.start_server(force_restart=force_restart_server):
@@ -1996,13 +1993,17 @@ def launch_control_center_desktop(
             supervisor.shutdown(reason="WINDOW_DISCOVERY_FAILED")
             return 1
 
+        if not ois_is_required:
+            threading.Thread(
+                target=supervisor.probe_optional_ois_status, name="TAI-Optional-OIS", daemon=True,
+            ).start()
+
         # 6. Supervise lifecycle if requested (default True for CLI execution)
         if wait_for_window:
             return supervisor.supervise()
 
         return 0
     except Exception as exc:
-        import traceback
         tb = traceback.format_exc()
         logger.error(f"[LAUNCHER] Unhandled launcher exception: {exc}\n{tb}")
         show_startup_error("Unhandled Startup Exception", f"{exc}\n\nCheck logs/launcher.log for complete diagnostic details.")

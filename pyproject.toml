@@ -13,6 +13,9 @@ dynamic = ["dependencies"]
 [project.scripts]
 tai = "modules.cli:main"
 
+[project.gui-scripts]
+tai-desktop = "modules.control_center.desktop_launcher:launch_control_center_desktop"
+
 [tool.setuptools.packages.find]
 include = ["modules", "modules.*"]
 
