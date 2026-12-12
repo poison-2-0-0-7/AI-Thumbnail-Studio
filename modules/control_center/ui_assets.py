@@ -566,15 +566,15 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
     }
     .start-shell [hidden] { display: none !important; }
     .start-shell {
-      width: min(100%, 760px);
-      margin: clamp(8px, 3vw, 30px) auto;
+      width: 100%;
+      margin: 0;
     }
     #view-start .start-launch-card {
       background: var(--bg-card);
       border: 1px solid var(--border-subtle);
       border-top: 3px solid var(--accent-emerald);
       border-radius: 12px;
-      padding: clamp(18px, 4vw, 36px);
+      padding: clamp(16px, 2vw, 28px);
     }
     .start-launch-header, .start-disclosure > summary, .start-sender-warning {
       display: flex;
@@ -597,12 +597,69 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       overflow-wrap: anywhere;
     }
     .start-actions {
-      align-items: flex-start;
-      flex-direction: column;
-      gap: 16px;
-      margin-top: 12px;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px 20px;
+      margin-top: 10px;
     }
     .start-actions .start-message { margin: 0; }
+    .start-account-panel {
+      margin-top: 16px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: clamp(12px, 2vw, 22px);
+    }
+    .start-account-heading {
+      margin: 0;
+      font-size: 18px;
+      color: var(--text-main);
+    }
+    .start-account-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .start-account-list > *, .start-account-list > * > div { min-width: 0; }
+    .start-account-panel { overflow-wrap: anywhere; }
+    .start-account-panel button { max-width: 100%; white-space: normal; }
+    #gemini-pool-card { grid-column: 1 / -1; }
+    .start-gemini-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+      gap: 10px;
+    }
+    .start-gemini-row {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 12px;
+      background: var(--bg-elevated);
+      border: 1px solid transparent;
+      border-radius: 8px;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .start-gemini-row [data-state] > div { flex-wrap: wrap; }
+    .start-gemini-row [id^="gemini-path-"] { display: none; }
+    .start-diagnostics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .start-diagnostic {
+      padding: 12px;
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      background: var(--bg-surface);
+      min-width: 0;
+    }
+    .start-diagnostic dt { color: var(--text-main); font-weight: 600; margin-bottom: 6px; }
+    .start-diagnostic dd { margin: 0; overflow-wrap: anywhere; }
+    .start-diagnostic dd + dd { margin-top: 6px; }
+    .start-diagnostic-detail { color: var(--text-muted); font-size: 12px; }
+    @media (max-width: 700px) {
+      .start-account-list { grid-template-columns: minmax(0, 1fr); }
+    }
     #btn-start-pipeline { min-width: min(100%, 166px); min-height: 42px; justify-content: center; }
     .start-run-facts {
       display: grid;
@@ -1958,179 +2015,54 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
             </div>
           </div>
 
-          <details id="start-section-account-pool" class="start-disclosure">
-            <summary>Account readiness</summary>
-            <div class="start-details-body">
-              <div class="section-card" id="card-auth-readiness" style="margin-bottom: 0; background: transparent; border: none; padding: 0;">
-                <div style="display: flex; justify-content: flex-end; gap: 8px; align-items: center; margin-bottom: 10px;">
-                  <span id="readiness-state-badge" class="badge badge-running">Checking</span>
-                  <button class="btn btn-outline btn-sm" id="btn-recheck-all" onclick="recheckReadiness()">Recheck accounts</button>
-                </div>
-
-                <div id="readiness-banner" style="margin-bottom: 12px; padding: 12px 18px; border-radius: 6px; display: flex; align-items: center; justify-content: space-between; background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.3);">
-                  <div style="display: flex; align-items: center; gap: 10px;">
-                    <span id="readiness-banner-icon" style="color: var(--accent-blue); font-weight: 700; font-size: 16px;">🔄</span>
-                    <span id="readiness-banner-text" style="font-weight: 700; color: var(--accent-blue); letter-spacing: 0.5px;">SYSTEM CHECKING INITIAL AUTHENTICATION STATE...</span>
-                  </div>
-                  <div id="readiness-pool-summary" style="font-size: 12px; color: var(--text-muted); font-family: monospace;">Gemini Pool: Checking...</div>
-                </div>
-
-                <!-- Startup Progress Bar Section -->
-                <div id="readiness-progress-section" style="background: var(--bg-elevated); border-radius: 6px; border: 1px solid var(--border-subtle); padding: 10px 14px; margin-bottom: 14px; display: block;">
-                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                    <span style="font-size: 12px; font-weight: 600; color: var(--accent-blue);">🔄 Verifying Live System Authentication...</span>
-                    <span id="readiness-progress-count" style="font-size: 11px; font-weight: 700; color: var(--text-muted);">0 / 6 complete (0%)</span>
-                  </div>
-                  <div style="width: 100%; height: 6px; background: var(--bg-card); border-radius: 3px; overflow: hidden;">
-                    <div id="readiness-progress-bar" style="width: 0%; height: 100%; background: linear-gradient(90deg, #38bdf8, #10b981); transition: width 0.3s ease;"></div>
-                  </div>
-                </div>
-
-                <div id="readiness-list" style="display: flex; flex-direction: column; gap: 10px; font-size: 13px;">
-                  <div style="text-align: center; color: var(--text-dim); padding: 20px;">Verifying authentication across isolated browser profiles...</div>
-                </div>
+          <section id="start-section-account-pool" class="start-account-panel" aria-labelledby="start-account-title">
+            <div class="start-launch-header" style="margin-bottom: 12px;">
+              <h2 id="start-account-title" class="start-account-heading" tabindex="-1">Account readiness</h2>
+              <button class="btn btn-outline btn-sm" id="btn-recheck-all" onclick="recheckReadiness()">Recheck accounts</button>
+            </div>
+            <div id="readiness-progress-section" class="start-diagnostic-detail" style="margin-bottom: 10px;">
+              <span id="readiness-progress-count">Checking accounts…</span>
+              <div style="height: 4px; background: var(--bg-elevated); border-radius: 4px; margin-top: 5px; overflow: hidden;">
+                <div id="readiness-progress-bar" style="width: 0%; height: 100%; background: var(--accent-emerald);"></div>
               </div>
             </div>
-          </details>
+            <div id="readiness-list" class="start-account-list"></div>
+          </section>
 
           <details class="start-disclosure">
             <summary>System diagnostics</summary>
-            <div class="startup-dashboard-container start-details-body" id="startup-dashboard-container">
-              <div style="display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-bottom: 14px;">
-                  <div id="startup-overall-badge" class="badge badge-queued" style="font-size: 12px; padding: 4px 12px; font-weight: 700; border-radius: 4px;">
-                    INITIALIZING
-                  </div>
-                  <button class="btn btn-outline" id="btn-refresh-startup-status" onclick="loadStartupStatus(true)" style="padding: 4px 12px; font-size: 11px;">
-                    Refresh
-                  </button>
+            <div class="start-details-body" id="startup-dashboard-container">
+              <div class="start-launch-header">
+                <span id="startup-diagnostics-status" class="start-diagnostic-detail" role="status">Waiting for system checks…</span>
+                <button class="btn btn-outline btn-sm" id="btn-refresh-startup-status" onclick="loadStartupStatus(true)">Refresh diagnostics</button>
               </div>
-
-              <!-- Overall Notification Banner -->
-              <div id="startup-banner" style="display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 6px; margin-bottom: 16px; background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.3);">
-                <span id="startup-banner-icon" style="font-size: 18px; color: #38bdf8;">⏳</span>
-                <div style="flex: 1;">
-                  <div id="startup-banner-title" style="font-weight: 700; font-size: 13px; color: #38bdf8; letter-spacing: 0.3px;">
-                    SYSTEM INITIALIZING — CHECKING OPERATIONAL READINESS
-                  </div>
-                  <div id="startup-banner-desc" style="font-size: 11.5px; color: #94a3b8; margin-top: 2px;">
-                    Verifying TAI Core backend services, database integrity, 4-account Gemini pool, and optional OIS integration...
-                  </div>
+              <dl class="start-diagnostics-grid">
+                <div class="start-diagnostic" id="startup-reading-tai_backend">
+                  <dt>Backend</dt>
+                  <dd><span id="st-badge-tai_backend" class="badge badge-queued">Checking</span></dd>
+                  <dd id="st-desc-tai_backend" class="start-diagnostic-detail" hidden></dd>
                 </div>
-              </div>
-
-              <!-- Separated Standalone TAI Readiness vs Optional OIS Status Strip -->
-              <div id="tai-separated-readiness-strip" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 10px; margin-bottom: 16px;">
-                <div style="background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 6px; padding: 10px 12px;">
-                  <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px;">
-                    <span style="font-size: 10px; font-weight: 700; letter-spacing: 0.4px; color: #cbd5e1;">TAI CORE READINESS</span>
-                    <span id="sep-tai-core-badge" class="badge badge-queued" style="font-size: 10px; padding: 2px 6px;">Checking</span>
-                  </div>
-                  <div id="sep-tai-core-desc" style="font-size: 11px; color: #94a3b8;">Verifying backend, SQLite &amp; pipeline...</div>
+                <div class="start-diagnostic" id="startup-reading-database">
+                  <dt>Database</dt>
+                  <dd><span id="st-badge-database" class="badge badge-queued">Checking</span></dd>
+                  <dd id="st-desc-database" class="start-diagnostic-detail" hidden></dd>
                 </div>
-                <div style="background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 6px; padding: 10px 12px;">
-                  <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px;">
-                    <span style="font-size: 10px; font-weight: 700; letter-spacing: 0.4px; color: #cbd5e1;">GEMINI READINESS</span>
-                    <span id="sep-gemini-badge" class="badge badge-queued" style="font-size: 10px; padding: 2px 6px;">Checking</span>
-                  </div>
-                  <div id="sep-gemini-desc" style="font-size: 11px; color: #94a3b8;">Checking 4-account generation pool...</div>
+                <div class="start-diagnostic" id="startup-reading-pipeline_manager">
+                  <dt>Pipeline</dt>
+                  <dd><span id="st-badge-pipeline_manager" class="badge badge-queued">Checking</span></dd>
+                  <dd id="st-desc-pipeline_manager" class="start-diagnostic-detail" hidden></dd>
                 </div>
-                <div style="background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 6px; padding: 10px 12px;">
-                  <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px;">
-                    <span style="font-size: 10px; font-weight: 700; letter-spacing: 0.4px; color: #cbd5e1;">TITAN MAIL READINESS</span>
-                    <span id="sep-titan-mail-badge" class="badge badge-queued" style="font-size: 10px; padding: 2px 6px;">Checking</span>
-                  </div>
-                  <div id="sep-titan-mail-desc" style="font-size: 11px; color: #94a3b8;">Checking IMAP/SMTP draft sender...</div>
+                <div class="start-diagnostic" id="startup-reading-ois_gatekeeper" hidden>
+                  <dt>OIS connection</dt>
+                  <dd><span id="st-badge-ois_gatekeeper" class="badge badge-queued">Checking</span></dd>
+                  <dd id="st-desc-ois_gatekeeper" class="start-diagnostic-detail" hidden></dd>
                 </div>
-                <div style="background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 6px; padding: 10px 12px;">
-                  <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px;">
-                    <span style="font-size: 10px; font-weight: 700; letter-spacing: 0.4px; color: #cbd5e1;">YOUTUBE PROSPECTING READINESS</span>
-                    <span id="sep-youtube-badge" class="badge badge-queued" style="font-size: 10px; padding: 2px 6px;">Checking</span>
-                  </div>
-                  <div id="sep-youtube-desc" style="font-size: 11px; color: #94a3b8;">Checking YouTube discovery session...</div>
+                <div class="start-diagnostic" id="startup-reading-ois_sync" hidden>
+                  <dt>OIS sync</dt>
+                  <dd><span id="st-badge-ois_sync" class="badge badge-queued">Checking</span></dd>
+                  <dd id="st-desc-ois_sync" class="start-diagnostic-detail" hidden></dd>
                 </div>
-                <div style="background: rgba(15, 23, 42, 0.72); border: 1px dashed rgba(148, 163, 184, 0.25); border-radius: 6px; padding: 10px 12px;">
-                  <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px;">
-                    <span style="font-size: 10px; font-weight: 700; letter-spacing: 0.4px; color: #94a3b8;">OPTIONAL OIS CONNECTION STATUS</span>
-                    <span id="sep-optional-ois-badge" class="badge badge-queued" style="font-size: 10px; padding: 2px 6px;">Optional</span>
-                  </div>
-                  <div id="sep-optional-ois-desc" style="font-size: 11px; color: #94a3b8;">OIS: DISCONNECTED — TAI RUNNING INDEPENDENTLY</div>
-                </div>
-              </div>
-
-              <!-- System Components & Optional Integration Status Table -->
-              <div style="overflow-x: auto;">
-                <table class="table" style="width: 100%; border-collapse: collapse; font-size: 12px; background: rgba(15, 23, 42, 0.6); border-radius: 6px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.05);">
-                  <thead>
-                    <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.1); background: rgba(255, 255, 255, 0.03); text-align: left; color: #94a3b8;">
-                      <th style="padding: 9px 14px; font-weight: 600; width: 26%;">Component</th>
-                      <th style="padding: 9px 14px; font-weight: 600; width: 22%;">Status</th>
-                      <th style="padding: 9px 14px; font-weight: 600; width: 52%;">Operational Details & Verification</th>
-                    </tr>
-                  </thead>
-                  <tbody id="startup-components-table-body">
-                    <!-- Row 1: TAI Backend -->
-                    <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.04);">
-                      <td style="padding: 9px 14px; font-weight: 600; color: #f1f5f9;">TAI Backend</td>
-                      <td style="padding: 9px 14px;"><span id="st-badge-tai_backend" class="badge badge-queued">Checking...</span></td>
-                      <td style="padding: 9px 14px; color: #94a3b8; font-family: monospace;" id="st-desc-tai_backend">Verifying server response...</td>
-                    </tr>
-                    <!-- Row 2: Optional OIS Integration -->
-                    <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.04);">
-                      <td style="padding: 9px 14px; font-weight: 600; color: #f1f5f9;">Optional OIS Integration</td>
-                      <td style="padding: 9px 14px;"><span id="st-badge-ois_gatekeeper" class="badge badge-queued">Checking...</span></td>
-                      <td style="padding: 9px 14px; color: #94a3b8; font-family: monospace;" id="st-desc-ois_gatekeeper">Checking optional OIS status (non-blocking)...</td>
-                    </tr>
-                    <!-- Row 3: Optional OIS Sync Status -->
-                    <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.04);">
-                      <td style="padding: 9px 14px; font-weight: 600; color: #f1f5f9;">OIS Sync Status (Optional)</td>
-                      <td style="padding: 9px 14px;"><span id="st-badge-ois_sync" class="badge badge-queued">Checking...</span></td>
-                      <td style="padding: 9px 14px; color: #94a3b8; font-family: monospace;" id="st-desc-ois_sync">Checking optional OIS mailbox sync...</td>
-                    </tr>
-                    <!-- Row 4: Database -->
-                    <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.04);">
-                      <td style="padding: 9px 14px; font-weight: 600; color: #f1f5f9;">Database</td>
-                      <td style="padding: 9px 14px;"><span id="st-badge-database" class="badge badge-queued">Checking...</span></td>
-                      <td style="padding: 9px 14px; color: #94a3b8; font-family: monospace;" id="st-desc-database">Verifying SQLite integrity...</td>
-                    </tr>
-                    <!-- Row 5: Pipeline Manager -->
-                    <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.04);">
-                      <td style="padding: 9px 14px; font-weight: 600; color: #f1f5f9;">Pipeline Manager</td>
-                      <td style="padding: 9px 14px;"><span id="st-badge-pipeline_manager" class="badge badge-queued">Checking...</span></td>
-                      <td style="padding: 9px 14px; color: #94a3b8; font-family: monospace;" id="st-desc-pipeline_manager">Verifying single-owner state...</td>
-                    </tr>
-                    <!-- Row 6: Gemini Account 1 -->
-                    <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.04);">
-                      <td style="padding: 9px 14px; font-weight: 600; color: #f1f5f9;">Gemini Account 1</td>
-                      <td style="padding: 9px 14px;"><span id="st-badge-gemini_account_1" class="badge badge-queued">Checking...</span></td>
-                      <td style="padding: 9px 14px; color: #94a3b8; font-family: monospace;" id="st-desc-gemini_account_1">Verifying Google authentication...</td>
-                    </tr>
-                    <!-- Row 7: Gemini Account 2 -->
-                    <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.04);">
-                      <td style="padding: 9px 14px; font-weight: 600; color: #f1f5f9;">Gemini Account 2</td>
-                      <td style="padding: 9px 14px;"><span id="st-badge-gemini_account_2" class="badge badge-queued">Checking...</span></td>
-                      <td style="padding: 9px 14px; color: #94a3b8; font-family: monospace;" id="st-desc-gemini_account_2">Verifying Google authentication & quarantine state...</td>
-                    </tr>
-                    <!-- Row 8: Gemini Account 3 -->
-                    <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.04);">
-                      <td style="padding: 9px 14px; font-weight: 600; color: #f1f5f9;">Gemini Account 3</td>
-                      <td style="padding: 9px 14px;"><span id="st-badge-gemini_account_3" class="badge badge-queued">Checking...</span></td>
-                      <td style="padding: 9px 14px; color: #94a3b8; font-family: monospace;" id="st-desc-gemini_account_3">Verifying Google authentication...</td>
-                    </tr>
-                    <!-- Row 9: Gemini Account 4 -->
-                    <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.04);">
-                      <td style="padding: 9px 14px; font-weight: 600; color: #f1f5f9;">Gemini Account 4</td>
-                      <td style="padding: 9px 14px;"><span id="st-badge-gemini_account_4" class="badge badge-queued">Checking...</span></td>
-                      <td style="padding: 9px 14px; color: #94a3b8; font-family: monospace;" id="st-desc-gemini_account_4">Verifying Google authentication...</td>
-                    </tr>
-                    <!-- Row 10: Overall System -->
-                    <tr style="background: rgba(255, 255, 255, 0.02);">
-                      <td style="padding: 10px 14px; font-weight: 700; color: #f8fafc;">Overall System</td>
-                      <td style="padding: 10px 14px;"><span id="st-badge-overall_system" class="badge badge-queued">Checking...</span></td>
-                      <td style="padding: 10px 14px; color: #e2e8f0; font-weight: 600;" id="st-desc-overall_system">Evaluating overall system readiness...</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
+              </dl>
             </div>
           </details>
         </div>
@@ -5788,7 +5720,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
 
       listElem.innerHTML = `
         <!-- Gemini Generation Pool Card -->
-        <div id="gemini-pool-card" style="background: var(--bg-card); border-radius: 8px; border: 1px solid var(--border-subtle); padding: 16px; display: flex; flex-direction: column; gap: 12px;">
+        <div id="gemini-pool-card" style="display: flex; flex-direction: column; gap: 10px;">
           <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-subtle); padding-bottom: 10px; flex-wrap: wrap; gap: 8px;">
             <div>
               <div style="font-weight: 700; font-size: 14px; color: var(--text-main);">Gemini Generation Pool</div>
@@ -5801,10 +5733,10 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
               <button class="btn btn-outline" style="font-size: 11px; padding: 6px 14px;" disabled>⏳ Verifying Pool...</button>
             </div>
           </div>
-          <div id="gemini-accounts-grid" style="display: flex; flex-direction: column; gap: 8px;">
+          <div id="gemini-accounts-grid" class="start-gemini-grid">
             ${[1, 2, 3, 4].map(slot => `
-              <div id="gemini-row-${slot}" data-slot="${slot}" style="display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; background: var(--bg-elevated); border: 1px solid transparent; border-radius: 6px; font-size: 12px; gap: 10px; flex-wrap: wrap; transition: background 0.15s ease, border-color 0.15s ease;">
-                <div style="display: flex; align-items: center; gap: 10px; flex: 1; min-width: 220px;">
+              <div id="gemini-row-${slot}" data-slot="${slot}" class="start-gemini-row">
+                <div style="display: flex; align-items: flex-start; gap: 8px; min-width: 0;">
                   <span id="gemini-dot-${slot}" style="font-size: 14px;">🔄</span>
                   <div>
                     <div style="font-weight: 700; color: var(--text-main);">
@@ -5830,10 +5762,10 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
 
         <!-- Titan Mail Card -->
         <div id="titan-mail-card" style="background: var(--bg-card); border-radius: 8px; border: 1px solid var(--border-subtle); padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
-          <div style="display: flex; align-items: center; gap: 10px; flex: 1; min-width: 220px;">
+          <div style="display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0;">
             <span id="titan-dot" style="font-size: 14px;">🔄</span>
             <div>
-              <div style="font-weight: 700; color: var(--text-main); font-size: 13px;">
+              <div style="font-weight: 700; color: var(--text-main); font-size: 13px; overflow-wrap: anywhere;">
                 Titan Mail
                 <span id="titan-status-label" style="color: var(--accent-blue); margin-left: 6px; font-weight: 600;">Checking...</span>
                 <span id="titan-identity" style="display: none; color: var(--accent-blue); font-family: monospace; font-size: 11px; margin-left: 6px;"></span>
@@ -5850,10 +5782,10 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
 
         <!-- YouTube Prospecting Card -->
         <div id="youtube-prospecting-card" style="background: var(--bg-card); border-radius: 8px; border: 1px solid var(--border-subtle); padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; transition: background 0.15s ease, border-color 0.15s ease;">
-          <div style="display: flex; align-items: center; gap: 10px; flex: 1; min-width: 220px;">
+          <div style="display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0;">
             <span id="youtube-dot" style="font-size: 14px;">🔄</span>
             <div>
-              <div style="font-weight: 700; color: var(--text-main); font-size: 13px;">
+              <div style="font-weight: 700; color: var(--text-main); font-size: 13px; overflow-wrap: anywhere;">
                 YouTube Prospecting
                 <span id="youtube-status-label" style="color: var(--accent-blue); margin-left: 6px; font-weight: 600;">Checking...</span>
                 <span id="youtube-identity" style="display: none; color: var(--accent-blue); font-family: monospace; font-size: 11px; margin-left: 6px;"></span>
@@ -5894,6 +5826,8 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
         }
       }
 
+      const refreshButton = document.getElementById('btn-refresh-startup-status');
+      if (refreshButton) refreshButton.disabled = true;
       _startupStatusInFlightPromise = (async () => {
         try {
           const url = force ? '/api/startup/status?force=1' : '/api/startup/status';
@@ -5901,8 +5835,9 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
             cache: 'no-store',
             headers: { 'Cache-Control': 'no-cache', 'Pragma': 'no-cache' }
           });
-          if (!resp.ok) return null;
+          if (!resp.ok) throw new Error('Diagnostics request returned HTTP ' + resp.status);
           const data = await resp.json();
+          if (!data.components) throw new Error('System readings missing from response');
           _lastStartupStatusData = data;
           _lastStartupStatusAt = Date.now();
           const gkState = (data.ois_gatekeeper_state || (data.components && data.components.ois_gatekeeper && data.components.ois_gatekeeper.status) || '').toUpperCase();
@@ -5915,204 +5850,48 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
           return data;
         } catch (err) {
           console.debug('[STARTUP_STATUS] Fetch note:', err);
+          const status = document.getElementById('startup-diagnostics-status');
+          if (status) status.textContent = _lastStartupStatusData
+            ? 'Refresh failed. Showing readings from ' + new Date(_lastStartupStatusAt).toLocaleTimeString()
+            : 'System readings unavailable. Try refreshing.';
           return null;
         } finally {
           _startupStatusInFlightPromise = null;
+          if (refreshButton) refreshButton.disabled = false;
         }
       })();
 
       return _startupStatusInFlightPromise;
     }
 
-    function _setSeparatedReadinessCard(badgeId, descId, badgeText, badgeClass, descText) {
-      const b = document.getElementById(badgeId);
-      const d = document.getElementById(descId);
-      if (b && badgeText !== undefined && badgeText !== null) {
-        b.textContent = badgeText;
-        if (badgeClass) b.className = badgeClass;
-      }
-      if (d && descText !== undefined && descText !== null) {
-        d.textContent = descText;
-      }
-    }
-
-    function updateSeparatedReadinessStrip(data) {
-      if (!data) return;
-      if (data.tai_core_readiness) {
-        const core = data.tai_core_readiness;
-        const coreReady = Boolean(core.ready);
-        const coreSt = String(core.status || (coreReady ? 'READY' : 'CHECKING')).toUpperCase();
-        _setSeparatedReadinessCard(
-          'sep-tai-core-badge',
-          'sep-tai-core-desc',
-          coreSt,
-          coreReady ? 'badge badge-ready' : (coreSt === 'CHECKING' ? 'badge badge-queued' : 'badge badge-failed'),
-          coreReady ? 'Backend, DB, and Pipeline Manager operational.' : (core.message || `Backend=${core.backend || coreSt}`)
-        );
-      }
-      if (data.gemini_readiness) {
-        const gm = data.gemini_readiness;
-        const readyCnt = gm.ready_count != null ? gm.ready_count : (gm.healthy_count != null ? gm.healthy_count : 0);
-        const totalCnt = gm.total_count != null ? gm.total_count : 4;
-        const gmReady = Boolean(gm.ready);
-        _setSeparatedReadinessCard(
-          'sep-gemini-badge',
-          'sep-gemini-desc',
-          gmReady ? `${readyCnt}/${totalCnt} READY` : `${readyCnt}/${totalCnt}`,
-          gmReady ? 'badge badge-ready' : 'badge badge-running',
-          `${readyCnt}/${totalCnt} generation accounts verified.`
-        );
-      }
-      if (data.titan_mail_readiness) {
-        const tm = data.titan_mail_readiness;
-        const tmSt = String(tm.status || (tm.ready ? 'READY' : 'CHECKING')).toUpperCase();
-        _setSeparatedReadinessCard(
-          'sep-titan-mail-badge',
-          'sep-titan-mail-desc',
-          tmSt,
-          tm.ready ? 'badge badge-ready' : (tmSt === 'CHECKING' ? 'badge badge-queued' : 'badge badge-failed'),
-          tm.message || (tm.ready ? 'Titan Mail IMAP/SMTP ready.' : 'Titan Mail attention needed.')
-        );
-      }
-      if (data.youtube_prospecting_readiness) {
-        const yt = data.youtube_prospecting_readiness;
-        const ytSt = String(yt.status || (yt.ready ? 'READY' : 'CHECKING')).toUpperCase();
-        _setSeparatedReadinessCard(
-          'sep-youtube-badge',
-          'sep-youtube-desc',
-          ytSt,
-          yt.ready ? 'badge badge-ready' : (ytSt === 'CHECKING' ? 'badge badge-queued' : 'badge badge-failed'),
-          yt.message || (yt.ready ? 'YouTube prospecting session verified.' : 'YouTube prospecting attention needed.')
-        );
-      }
-      if (data.optional_ois_status || data.ois_status_banner) {
-        const ois = data.optional_ois_status || {};
-        const oisConnected = Boolean(ois.connected && ois.ready);
-        const oisBanner = ois.status_banner || data.ois_status_banner || (oisConnected ? 'OIS: CONNECTED — OPTIONAL INTEGRATION' : 'OIS: DISCONNECTED — TAI RUNNING INDEPENDENTLY');
-        _setSeparatedReadinessCard(
-          'sep-optional-ois-badge',
-          'sep-optional-ois-desc',
-          oisConnected ? 'CONNECTED (Optional)' : 'DISCONNECTED (Optional)',
-          oisConnected ? 'badge badge-ready' : 'badge badge-queued',
-          oisBanner
-        );
-      }
-    }
-
     function renderStartupStatus(data) {
-      if (!data || !data.components) return;
-      updateSeparatedReadinessStrip(data);
+      const readings = ['tai_backend', 'database', 'pipeline_manager', 'ois_gatekeeper', 'ois_sync'];
+      readings.forEach(key => {
+        const item = data.components?.[key];
+        const card = document.getElementById('startup-reading-' + key);
+        const badge = document.getElementById('st-badge-' + key);
+        const detail = document.getElementById('st-desc-' + key);
+        if (!card || !badge || !detail) return;
 
-      const overallBadge = document.getElementById('startup-overall-badge');
-      const banner = document.getElementById('startup-banner');
-      const bannerTitle = document.getElementById('startup-banner-title');
-      const bannerDesc = document.getElementById('startup-banner-desc');
-      const bannerIcon = document.getElementById('startup-banner-icon');
-
-      const overall = (data.overall_status || 'INITIALIZING').toUpperCase();
-      const isSafe = Boolean(data.is_safe_to_use);
-
-      if (overallBadge) {
-        overallBadge.textContent = data.overall_status || overall;
-        if (overall === 'READY') overallBadge.className = 'badge badge-ready';
-        else if (overall === 'DEGRADED' || overall === 'RATE_LIMITED') overallBadge.className = 'badge badge-running';
-        else if (overall === 'FAILED' || overall === 'UNAVAILABLE' || overall === 'AUTHENTICATION_REQUIRED' || overall === 'BLOCKED') overallBadge.className = 'badge badge-failed';
-        else overallBadge.className = 'badge badge-queued';
-      }
-
-      if (banner && bannerTitle && bannerDesc && bannerIcon) {
-        const oisBanner = data.ois_status_banner || (data.optional_ois_status && data.optional_ois_status.status_banner) || '';
-        const oisRequired = Boolean(data.ois_required);
-        if (overall === 'READY') {
-          banner.style.background = 'rgba(16, 185, 129, 0.12)';
-          banner.style.borderColor = 'rgba(16, 185, 129, 0.35)';
-          bannerTitle.style.color = 'var(--accent-emerald)';
-          bannerTitle.textContent = '✓ SYSTEM READY — TAI CORE SERVICES AND ACCOUNTS LIVE-VERIFIED';
-          bannerDesc.textContent = oisBanner
-            ? `TAI Core services and Gemini pool are operational. ${oisBanner}.`
-            : 'Everything required for standalone TAI operation is healthy. Safe to run pipeline.';
-          bannerIcon.textContent = '✓';
-          bannerIcon.style.color = 'var(--accent-emerald)';
-        } else if (overall === 'RATE_LIMITED') {
-          banner.style.background = 'rgba(245, 158, 11, 0.12)';
-          banner.style.borderColor = 'rgba(245, 158, 11, 0.35)';
-          bannerTitle.style.color = 'var(--accent-amber)';
-          bannerTitle.textContent = '⏳ OIS GATEKEEPER TEMPORARILY RATE-LIMITED — AUTOMATIC COOLDOWN ACTIVE';
-          bannerDesc.textContent = data.overall_details || 'OIS Gatekeeper is temporarily rate-limited (HTTP 429). Waiting for cooldown before retrying automatically.';
-          bannerIcon.textContent = '⏳';
-          bannerIcon.style.color = 'var(--accent-amber)';
-        } else if (overall === 'DEGRADED') {
-          banner.style.background = 'rgba(245, 158, 11, 0.12)';
-          banner.style.borderColor = 'rgba(245, 158, 11, 0.35)';
-          bannerTitle.style.color = 'var(--accent-amber)';
-          bannerTitle.textContent = '⚠ SYSTEM DEGRADED — OPERATIONAL WITH RESTRICTIONS';
-          bannerDesc.textContent = data.overall_details || (oisRequired ? 'Minimum threshold met, but some accounts require login or OIS is not synchronized.' : 'Minimum TAI threshold met, though some optional checks or non-critical accounts need attention.');
-          bannerIcon.textContent = '⚠';
-          bannerIcon.style.color = 'var(--accent-amber)';
-        } else if (overall === 'FAILED' || overall === 'UNAVAILABLE' || overall === 'AUTHENTICATION_REQUIRED' || overall === 'BLOCKED') {
-          banner.style.background = 'rgba(239, 68, 68, 0.12)';
-          banner.style.borderColor = 'rgba(239, 68, 68, 0.35)';
-          bannerTitle.style.color = 'var(--accent-red)';
-          bannerTitle.textContent = '✗ SYSTEM INITIALIZATION FAILED — ATTENTION REQUIRED';
-          bannerDesc.textContent = data.overall_details || (oisRequired ? 'Critical failure in backend, database, OIS Gatekeeper, or account readiness.' : 'Critical failure in TAI backend, database, or account readiness.');
-          bannerIcon.textContent = '✗';
-          bannerIcon.style.color = 'var(--accent-red)';
-        } else {
-          banner.style.background = 'rgba(56, 189, 248, 0.1)';
-          banner.style.borderColor = 'rgba(56, 189, 248, 0.25)';
-          bannerTitle.style.color = 'var(--accent-blue)';
-          bannerTitle.textContent = '⏳ SYSTEM INITIALIZING — VERIFYING COMPONENT READINESS';
-          bannerDesc.textContent = 'Live checks in progress for TAI backend, database, accounts, and optional integrations...';
-          bannerIcon.textContent = '⏳';
-          bannerIcon.style.color = 'var(--accent-blue)';
-        }
-      }
-
-      // Populate 10 component rows
-      const compKeys = [
-        'tai_backend', 'ois_gatekeeper', 'ois_sync', 'database', 'pipeline_manager',
-        'gemini_account_1', 'gemini_account_2', 'gemini_account_3', 'gemini_account_4',
-        'overall_system'
-      ];
-
-      compKeys.forEach(k => {
-        const item = data.components[k];
-        if (!item) return;
-
-        const badgeElem = document.getElementById(`st-badge-${k}`);
-        const descElem = document.getElementById(`st-desc-${k}`);
-
-        if (badgeElem) {
-          badgeElem.textContent = item.status;
-          const stUpper = (item.status || '').toUpperCase();
-          if (['HEALTHY', 'READY', 'ALL_SYNCED'].includes(stUpper)) {
-            badgeElem.className = 'badge badge-ready';
-          } else if (['STARTING', 'CHECKING', 'INITIALIZING', 'VERIFYING', 'CONNECTED', 'DISCONNECTED'].includes(stUpper)) {
-            badgeElem.className = 'badge badge-queued';
-          } else if (['RATE_LIMITED', 'DEGRADED', 'STALE'].includes(stUpper) || stUpper.includes('QUARANTINED')) {
-            badgeElem.className = 'badge badge-running';
-          } else if (['FAILED', 'UNAVAILABLE', 'AUTHENTICATION_REQUIRED', 'BLOCKED', 'LOGIN REQUIRED'].includes(stUpper)) {
-            badgeElem.className = (item.optional && !data.ois_required) ? 'badge badge-queued' : 'badge badge-failed';
-          } else {
-            badgeElem.className = 'badge badge-queued';
-          }
-        }
-
-        if (descElem) {
-          descElem.textContent = item.details || '';
-        }
+        card.hidden = key.startsWith('ois_') && !data.ois_required;
+        const status = String(item?.status || 'UNKNOWN').toUpperCase();
+        const checking = ['STARTING', 'CHECKING', 'INITIALIZING', 'VERIFYING'].includes(status);
+        badge.textContent = status.toLowerCase().replaceAll('_', ' ').replace(/^./, c => c.toUpperCase());
+        badge.className = 'badge ' + (item?.is_healthy ? 'badge-ready' : checking ? 'badge-queued' : 'badge-warning');
+        detail.textContent = item?.details || '';
+        detail.hidden = Boolean(item?.is_healthy || checking || !detail.textContent);
       });
+
+      const status = document.getElementById('startup-diagnostics-status');
+      if (status) status.textContent = 'Last refreshed at ' + new Date().toLocaleTimeString();
     }
 
     function openStartAccountReadiness() {
-      const details = document.getElementById('start-section-account-pool');
-      details.open = true;
-      details.querySelector('summary').focus();
+      document.getElementById('start-account-title')?.focus();
     }
 
     function renderReadinessData(data) {
       if (!data) return;
-      updateSeparatedReadinessStrip(data);
 
       // Handle server instance restart
       if (_serverInstanceId && data.server_instance_id && _serverInstanceId !== data.server_instance_id) {
@@ -6122,11 +5901,6 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       _serverInstanceId = data.server_instance_id || _serverInstanceId;
 
       const listElem = document.getElementById('readiness-list');
-      const banner = document.getElementById('readiness-banner');
-      const bannerText = document.getElementById('readiness-banner-text');
-      const bannerIcon = document.getElementById('readiness-banner-icon');
-      const poolSummary = document.getElementById('readiness-pool-summary');
-      const stateBadge = document.getElementById('readiness-state-badge');
       const progressSec = document.getElementById('readiness-progress-section');
       const progressBar = document.getElementById('readiness-progress-bar');
       const progressCount = document.getElementById('readiness-progress-count');
@@ -6165,64 +5939,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
           recheckBtn.disabled = false;
           recheckBtn.style.opacity = '1';
           recheckBtn.style.cursor = 'pointer';
-          recheckBtn.textContent = '🔄 Re-Check All';
-        }
-      }
-
-      if (stateBadge) {
-        if (state === 'DEGRADED' && !canStart && !isChecking) {
-          stateBadge.textContent = quarantinedGemini > 0 ? 'POOL BLOCKED (QUARANTINED)' : 'POOL INELIGIBLE';
-          stateBadge.className = 'badge badge-running';
-        } else {
-          stateBadge.textContent = state;
-          if (state === 'READY') stateBadge.className = 'badge badge-ready';
-          else if (state === 'DEGRADED') stateBadge.className = 'badge badge-running';
-          else if (state === 'AUTH_REQUIRED') stateBadge.className = 'badge badge-failed';
-          else stateBadge.className = 'badge badge-queued';
-        }
-      }
-
-      if (poolSummary) {
-        if (state === 'CHECKING' && !data.dependencies_complete) {
-          poolSummary.textContent = `Gemini Pool: Verifying (${authenticatedGemini}/${totalGemini} authed, ${healthyGemini}/${totalGemini} eligible)...`;
-        } else if (quarantinedGemini > 0 || unauthGemini > 0) {
-          poolSummary.textContent = `Gemini Pool: ${authenticatedGemini}/${totalGemini} authenticated | ${healthyGemini}/${totalGemini} eligible (min ${minHealthy})`;
-        } else {
-          poolSummary.textContent = `Gemini Pool: ${healthyGemini}/${totalGemini} healthy (min ${minHealthy})`;
-        }
-      }
-
-      if (banner && bannerText && bannerIcon) {
-        if (state === 'READY') {
-          banner.style.background = 'rgba(16, 185, 129, 0.1)';
-          banner.style.borderColor = 'rgba(16, 185, 129, 0.3)';
-          bannerText.style.color = 'var(--accent-emerald)';
-          bannerText.textContent = 'SYSTEM READY — ALL REQUIRED ACCOUNTS LIVE-VERIFIED';
-          bannerIcon.textContent = '✓';
-          bannerIcon.style.color = 'var(--accent-emerald)';
-        } else if (state === 'DEGRADED') {
-          banner.style.background = 'rgba(245, 158, 11, 0.1)';
-          banner.style.borderColor = 'rgba(245, 158, 11, 0.3)';
-          bannerText.style.color = 'var(--accent-amber)';
-          bannerText.textContent = !canStart
-            ? (data.message || `GEMINI POOL BLOCKED — ${quarantinedGemini} ACCOUNT(S) QUARANTINED (${healthyGemini}/${totalGemini} ELIGIBLE)`)
-            : `SYSTEM DEGRADED — ${healthyGemini}/${totalGemini} ACCOUNTS READY (MIN THRESHOLD MET)`;
-          bannerIcon.textContent = '⚠';
-          bannerIcon.style.color = 'var(--accent-amber)';
-        } else if (state === 'AUTH_REQUIRED') {
-          banner.style.background = 'rgba(239, 68, 68, 0.1)';
-          banner.style.borderColor = 'rgba(239, 68, 68, 0.3)';
-          bannerText.style.color = 'var(--accent-red)';
-          bannerText.textContent = data.message || 'AUTHENTICATION REQUIRED BEFORE PIPELINE CAN START';
-          bannerIcon.textContent = '✗';
-          bannerIcon.style.color = 'var(--accent-red)';
-        } else {
-          banner.style.background = 'rgba(56, 189, 248, 0.1)';
-          banner.style.borderColor = 'rgba(56, 189, 248, 0.3)';
-          bannerText.style.color = 'var(--accent-blue)';
-          bannerText.textContent = data.message || 'SYSTEM CHECKING AUTHENTICATION STATUS...';
-          bannerIcon.textContent = '🔄';
-          bannerIcon.style.color = 'var(--accent-blue)';
+          recheckBtn.textContent = 'Recheck accounts';
         }
       }
 
@@ -6317,7 +6034,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
           poolCountText.textContent = `${gemAuthed}/${geminiConfigured} Authed | ${geminiHealthy}/${geminiConfigured} Eligible`;
           poolCountText.style.color = (geminiHealthy >= geminiRequired) ? 'var(--accent-emerald)' : 'var(--accent-amber)';
         } else {
-          poolCountText.textContent = `${geminiHealthy} / ${geminiConfigured}`;
+          poolCountText.textContent = `${geminiHealthy} of ${geminiConfigured} ready`;
           poolCountText.style.color = (geminiHealthy >= geminiRequired) ? 'var(--accent-emerald)' : 'var(--accent-red)';
         }
       }
@@ -6366,7 +6083,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
           } else if (expectedHeaderState === 'QUARANTINED') {
             poolHeaderAction.innerHTML = `<span class="badge" style="background: rgba(245, 158, 11, 0.15); color: var(--accent-amber); border: 1px solid rgba(245, 158, 11, 0.35);">🔒 QUARANTINE / CAPABILITY BLOCKED</span>`;
           } else {
-            poolHeaderAction.innerHTML = `<span class="badge badge-ready">POOL HEALTHY</span>`;
+            poolHeaderAction.textContent = '';
           }
         }
       }
@@ -6444,7 +6161,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
         } else if (rawStatus === 'ERROR') {
           effectiveState = 'ERROR';
         } else if (isAuthed && !isQuarantined) {
-          effectiveState = 'READY';
+          effectiveState = 'UNAVAILABLE';
         } else if (rawStatus === 'AUTH_REQUIRED' || rawAuthState === 'AUTH_REQUIRED') {
           effectiveState = 'AUTH_REQUIRED';
         } else if (state === 'CHECKING') {
@@ -6508,8 +6225,8 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
           } else if (effectiveState === 'OPENING') {
             statusLabel.textContent = 'Opening browser...';
             statusLabel.style.color = 'var(--accent-blue)';
-          } else if (effectiveState === 'ERROR') {
-            statusLabel.textContent = 'Verification Error';
+          } else if (effectiveState === 'UNAVAILABLE' || effectiveState === 'ERROR') {
+            statusLabel.textContent = effectiveState === 'ERROR' ? 'Verification error' : 'Generation unavailable';
             statusLabel.style.color = 'var(--accent-amber)';
           } else {
             statusLabel.textContent = 'Authentication Required';
@@ -6529,9 +6246,9 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
 
         if (msgSpan) {
           if (effectiveState === 'READY') {
-            msgSpan.textContent = acc.message || 'Authentication: AUTHENTICATED | Quarantine: NOT QUARANTINED | Generation: ENABLED';
+            msgSpan.textContent = '';
           } else if (effectiveState === 'AUTHENTICATED_QUARANTINED') {
-            msgSpan.textContent = acc.message || 'Authentication: AUTHENTICATED | Quarantine: QUARANTINED | Generation: DISABLED';
+            msgSpan.textContent = acc.quarantine_reason || 'Generation disabled';
           } else {
             msgSpan.textContent = acc.message || (effectiveState === 'CHECKING' ? 'Probing live profile...' : '');
           }
@@ -6605,7 +6322,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
                   🔄 Re-Authenticate
                 </button>
               `;
-            } else if (effectiveState === 'ERROR') {
+            } else if (effectiveState === 'UNAVAILABLE' || effectiveState === 'ERROR') {
               actionsContainer.innerHTML = `
                 <button id="btn-retry-gemini-${slot}" class="btn btn-outline" style="font-size: 11px; padding: 4px 10px; font-weight: 600; color: var(--accent-amber);" onclick="recheckReadiness()">
                   🔄 Retry Check
