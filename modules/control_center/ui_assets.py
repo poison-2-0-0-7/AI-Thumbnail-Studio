@@ -660,6 +660,16 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
     @media (max-width: 700px) {
       .start-account-list { grid-template-columns: minmax(0, 1fr); }
     }
+    #new-run-modal button:focus-visible {
+      outline: 2px solid var(--accent-blue);
+      outline-offset: 3px;
+    }
+    .modal-sender-option-card {
+      width: 100%;
+      font: inherit;
+      text-align: left;
+    }
+
     #btn-start-pipeline { min-width: min(100%, 166px); min-height: 42px; justify-content: center; }
     .start-run-facts {
       display: grid;
@@ -3891,11 +3901,11 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
 
   <!-- Mandatory Start Pipeline Configuration Dialog Modal (3-Step Centered Wizard) -->
   <div class="modal-overlay" id="new-run-modal">
-    <div class="modal-dialog" style="max-width: 660px;">
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="new-run-modal-title" style="max-width: 660px;">
       <div class="modal-header">
-        <div class="modal-title" id="new-run-modal-title">Start Pipeline — Step 1 of 3: Execution Mode</div>
+        <div class="modal-title" id="new-run-modal-title" tabindex="-1">Start Pipeline — Step 1 of 3: Execution Mode</div>
         <div style="display: none;">Start Pipeline — Run Configuration</div>
-        <button class="modal-close" onclick="closeStartPipelineDialog()">×</button>
+        <button type="button" class="modal-close" aria-label="Close Start Pipeline" onclick="closeStartPipelineDialog()">×</button>
       </div>
 
       <!-- Step Indicator Bar -->
@@ -3915,30 +3925,30 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
         <!-- ================= STEP 1: EXECUTION MODE ================= -->
         <div id="modal-step-1-container" class="modal-step-content">
           <div style="font-size: 13px; color: var(--text-muted); line-height: 1.5; margin-bottom: 16px;">
-            Select an execution mode for this pipeline run. <strong>Selection locks for the entire run.</strong>
+            Select an execution mode. Use the arrow keys to move and Enter to select.
           </div>
           <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 20px;">
             <!-- Mode Option 1: VISIBLE_DESKTOP -->
-            <div id="new-run-card-visible" class="generation-mode-card" style="padding: 14px; border: 2px solid var(--border-subtle); border-radius: 8px; cursor: pointer; transition: all 0.2s ease; background: var(--bg-surface);" onclick="selectModalMode('VISIBLE_DESKTOP')">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+            <button type="button" data-wizard-choice data-mode="VISIBLE_DESKTOP" aria-pressed="false" id="new-run-card-visible" class="generation-mode-card" style="text-align: left; font: inherit; padding: 14px; border: 2px solid var(--border-subtle); border-radius: 8px; cursor: pointer; transition: all 0.2s ease; background: var(--bg-surface);" onclick="selectModalMode('VISIBLE_DESKTOP')">
+              <span style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
                 <span style="font-weight: 700; color: var(--text-main); font-size: 13px;">🖥️ VISIBLE DESKTOP</span>
                 <span id="new-run-badge-visible" class="badge" style="font-size: 10px; background: var(--bg-card); color: var(--text-dim); padding: 2px 6px; border-radius: 4px;">SELECT</span>
-              </div>
-              <div style="font-size: 11.5px; color: var(--text-muted); line-height: 1.4;">
+              </span>
+              <span style="display: block; font-size: 11.5px; color: var(--text-muted); line-height: 1.4;">
                 Standard Production: Restored & cascaded browser windows on default interactive desktop with non-activating focus protection.
-              </div>
-            </div>
+              </span>
+            </button>
 
             <!-- Mode Option 2: BACKGROUND -->
-            <div id="new-run-card-background" class="generation-mode-card" style="padding: 14px; border: 2px solid var(--border-subtle); border-radius: 8px; cursor: pointer; transition: all 0.2s ease; background: var(--bg-surface);" onclick="selectModalMode('BACKGROUND')">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+            <button type="button" data-wizard-choice data-mode="BACKGROUND" aria-pressed="false" id="new-run-card-background" class="generation-mode-card" style="text-align: left; font: inherit; padding: 14px; border: 2px solid var(--border-subtle); border-radius: 8px; cursor: pointer; transition: all 0.2s ease; background: var(--bg-surface);" onclick="selectModalMode('BACKGROUND')">
+              <span style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
                 <span style="font-weight: 700; color: var(--text-main); font-size: 13px;">🛡️ BACKGROUND</span>
                 <span id="new-run-badge-background" class="badge" style="font-size: 10px; background: var(--bg-card); color: var(--text-dim); padding: 2px 6px; border-radius: 4px;">SELECT</span>
-              </div>
-              <div style="font-size: 11.5px; color: var(--text-muted); line-height: 1.4;">
+              </span>
+              <span style="display: block; font-size: 11.5px; color: var(--text-muted); line-height: 1.4;">
                 Standard Production: Genuine hidden execution off-screen (-32000,-32000) with 50ms Win32 focus protection guardian. Zero focus theft.
-              </div>
-            </div>
+              </span>
+            </button>
           </div>
           <div id="modal-step-1-alert" style="font-size: 12px; color: var(--accent-amber); margin-bottom: 18px; display: flex; align-items: center; gap: 8px; background: rgba(245, 158, 11, 0.08); padding: 8px 12px; border-radius: 6px; border: 1px solid rgba(245, 158, 11, 0.25);">
             <span>⚠️</span> <span id="modal-step-1-alert-text">Please choose an execution mode before continuing.</span>
@@ -3952,7 +3962,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
         <!-- ================= STEP 2: TITAN MAIL SENDER ================= -->
         <div id="modal-step-2-container" class="modal-step-content" style="display: none;">
           <div style="font-size: 13px; color: var(--text-muted); line-height: 1.5; margin-bottom: 12px;">
-            Select a verified Titan Mail outreach sender account. <strong>The selected sender locks for all drafts in this run.</strong>
+            Use the arrow keys to choose a Titan sender and Enter to verify it.
           </div>
           <div style="font-size: 11.5px; color: var(--accent-cyan); background: rgba(6, 182, 212, 0.08); padding: 8px 12px; border-radius: 6px; border: 1px solid rgba(6, 182, 212, 0.25); margin-bottom: 14px;">
             🛡️ <strong>Outreach Integrity Policy</strong>: Drafts only. Zero automated emails sent. Operator review required before sending.
@@ -3961,7 +3971,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
             <!-- Populated dynamically -->
           </div>
           <div id="modal-step-2-alert" style="font-size: 12px; color: var(--accent-amber); margin-bottom: 18px; display: flex; align-items: center; gap: 8px; background: rgba(245, 158, 11, 0.08); padding: 8px 12px; border-radius: 6px; border: 1px solid rgba(245, 158, 11, 0.25);">
-            <span>⚠️</span> <span id="modal-step-2-alert-text">Please select a Titan Mail sender before continuing.</span>
+            <span>⚠️</span> <span id="modal-step-2-alert-text" aria-live="polite">Please select a Titan Mail sender before continuing.</span>
           </div>
           <div style="display: flex; justify-content: space-between;">
             <button class="btn btn-outline" id="btn-modal-step2-back" onclick="goToModalStep(1)">◀ Back</button>
@@ -3975,7 +3985,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
         <!-- ================= STEP 3: CONFIRMATION ================= -->
         <div id="modal-step-3-container" class="modal-step-content" style="display: none;">
           <div style="font-size: 13px; color: var(--text-muted); line-height: 1.5; margin-bottom: 14px;">
-            Review and confirm pipeline parameters before launch.
+            Review your selections and press Enter on Start Run to launch.
           </div>
           <div style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 8px; padding: 14px 16px; margin-bottom: 16px; display: flex; flex-direction: column; gap: 10px;">
             <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-subtle); padding-bottom: 8px;">
@@ -4641,6 +4651,71 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
 
     let _modalCurrentStep = 1;
 
+    function wizardChoices() {
+      return [...document.querySelectorAll(
+        `#modal-step-${_modalCurrentStep}-container [data-wizard-choice]`
+      )];
+    }
+
+    function focusWizardStep() {
+      const choices = wizardChoices();
+      const target = _modalCurrentStep === 3
+        ? document.getElementById('btn-confirm-new-run')
+        : choices.find(choice => choice.getAttribute('aria-pressed') === 'true') || choices[0];
+      (target && !target.disabled ? target : document.getElementById('new-run-modal-title')).focus();
+    }
+
+    document.addEventListener('keydown', event => {
+      const modal = document.getElementById('new-run-modal');
+      if (!modal.classList.contains('active') || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        if (!_startNewRunInFlight) closeStartPipelineDialog();
+        return;
+      }
+      if (event.key === 'Enter' && event.repeat) {
+        event.preventDefault();
+        return;
+      }
+      if (event.key === 'Enter' && modal.contains(event.target) && event.target.matches('[data-wizard-choice]')) {
+        event.preventDefault();
+        const choice = event.target;
+        const step = _modalCurrentStep;
+        const selected = step === 1
+          ? selectModalMode(choice.dataset.mode)
+          : selectModalTitanSender(choice.dataset.sender);
+        Promise.resolve(selected).then(() => {
+          if (!modal.classList.contains('active') || step !== _modalCurrentStep) return;
+          const focused = document.activeElement;
+          if (focused !== choice && (!choice.dataset.sender || focused?.dataset.sender !== choice.dataset.sender)) return;
+          const next = document.getElementById(`btn-modal-step${step}-continue`);
+          if (!next.disabled) next.focus();
+        });
+        return;
+      }
+      const controls = [...modal.querySelectorAll('button:not(:disabled)')].filter(button => button.getClientRects().length);
+      const focused = document.activeElement;
+      if (event.key === 'Tab' && controls.length) {
+        const index = controls.indexOf(focused);
+        if (index < 0 || (event.shiftKey ? index === 0 : index === controls.length - 1)) {
+          event.preventDefault();
+          controls[event.shiftKey ? controls.length - 1 : 0].focus();
+        }
+      }
+      const forward = ['ArrowRight', 'ArrowDown'].includes(event.key);
+      if (!forward && !['ArrowLeft', 'ArrowUp'].includes(event.key)) return;
+      const choices = wizardChoices();
+      const options = _modalCurrentStep === 3
+        ? controls.filter(button => button.closest('#modal-step-3-container'))
+        : choices;
+      if (!options.length) return;
+      event.preventDefault();
+      const index = options.indexOf(focused);
+      const next = index < 0 ? (forward ? 0 : options.length - 1)
+        : (index + (forward ? 1 : -1) + options.length) % options.length;
+      options[next].focus();
+    });
+
     function openStartPipelineDialog() {
       if (_hasRunStarted) {
         showToast('Only one pipeline run is permitted per application session. Please restart TAI Command Center to begin a new run.', 'warning');
@@ -4669,10 +4744,9 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       }
       _modalCurrentStep = 1;
 
-      goToModalStep(1);
-
       const modal = document.getElementById('new-run-modal');
       if (modal) modal.classList.add('active');
+      goToModalStep(1);
 
       // STARTUP_DIALOG_OPEN: Do not expose another actionable Start Pipeline button
       if (startBtn) {
@@ -4707,6 +4781,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
         const isChecking = _cachedReadinessData ? Boolean(_cachedReadinessData.is_checking || _cachedReadinessData.state === 'CHECKING') : false;
         const geminiReady = canStart && (healthyGemini >= minHealthy) && !isChecking;
         startBtn.disabled = !geminiReady;
+        if (!startBtn.disabled) startBtn.focus();
       }
     }
 
@@ -4762,6 +4837,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       } else if (step === 3) {
         renderModalStep3();
       }
+      if (document.getElementById('new-run-modal').classList.contains('active')) focusWizardStep();
     }
 
     async function selectModalMode(mode) {
@@ -4808,6 +4884,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       const badgeBg = document.getElementById('new-run-badge-background');
 
       if (cardVis) {
+        cardVis.setAttribute('aria-pressed', String(_modalSelectedMode === 'VISIBLE_DESKTOP'));
         if (_modalSelectedMode === 'VISIBLE_DESKTOP') {
           cardVis.style.borderColor = 'var(--accent-emerald)';
           cardVis.style.background = 'rgba(16, 185, 129, 0.08)';
@@ -4828,6 +4905,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       }
 
       if (cardBg) {
+        cardBg.setAttribute('aria-pressed', String(_modalSelectedMode === 'BACKGROUND'));
         if (_modalSelectedMode === 'BACKGROUND') {
           cardBg.style.borderColor = 'var(--accent-emerald)';
           cardBg.style.background = 'rgba(16, 185, 129, 0.08)';
@@ -5044,6 +5122,8 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       const accounts = (_cachedTitanAccounts || []).filter(account => account.status !== 'REMOVED');
       const available = accounts.filter(isModalSenderAvailable);
 
+      const focusedCard = list.contains(document.activeElement) ? document.activeElement : null;
+      const focusedSender = focusedCard?.dataset.sender;
       list.innerHTML = '';
       if (!available.length) {
         const notice = document.createElement('p');
@@ -5053,7 +5133,11 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       }
       available.forEach(acc => {
         const isSelected = (_modalSelectedSender === acc.email);
-        const card = document.createElement('div');
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.dataset.wizardChoice = '';
+        card.dataset.sender = acc.email;
+        card.setAttribute('aria-pressed', String(isSelected));
         card.className = 'modal-sender-option-card';
         card.style.padding = '10px 14px';
 
@@ -5111,14 +5195,14 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
         }
 
         card.innerHTML = `
-          <div>
-            <div style="font-weight: 700; font-size: 12.5px; color: var(--text-main); display: flex; align-items: center; gap: 6px;">
+          <span>
+            <span style="font-weight: 700; font-size: 12.5px; color: var(--text-main); display: flex; align-items: center; gap: 6px;">
               <span>✉️</span> ${escapeHtml(acc.email)}
-            </div>
-            <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">
+            </span>
+            <span style="font-size: 11px; color: var(--text-muted); margin-top: 2px; display: block;">
               ${acc.display_name ? (escapeHtml(acc.display_name) + ' • ') : ''}${statusHtml}
-            </div>
-          </div>
+            </span>
+          </span>
           <span class="badge" style="font-size: 10px; padding: 2px 8px; border-radius: 4px; font-weight: 700; ${badgeStyle}">
             ${badgeText}
           </span>
@@ -5158,6 +5242,12 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
         };
         group.appendChild(manage);
         list.appendChild(group);
+      }
+      const modal = document.getElementById('new-run-modal');
+      if (_modalCurrentStep === 2 && modal.classList.contains('active')) {
+        const match = wizardChoices().find(card => card.dataset.sender === focusedSender);
+        if (match) match.focus();
+        else if (focusedCard || document.activeElement === document.getElementById('new-run-modal-title')) focusWizardStep();
       }
     }
 
@@ -5275,6 +5365,8 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
         showToast('Start new run error: ' + err.message, 'error');
       } finally {
         _startNewRunInFlight = false;
+        const modal = document.getElementById('new-run-modal');
+        if (modal.classList.contains('active') && !modal.contains(document.activeElement)) focusWizardStep();
       }
     }
 
