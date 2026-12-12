@@ -59,10 +59,10 @@ class GeminiOperatorInputGuard:
             if code == 0:
                 try:
                     if belongs_to_worker(win32gui.GetForegroundWindow()):
-                        # Leave Windows app switching and closing shortcuts available.
+                        # Allow switching apps. Closing Chrome can drop Gemini's unsaved response.
                         key = ctypes.cast(data, ctypes.POINTER(wintypes.DWORD))
                         is_alt_key = key[0] in (0x12, 0xA4, 0xA5)
-                        is_window_shortcut = key[0] in (0x09, 0x73) and bool(key[2] & 0x20)
+                        is_window_shortcut = key[0] == 0x09 and bool(key[2] & 0x20)
                         if not is_alt_key and not is_window_shortcut:
                             return 1
                 except Exception:

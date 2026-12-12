@@ -3710,6 +3710,26 @@ def _gemini_conversation_url(url: str) -> Optional[str]:
     return match.group(0) if match else None
 
 
+def _restore_gemini_conversation_route(page: Any, url: str) -> bool:
+    """Allow a brief history-sync delay without dispatching another request."""
+    from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+
+    if _gemini_conversation_url(url) != url:
+        return False
+    for _ in range(3):
+        if _gemini_conversation_url(page.url) == url:
+            return True
+        if str(page.url).split("?", 1)[0].rstrip("/") != "https://gemini.google.com/app":
+            return False
+        page.wait_for_timeout(1500)
+        page.goto(url, wait_until="domcontentloaded", timeout=10000)
+        try:
+            page.wait_for_url(url, wait_until="domcontentloaded", timeout=1500)
+        except PlaywrightTimeoutError:
+            pass
+    return _gemini_conversation_url(page.url) == url
+
+
 def _recover_gemini_conversation(
     page, thumbnail_path, output_image_path, video_id, account_id, timeout,
 ):
@@ -3939,8 +3959,13 @@ def _run_gemini_generation_attempt(
                     _maximize_and_minimize_generation_window(context, page)
 
             if resume_chat:
-                if _gemini_conversation_url(page.url) != resume_chat:
-                    return False, None, "Gemini redirected away from the existing conversation.", False
+                if not _restore_gemini_conversation_route(page, resume_chat):
+                    from modules.gemini_submission_ledger import get_submission_ledger
+
+                    inspection_result = "RECOVERY_FAILED"
+                    message = "REVIEW_REQUIRED: Gemini did not restore the chat after Chrome closed. The prompt was not resent."
+                    get_submission_ledger(video_id, output_image_path.parent).record_review_required(reason=message)
+                    return False, None, message, False
                 result = _recover_gemini_conversation(
                     page, thumbnail_path, output_image_path, video_id, account_id, generation_timeout_seconds,
                 )

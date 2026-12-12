@@ -536,3 +536,33 @@ def test_generation_retries_only_confirmed_service_error_with_same_inputs(
         assert ledger.load().state == images.SubmissionState.POLICY_BLOCKED_PUBLIC_FIGURE
     elif not result.success:
         assert ledger.load().state == images.SubmissionState.REVIEW_REQUIRED
+
+
+
+def test_closed_gemini_chat_retries_only_the_original_route():
+    from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+
+    from modules.gemini_browser_automation import _restore_gemini_conversation_route
+
+    home = "https://gemini.google.com/app"
+    chat = f"{home}/0123456789abcdef"
+    page = Mock(url=home)
+
+    def restore(url, **kwargs):
+        assert url == chat
+        if page.goto.call_count == 2:
+            page.url = chat
+
+    page.goto.side_effect = restore
+    page.wait_for_url.side_effect = [PlaywrightTimeoutError("history not ready"), None]
+    assert _restore_gemini_conversation_route(page, chat)
+    assert page.goto.call_count == 2
+
+    page = Mock(url=home)
+    page.wait_for_url.side_effect = PlaywrightTimeoutError("history unavailable")
+    assert not _restore_gemini_conversation_route(page, chat)
+    assert page.goto.call_count == 3
+
+    page = Mock(url="https://accounts.google.com/")
+    assert not _restore_gemini_conversation_route(page, chat)
+    page.goto.assert_not_called()
