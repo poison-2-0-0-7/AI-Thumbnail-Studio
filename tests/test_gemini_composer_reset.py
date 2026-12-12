@@ -578,3 +578,57 @@ def test_closed_gemini_chat_retries_only_the_original_route():
     page = Mock(url="https://accounts.google.com/")
     assert not _restore_gemini_conversation_route(page, chat)
     page.goto.assert_not_called()
+
+
+def test_standalone_images_uses_photo_input_instead_of_document_chooser(tmp_path, monkeypatch):
+    source = tmp_path / "thumbnail.jpg"
+    source.write_bytes(b"thumbnail")
+    photo_input = Mock()
+    photo_input.count.return_value = 1
+    preview = Mock()
+    preview.count.return_value = 1
+    locate = Mock(side_effect={
+        'fieldset.input-area-fieldset uploader input[type="file"][accept="image/*"]': photo_input,
+        "uploader-file-preview": preview,
+    }.__getitem__)
+    page = SimpleNamespace(
+        url="https://gemini.google.com/image",
+        get_by_role=lambda *_args, **_kwargs: SimpleNamespace(is_visible=lambda: True),
+        locator=locate,
+    )
+    monkeypatch.setattr(images, "_detect_blocking_overlays", lambda _: (False, [], {}))
+    monkeypatch.setattr(images, "_extract_dom_overlay_and_composer_probe", lambda _: None)
+
+    ok, _ = images.upload_single_original_thumbnail(page, source)
+
+    assert ok
+    photo_input.set_input_files.assert_called_once_with(str(source.resolve()), timeout=3000)
+    assert locate.call_count == 2
+
+
+def test_standalone_images_activates_send_with_one_keypress(monkeypatch):
+    send = Mock()
+    send.get_attribute.return_value = "Send message"
+    button = SimpleNamespace(
+        first=send, count=lambda: 1, nth=lambda _: send,
+    )
+    role = Mock(return_value=SimpleNamespace(is_visible=lambda: True))
+    page = SimpleNamespace(
+        url="https://gemini.google.com/image",
+        get_by_role=role,
+        locator=lambda _: button,
+    )
+    monkeypatch.setattr(images, "_is_scoped_dom_element_acceptable", lambda *_a, **_kw: True)
+    monkeypatch.setattr(images, "_visible_gemini_rate_limit", lambda _: False)
+    monkeypatch.setattr(images, "verify_post_submission_dispatch", lambda **_: (True, "new chat", {}))
+    monkeypatch.setattr(
+        "modules.generation_v2.submission_stagger.get_submission_stagger_gate",
+        lambda: SimpleNamespace(acquire_submission_slot=lambda **_: None),
+    )
+
+    ok, _, _ = images.submit_single_generation_request(page)
+
+    assert ok
+    send.press.assert_called_once_with("Enter", timeout=6000)
+    send.click.assert_not_called()
+    role.assert_called_once_with("button", name="Deselect Images", exact=True)

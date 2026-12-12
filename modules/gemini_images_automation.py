@@ -1603,6 +1603,16 @@ def _app_images_tool_active(page: Any) -> bool:
     )
 
 
+def _legacy_images_composer_active(page: Any) -> bool:
+    """Identify the standalone Images composer with its own photo input."""
+    try:
+        return _is_gemini_images_route_url(str(page.url)) and (
+            page.get_by_role("button", name="Deselect Images", exact=True).is_visible() is True
+        )
+    except Exception:
+        return False
+
+
 def open_gemini_app_images_tool(page: Any, timeout_seconds: float) -> Tuple[bool, str]:
     """Enable Create images using Gemini's keyboard-accessible composer menus."""
     deadline = time.monotonic() + max(0.5, timeout_seconds)
@@ -3554,9 +3564,19 @@ def upload_single_original_thumbnail(
                 logger.error(f"[GEMINI_IMAGES][STEP3][{video_id}] {err_msg}")
                 return False, err_msg
 
+        # This Images layout exposes separate document and image inputs. The
+        # generic upload menu opens the document chooser even for a photo.
+        file_selected = False
+        if _legacy_images_composer_active(page):
+            image_input = page.locator('fieldset.input-area-fieldset uploader input[type="file"][accept="image/*"]')
+            if image_input.count() == 1:
+                image_input.set_input_files(abs_path, timeout=3000)
+                file_selected = True
+                logger.info(f"[GEMINI_IMAGES][STEP3][{video_id}] File selected via the composer's image input.")
+
         # 1. Locate visible and enabled top-level upload button (never click invisible elements behind overlays)
         upload_btn = None
-        for sel in UPLOAD_BUTTON_SELECTORS:
+        for sel in ([] if file_selected else UPLOAD_BUTTON_SELECTORS):
             try:
                 loc = page.locator(sel).first
                 if _eval_bool_or_none(loc.is_visible(timeout=800)) is True:
@@ -3565,13 +3585,15 @@ def upload_single_original_thumbnail(
             except Exception:
                 continue
 
-        if upload_btn is None:
+        if upload_btn is None and not file_selected:
             err_msg = "UPLOAD_FAILED: Top-level upload button not found or not visible in DOM"
             logger.error(f"[GEMINI_IMAGES][STEP3][{video_id}] {err_msg}")
             return False, err_msg
 
         # Verify genuine hit-test clearance (never bypass visible overlays via JS click or force=True)
-        hit_ok, hit_msg = _verify_element_hit_target_clear(page, upload_btn, UPLOAD_BUTTON_SELECTORS)
+        hit_ok, hit_msg = True, ""
+        if not file_selected:
+            hit_ok, hit_msg = _verify_element_hit_target_clear(page, upload_btn, UPLOAD_BUTTON_SELECTORS)
         if not hit_ok:
             logger.warning(f"[GEMINI_IMAGES][STEP3][{video_id}] Hit-test blocked ({hit_msg}). Attempting bounded overlay dismissal...")
             dismiss_discovery_overlays(page, max_attempts=3)
@@ -3591,7 +3613,6 @@ def upload_single_original_thumbnail(
             btn_aria_str = ""
         is_direct_photo_upload = "upload a photo" in btn_aria_str
 
-        file_selected = False
         click_timeout_ms = min(int(max(timeout_seconds, 2.0) * 1000), 8000)
 
         def _click_upload_trigger(with_file_chooser: bool = False) -> bool:
@@ -3627,12 +3648,13 @@ def upload_single_original_thumbnail(
                     return False
                 raise
 
-        logger.info(f"[GEMINI_IMAGES][STEP3][{video_id}] Clicking top-level upload button via genuine browser click...")
-        if is_direct_photo_upload:
-            file_selected = _click_upload_trigger(with_file_chooser=True)
-        else:
-            _click_upload_trigger(with_file_chooser=False)
-            time.sleep(0.4)
+        if not file_selected:
+            logger.info(f"[GEMINI_IMAGES][STEP3][{video_id}] Clicking top-level upload button via genuine browser click...")
+            if is_direct_photo_upload:
+                file_selected = _click_upload_trigger(with_file_chooser=True)
+            else:
+                _click_upload_trigger(with_file_chooser=False)
+                time.sleep(0.4)
 
         if not file_selected:
             # 2. Wait for in-app popup menu to appear (unless direct chooser already handled upload)
@@ -4875,7 +4897,10 @@ def submit_single_generation_request(
                     "[GEMINI_IMAGES][SEND_CONTROL][{}] label={} test_id={}",
                     video_id, submit_btn.get_attribute("aria-label"), submit_btn.get_attribute("data-test-id"),
                 )
-            submit_btn.click()
+            if not is_bare_mock and _legacy_images_composer_active(page):
+                submit_btn.press("Enter", timeout=6000)
+            else:
+                submit_btn.click()
             logger.info(f"[GEMINI_IMAGES][SUBMISSION][{video_id}] Submitted at {submission_ts}")
         except Exception as exc:
             return False, f"PROMPT_SUBMISSION_FAILED: Failed to click submit button: {exc}", submission_ts
