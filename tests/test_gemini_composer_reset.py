@@ -318,3 +318,90 @@ def test_chat_images_dispatch_clicks_send_and_never_the_tool_chip(monkeypatch):
     assert 'type="submit"' in selectors[0]
     send.click.assert_called_once_with()
     chip.click.assert_not_called()
+
+
+
+@pytest.mark.parametrize(
+    ("chat_image_size", "blank_capture", "expected_method"),
+    [
+        ([1024, 572], False, "direct"),
+        ([2720, 1530], False, "reject"),
+        ([1024, 572], True, "reject"),
+        (None, False, "native"),
+    ],
+)
+def test_image_download_skips_native_chrome_download_for_full_size_chat_capture(
+    monkeypatch, tmp_path, chat_image_size, blank_capture, expected_method,
+):
+    page = Mock()
+    image_locator = Mock()
+    image_locator.evaluate.return_value = chat_image_size
+    download = Mock()
+    download.failure.return_value = None
+    page.expect_download.return_value.__enter__ = Mock(return_value=SimpleNamespace(value=download))
+    page.expect_download.return_value.__exit__ = Mock(return_value=False)
+    monkeypatch.setattr(images.time, "sleep", lambda _: None)
+
+    image_bytes = images.Image.effect_noise((1024, 572), 32)
+    if blank_capture:
+        image_bytes.paste(0, (0, 0, 1024, 572))
+
+    def capture(**kwargs):
+        path = kwargs["destination_path"]
+        image_bytes.save(path, compress_level=0)
+        return True, path, ""
+
+    def save_native(path):
+        image_bytes.save(path)
+
+    download.save_as.side_effect = save_native
+    monkeypatch.setattr(images, "extract_authenticated_dom_blob_image", capture)
+    destination = tmp_path / "generated.png"
+
+    ok, saved, message, _, _ = images.download_and_validate_generated_image(
+        page, image_locator, destination, video_id="existing-image",
+    )
+
+    if expected_method == "reject":
+        assert not ok and saved is None
+        assert "Could not verify a full-size Gemini chat image" in message
+        assert list(tmp_path.iterdir()) == []
+        page.expect_download.assert_not_called()
+        return
+
+    assert ok and saved == destination
+    with images.Image.open(destination) as artifact:
+        assert artifact.size == (1024, 572)
+        artifact.verify()
+    assert list(tmp_path.iterdir()) == [destination]
+    if expected_method == "direct":
+        assert "authenticated Gemini chat image capture" in message
+        page.expect_download.assert_not_called()
+    else:
+        assert "native expect_download" in message
+        page.expect_download.assert_called_once()
+
+
+
+@pytest.mark.parametrize("allowed_asset_host", [True, False])
+def test_gemini_chat_image_request_restricts_redirect_hosts(allowed_asset_host):
+    page = Mock(url="https://gemini.google.com/app/test")
+    host = "lh3.googleusercontent.com" if allowed_asset_host else "external.example"
+    destination = f"https://{host}/image"
+    redirect = Mock(ok=False, status=302, headers={"location": destination})
+    asset = Mock(ok=True, status=200, headers={"content-type": "image/webp"})
+    asset.body.return_value = b"image bytes"
+    page.context.request.get.side_effect = [redirect, asset]
+
+    result = images._fetch_gemini_chat_image(page, "https://lh3.google.com/test")
+
+    redirect.dispose.assert_called_once()
+    if allowed_asset_host:
+        assert result == b"image bytes"
+        assert page.context.request.get.call_count == 2
+        assert page.context.request.get.call_args.args == (destination,)
+        asset.dispose.assert_called_once()
+    else:
+        assert result is None
+        page.context.request.get.assert_called_once()
+        asset.body.assert_not_called()

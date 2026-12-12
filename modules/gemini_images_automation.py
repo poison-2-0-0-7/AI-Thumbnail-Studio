@@ -40,7 +40,7 @@ from dataclasses import asdict, dataclass, field
 from enum import Enum
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple, Union
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 from loguru import logger
 from PIL import Image
@@ -631,6 +631,10 @@ GENERATED_IMAGE_SELECTORS: List[str] = [
 ]
 
 # Download Button Selectors (includes Gemini Images card action bar controls)
+GEMINI_CHAT_IMAGE_SELECTOR = (
+    'section[data-test-id="model-response"]:has(button[data-test-id="image-overflow-menu-button"]) img'
+)
+
 DOWNLOAD_BUTTON_SELECTORS: List[str] = [
     'download-generated-image-button button',
     'button[aria-label*="Download full size image" i]',
@@ -5512,6 +5516,37 @@ def _safely_store_artifact(
     temp_path.replace(destination_path)
 
 
+def _fetch_gemini_chat_image(page: Any, url: str) -> Optional[bytes]:
+    """Read the displayed asset using the signed-in browser context's HTTP client."""
+    if urlparse(page.url).netloc != "gemini.google.com":
+        return None
+
+    for _ in range(3):
+        target = urlparse(url)
+        host = target.hostname or ""
+        if target.scheme != "https" or target.netloc != host or not (
+            host == "lh3.google.com" or host.endswith(".googleusercontent.com")
+        ):
+            return None
+        response = page.context.request.get(
+            url,
+            headers={"Referer": "https://gemini.google.com/", "Sec-Fetch-Dest": "image"},
+            max_redirects=0,
+            timeout=6000,
+        )
+        try:
+            content_type = response.headers.get("content-type", "")
+            if response.ok and content_type.startswith("image/"):
+                return response.body()
+            location = response.headers.get("location")
+            if response.status not in (301, 302, 303, 307, 308) or not location:
+                return None
+            url = urljoin(url, location)
+        finally:
+            response.dispose()
+    return None
+
+
 def extract_authenticated_dom_blob_image(
     page: Any,
     destination_path: Path,
@@ -5633,70 +5668,79 @@ def extract_authenticated_dom_blob_image(
     if not target_src:
         return False, None, "SECONDARY_RECOVERY_FAILED: Generated image element has no valid src"
 
-    # 4. In-Session Authenticated Extraction (Fetch Blob or Canvas Draw)
-    try:
-        extract_result = active_page.evaluate("""
-            async (srcUrl) => {
-                // Attempt A: Authenticated fetch for blob payload
-                try {
-                    const resp = await fetch(srcUrl, { credentials: 'include' });
-                    if (resp.ok) {
-                        const blob = await resp.blob();
-                        if (blob.size >= 5000) {
-                            return new Promise((resolve) => {
-                                const reader = new FileReader();
-                                reader.onloadend = () => {
-                                    const b64 = (reader.result || '').split(',')[1];
-                                    resolve({ success: true, method: 'fetch_blob', data: b64, size: blob.size });
-                                };
-                                reader.readAsDataURL(blob);
-                            });
-                        }
-                    }
-                } catch (e) {}
+    img_bytes = None
+    method_desc = "browser_context_image_request"
+    if target_card.get("selector") == GEMINI_CHAT_IMAGE_SELECTOR:
+        try:
+            img_bytes = _fetch_gemini_chat_image(active_page, target_src)
+        except Exception as fetch_exc:
+            logger.debug("[GEMINI_IMAGES][DOWNLOAD] Chat image request failed: {}", type(fetch_exc).__name__)
 
-                // Attempt B: High-fidelity offscreen canvas render of the natural resolution image
-                try {
-                    const imgs = document.querySelectorAll('img');
-                    let targetEl = null;
-                    for (const img of imgs) {
-                        if (img.src === srcUrl) {
-                            targetEl = img;
-                            break;
+    if img_bytes is None:
+        try:
+            extract_result = active_page.evaluate("""
+                async (srcUrl) => {
+                    // Attempt A: Authenticated fetch for blob payload
+                    try {
+                        const resp = await fetch(srcUrl, { credentials: 'include' });
+                        if (resp.ok) {
+                            const blob = await resp.blob();
+                            if (blob.size >= 5000) {
+                                return new Promise((resolve) => {
+                                    const reader = new FileReader();
+                                    reader.onloadend = () => {
+                                        const b64 = (reader.result || '').split(',')[1];
+                                        resolve({ success: true, method: 'fetch_blob', data: b64, size: blob.size });
+                                    };
+                                    reader.readAsDataURL(blob);
+                                });
+                            }
                         }
+                    } catch (e) {}
+
+                    // Attempt B: High-fidelity offscreen canvas render of the natural resolution image
+                    try {
+                        const imgs = document.querySelectorAll('img');
+                        let targetEl = null;
+                        for (const img of imgs) {
+                            if (img.src === srcUrl) {
+                                targetEl = img;
+                                break;
+                            }
+                        }
+                        if (targetEl) {
+                            const canvas = document.createElement('canvas');
+                            canvas.width = targetEl.naturalWidth || targetEl.width;
+                            canvas.height = targetEl.naturalHeight || targetEl.height;
+                            const ctx = canvas.getContext('2d');
+                            ctx.drawImage(targetEl, 0, 0);
+                            const dataUrl = canvas.toDataURL('image/png');
+                            const b64 = dataUrl.split(',')[1];
+                            return { success: true, method: 'canvas_direct', data: b64, width: canvas.width, height: canvas.height };
+                        }
+                    } catch (e) {
+                        return { success: false, error: String(e) };
                     }
-                    if (targetEl) {
-                        const canvas = document.createElement('canvas');
-                        canvas.width = targetEl.naturalWidth || targetEl.width;
-                        canvas.height = targetEl.naturalHeight || targetEl.height;
-                        const ctx = canvas.getContext('2d');
-                        ctx.drawImage(targetEl, 0, 0);
-                        const dataUrl = canvas.toDataURL('image/png');
-                        const b64 = dataUrl.split(',')[1];
-                        return { success: true, method: 'canvas_direct', data: b64, width: canvas.width, height: canvas.height };
-                    }
-                } catch (e) {
-                    return { success: false, error: String(e) };
+                    return { success: false, error: 'Target image could not be extracted via blob or canvas' };
                 }
-                return { success: false, error: 'Target image could not be extracted via blob or canvas' };
-            }
-        """, target_src)
-    except Exception as extract_exc:
-        return False, None, f"EXTRACTION_FAILED: In-page extraction execution failed: {extract_exc}"
+            """, target_src)
+        except Exception as extract_exc:
+            return False, None, f"EXTRACTION_FAILED: In-page extraction execution failed: {extract_exc}"
 
-    if not isinstance(extract_result, dict) or not extract_result.get("success"):
-        err = extract_result.get("error", "Unknown extraction error") if isinstance(extract_result, dict) else "Invalid result"
-        return False, None, f"EXTRACTION_FAILED: {err}"
+        if not isinstance(extract_result, dict) or not extract_result.get("success"):
+            err = extract_result.get("error", "Unknown extraction error") if isinstance(extract_result, dict) else "Invalid result"
+            return False, None, f"EXTRACTION_FAILED: {err}"
 
-    raw_b64 = extract_result.get("data")
-    if not raw_b64:
-        return False, None, "EXTRACTION_FAILED: Extraction returned empty image data"
+        raw_b64 = extract_result.get("data")
+        if not raw_b64:
+            return False, None, "EXTRACTION_FAILED: Extraction returned empty image data"
 
-    import base64
-    try:
-        img_bytes = base64.b64decode(raw_b64)
-    except Exception as b64_exc:
-        return False, None, f"EXTRACTION_FAILED: Base64 decode failed: {b64_exc}"
+        method_desc = extract_result.get("method", "in_context_dom")
+        import base64
+        try:
+            img_bytes = base64.b64decode(raw_b64)
+        except Exception as b64_exc:
+            return False, None, f"EXTRACTION_FAILED: Base64 decode failed: {b64_exc}"
 
     temp_path = destination_path.with_name(f"{destination_path.stem}.tmp_ext_{int(time.time()*1000)}{destination_path.suffix}")
     try:
@@ -5717,7 +5761,6 @@ def extract_authenticated_dom_blob_image(
 
     if record_recovery and ledger is not None:
         try:
-            method_desc = extract_result.get("method", "in_context_dom")
             ledger.record_recovery_attempt(
                 "AUTHENTICATED_DOM_EXTRACTION",
                 True,
@@ -5726,7 +5769,7 @@ def extract_authenticated_dom_blob_image(
         except Exception:
             pass
 
-    return True, destination_path, f"Successfully extracted generated image via authenticated DOM session ({extract_result.get('method')})"
+    return True, destination_path, f"Successfully extracted generated image via authenticated browser session ({method_desc})"
 
 
 def download_and_validate_generated_image(
@@ -5741,9 +5784,9 @@ def download_and_validate_generated_image(
 ) -> Tuple[bool, Optional[Path], str, Optional[str], Optional[str]]:
     """
     Part 4: Download and validate generated image from Gemini.
-    Pre-emptive mechanism: Authenticated in-context DOM/blob extraction BEFORE download button click.
-    Primary mechanism: Playwright native page.expect_download().
-    Promotion fallback: If native download fails or Chrome crashes, promote verified provisional artifact.
+    Save a verified full-size capture directly from the current Gemini chat image card.
+    For other cards, try Playwright native page.expect_download().
+    If the native download fails, promote the verified provisional artifact.
     Secondary recovery mechanism: Authenticated in-context DOM/blob extraction (if session remains open).
     Fail-closed: Returns (False, None, error_message, dl_start_ts, dl_end_ts).
 
@@ -5811,6 +5854,60 @@ def download_and_validate_generated_image(
             f"[GEMINI_IMAGES][PREEMPTIVE][{video_id}] Pre-emptive extraction exception: {pre_exc}"
         )
 
+    chat_image_size = None
+    if image_locator is not None:
+        try:
+            chat_image_size = image_locator.evaluate(
+                "(img, selector) => img.matches(selector) ? [img.naturalWidth, img.naturalHeight] : null",
+                GEMINI_CHAT_IMAGE_SELECTOR,
+                timeout=1500,
+            )
+        except Exception as locator_exc:
+            logger.debug("[GEMINI_IMAGES][DOWNLOAD] Could not identify Gemini chat image: {}", type(locator_exc).__name__)
+
+    if isinstance(chat_image_size, list):
+        # The current chat card's native Download can crash Chrome on Windows.
+        if preemptive_succeeded:
+            try:
+                with Image.open(provisional_path) as capture:
+                    width, height = capture.size
+                    full_size_capture = (
+                        [width, height] == chat_image_size
+                        and max(width, height) >= 1024
+                        and min(width, height) >= 572
+                    )
+                    if full_size_capture:
+                        extrema = capture.convert("RGBA").getextrema()
+                        full_size_capture = extrema[3][1] > 0 and any(
+                            low < high for low, high in extrema[:3]
+                        )
+                if full_size_capture:
+                    _safely_store_artifact(provisional_path, destination_path, ledger, preemptive_sha256)
+                    logger.info(
+                        f"[GEMINI_IMAGES][DOWNLOAD][{video_id}] Saved verified {width}x{height} chat image "
+                        f"via authenticated capture: {preemptive_sha256[:16]}..."
+                    )
+                    return (
+                        True,
+                        destination_path,
+                        "Image download and file integrity verified via authenticated Gemini chat image capture",
+                        dl_start_ts,
+                        datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                    )
+            except Exception as capture_exc:
+                preemptive_msg = str(capture_exc)
+        try:
+            provisional_path.unlink(missing_ok=True)
+        except OSError as cleanup_exc:
+            logger.warning("[GEMINI_IMAGES][DOWNLOAD] Could not remove provisional image: {}", cleanup_exc)
+        return (
+            False,
+            None,
+            f"DOWNLOAD_FAILED: Could not verify a full-size Gemini chat image ({preemptive_msg or 'missing, undersized, or blank capture'})",
+            dl_start_ts,
+            datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        )
+
     try:
         # Hover image locator first to ensure overlay download button is visible
         if image_locator is not None:
@@ -5823,7 +5920,6 @@ def download_and_validate_generated_image(
 
         # Attempt Primary Download via download button with page.expect_download
         download_btn = None
-        activate_with_keyboard = False
         if page is not None and hasattr(page, "locator"):
             for sel in DOWNLOAD_BUTTON_SELECTORS:
                 try:
@@ -5844,27 +5940,11 @@ def download_and_validate_generated_image(
                 except Exception:
                     pass
 
-        if download_btn is None and image_locator is not None and callable(getattr(image_locator, "locator", None)):
-            try:
-                response_card = image_locator.locator("xpath=ancestor::section[@data-test-id='model-response'][1]")
-                menu_button = response_card.locator('button[data-test-id="image-overflow-menu-button"]')
-                if menu_button.count() == 1 and menu_button.is_visible():
-                    menu_button.press("Enter", timeout=3000)
-                    download_option = page.get_by_role("menuitem", name=re.compile(r"^Download(?:\s.+)?$", re.I))
-                    download_option.wait_for(state="visible", timeout=2000)
-                    download_btn = download_option
-                    activate_with_keyboard = True
-            except Exception as menu_exc:
-                logger.debug("[GEMINI_IMAGES][IMAGE_MENU] Download action unavailable: {}", type(menu_exc).__name__)
-
         if download_btn is not None and page is not None and hasattr(page, "expect_download"):
             try:
                 logger.info("[GEMINI_IMAGES][DOWNLOAD] Found download button. Triggering native expect_download...")
                 with page.expect_download(timeout=15000) as dl_info:
-                    if activate_with_keyboard:
-                        download_btn.press("Enter", timeout=5000)
-                    else:
-                        download_btn.click(timeout=5000)
+                    download_btn.click(timeout=5000)
                 dl = dl_info.value
 
                 # Check Playwright download failure
