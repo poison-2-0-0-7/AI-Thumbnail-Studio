@@ -1038,7 +1038,31 @@ class P5CreativeRecreationEngine:
                         attempt_kwargs["run_id"] = eff_run_id
                 except (TypeError, ValueError):
                     pass
+            from modules.generation_canary_policy import is_canary_mode_active
+
+            recovery = {}
+            supports_recovery = "browser_recovery" in inspect.signature(_run_gemini_generation_attempt).parameters
+            if supports_recovery:
+                attempt_kwargs["browser_recovery"] = recovery
             gen_ok, saved_path, status_msg, is_recoverable = _run_gemini_generation_attempt(**attempt_kwargs)
+            if not gen_ok and recovery.get("closed") and not is_canary_mode_active():
+                record = ledger.load()
+                resume_chat = recovery.get("chat")
+                confirmed_submission = (
+                    resume_chat
+                    and record.state != SubmissionState.SUBMISSION_INTENT
+                    and record.submission_timestamp
+                    and record.intent_timestamp
+                    and record.submission_timestamp >= record.intent_timestamp
+                    and record.account_id == eff_acc
+                )
+                if not record.is_policy_blocked and (record.state == SubmissionState.READY or confirmed_submission):
+                    logger.info("[P5_ENGINE][{}] Reopening Chrome once for the same creator.", clean_vid)
+                    attempt_kwargs.update(
+                        attempt=2, total_attempts=2,
+                        browser_recovery={"resume_chat": resume_chat if record.state != SubmissionState.READY else None},
+                    )
+                    gen_ok, saved_path, status_msg, is_recoverable = _run_gemini_generation_attempt(**attempt_kwargs)
         except Exception as exc:
             gen_ok = False
             saved_path = None

@@ -268,6 +268,7 @@ def launch_module0b_prospecting_session(
                 headless=headless,
                 channel="chrome",
                 args=launch_args,
+                chromium_sandbox=True,
                 viewport={"width": 1440, "height": 900},
             )
         except Exception as exc:
@@ -281,6 +282,7 @@ def launch_module0b_prospecting_session(
                     headless=headless,
                     channel="chrome",
                     args=launch_args,
+                    chromium_sandbox=True,
                     viewport={"width": 1440, "height": 900},
                 )
             except Exception as exc2:
@@ -289,6 +291,7 @@ def launch_module0b_prospecting_session(
                     user_data_dir=str(profile_dir),
                     headless=headless,
                     args=launch_args,
+                    chromium_sandbox=True,
                     viewport={"width": 1440, "height": 900},
                 )
 

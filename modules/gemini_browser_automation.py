@@ -29,6 +29,7 @@ import datetime
 import hashlib
 import inspect
 import os
+import re
 import sys
 import threading
 import time
@@ -3704,6 +3705,54 @@ def _maximize_and_minimize_generation_window(context: Any, page: Any, *, minimiz
                 logger.debug(f"[GEMINI_WINDOW] CDP detach note: {exc}")
 
 
+def _gemini_conversation_url(url: str) -> Optional[str]:
+    match = re.fullmatch(r"https://gemini\.google\.com/app/[a-f0-9]{8,64}", str(url).split("?", 1)[0])
+    return match.group(0) if match else None
+
+
+def _recover_gemini_conversation(
+    page, thumbnail_path, output_image_path, video_id, account_id, timeout,
+):
+    """Resume the confirmed chat without sending another prompt."""
+    from modules.gemini_images_automation import (
+        GeminiImagesStatus,
+        MASTER_PROMPT_HASH,
+        download_and_validate_generated_image,
+        wait_for_gemini_images_generation,
+    )
+    from modules.gemini_submission_ledger import get_submission_ledger, verify_artifact_identity
+
+    ledger = get_submission_ledger(video_id, output_image_path.parent)
+    record = ledger.load()
+    thumbnail_hash = hashlib.sha256(thumbnail_path.read_bytes()).hexdigest()
+    identity_ok, reason = verify_artifact_identity(record, video_id, thumbnail_hash, MASTER_PROMPT_HASH)
+    if not identity_ok or record.account_id != account_id or not record.submission_timestamp:
+        return False, None, f"Browser reopened but the existing request could not be verified: {reason}", False
+
+    # Confirm that this thread contains the original attachment before touching its image.
+    page.get_by_role("button", name=f"View image {thumbnail_path.name}", exact=True).wait_for(
+        state="visible", timeout=15000,
+    )
+    status, locator, message, completed_at = wait_for_gemini_images_generation(
+        page, video_id=video_id, timeout_seconds=timeout, original_url=page.url,
+    )
+    if status in (GeminiImagesStatus.POLICY_BLOCKED_PUBLIC_FIGURE, GeminiImagesStatus.PUBLIC_FIGURE_REFUSAL):
+        ledger.record_policy_blocked_public_figure(message, raw_response=message, evidence=message)
+    if status != GeminiImagesStatus.GENERATION_SUCCESS:
+        return False, None, message, False
+
+    ledger.record_generation_completed(completed_at)
+    ok, saved, message, _, _ = download_and_validate_generated_image(
+        page, locator, output_image_path, video_id, account_id, ledger, thumbnail_hash, MASTER_PROMPT_HASH,
+    )
+    if ok and saved is not None:
+        ledger.record_downloaded(saved, hashlib.sha256(saved.read_bytes()).hexdigest())
+        ledger.record_recovery_attempt("REOPEN_GEMINI_CONVERSATION", True, "Reopened confirmed chat after Chrome closed.")
+    else:
+        ledger.record_review_required(message)
+    return ok, saved, message, False
+
+
 def _run_gemini_generation_attempt(
     thumbnail_path: Path,
     prompt_text: str,
@@ -3728,6 +3777,7 @@ def _run_gemini_generation_attempt(
     require_neon_selected: bool = True,
     require_attachment_ready: bool = True,
     run_id: Optional[str] = None,
+    browser_recovery: Optional[Dict[str, Any]] = None,
 ) -> Tuple[bool, Optional[Path], str, bool]:
     """
     Execute a single Gemini Web App generation attempt.
@@ -3777,6 +3827,24 @@ def _run_gemini_generation_attempt(
     page = None
     inspection_result = "ERROR"
     clean_up_thread = False
+    input_guard = None
+    closed = False
+    confirmed_chat = None
+
+    def mark_closed(_):
+        nonlocal closed
+        closed = True
+
+    def capture_chat_url(frame):
+        nonlocal confirmed_chat
+        if frame == page.main_frame:
+            confirmed_chat = _gemini_conversation_url(frame.url)
+
+    def on_dispatch_confirmed():
+        nonlocal confirmed_chat
+        confirmed_chat = _gemini_conversation_url(page.url) or confirmed_chat
+        if defer_minimize:
+            _maximize_and_minimize_generation_window(context, page)
 
     with sync_playwright() as p:
         try:
@@ -3829,10 +3897,22 @@ def _run_gemini_generation_attempt(
             GLOBAL_TIMING_RECORDER.record_event("persistent_profile_connected")
             page = context.pages[0] if context.pages else context.new_page()
             GLOBAL_TIMING_RECORDER.record_event("browser_ready")
+            if browser_recovery is not None:
+                page.on("close", mark_closed)
+                context.on("close", mark_closed)
+                page.on("framenavigated", capture_chat_url)
+                if not headless and sys.platform == "win32":
+                    from modules.gemini_operator_input import GeminiOperatorInputGuard
+
+                    input_guard = GeminiOperatorInputGuard(p.pid for p in get_profile_processes(browser_profile_dir))
+                    if not input_guard.start():
+                        return False, None, "Could not enable scroll-only mode for the Gemini window.", False
+                    logger.info("[GEMINI_INPUT][{}] Scroll-only inspection enabled.", video_id)
 
             logger.info("[TAI][GEMINI] Opening {url}", url=GEMINI_WEB_URL)
             GLOBAL_TIMING_RECORDER.record_event("navigation_start")
-            page.goto(GEMINI_WEB_URL, timeout=60000, wait_until="domcontentloaded")
+            resume_chat = (browser_recovery or {}).get("resume_chat")
+            page.goto(resume_chat or GEMINI_WEB_URL, timeout=60000, wait_until="domcontentloaded")
             GLOBAL_TIMING_RECORDER.record_event("gemini_url_loaded")
             time.sleep(3.0)
             GLOBAL_TIMING_RECORDER.record_event("page_usable")
@@ -3858,6 +3938,15 @@ def _run_gemini_generation_attempt(
                 else:
                     _maximize_and_minimize_generation_window(context, page)
 
+            if resume_chat:
+                if _gemini_conversation_url(page.url) != resume_chat:
+                    return False, None, "Gemini redirected away from the existing conversation.", False
+                result = _recover_gemini_conversation(
+                    page, thumbnail_path, output_image_path, video_id, account_id, generation_timeout_seconds,
+                )
+                inspection_result = "RECOVERED" if result[0] else "RECOVERY_FAILED"
+                return result
+
             # Route through the dedicated Gemini Images engine when P5 is active.
             if use_images_engine:
                 from modules.gemini_images_automation import run_gemini_images_generation
@@ -3882,9 +3971,7 @@ def _run_gemini_generation_attempt(
                     require_neon_selected=bool(require_neon_selected),
                     require_attachment_ready=bool(require_attachment_ready),
                     run_id=run_id,
-                    on_dispatch_confirmed=(
-                        lambda: _maximize_and_minimize_generation_window(context, page)
-                    ) if defer_minimize else None,
+                    on_dispatch_confirmed=on_dispatch_confirmed if defer_minimize else None,
                 )
                 inspection_result = images_res.status.value
                 if not images_res.success:
@@ -4000,16 +4087,19 @@ def _run_gemini_generation_attempt(
                 tot=total_attempts,
                 exc=exc,
             )
-            if context and context.pages:
-                try:
+            try:
+                if context and context.pages:
                     stage_tag = "unhandled_exception" if attempt == 1 else f"unhandled_exception_attempt_{attempt}"
                     capture_debug_snapshot(context.pages[0], video_id, stage_tag, debug_dir)
-                except Exception:
-                    pass
+            except Exception:
+                pass
             inspection_result = "UNHANDLED_EXCEPTION"
             return False, None, f"Automation error: {exc}", True
 
         finally:
+            if browser_recovery is not None and (closed or (page is not None and page.is_closed() is True)):
+                last_chat = _gemini_conversation_url(page.url) if page is not None else None
+                browser_recovery.update(closed=True, chat=last_chat or confirmed_chat)
             try:
                 try:
                     if not headless and page is not None and page.is_closed() is not True:
@@ -4029,6 +4119,8 @@ def _run_gemini_generation_attempt(
                         owner_token=owner_token,
                     )
             finally:
+                if input_guard is not None:
+                    input_guard.close()
                 _release_exclusive_profile_session(browser_profile_dir, owner_token)
 
 

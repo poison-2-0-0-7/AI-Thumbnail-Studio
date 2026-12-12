@@ -547,7 +547,8 @@
     // Reject topbar, masthead, guide, popups, headers, comments
     const forbidden = cardElem.closest(
       "#masthead, ytd-masthead, #guide, ytd-guide-renderer, ytd-mini-guide-renderer, " +
-      "#header, ytd-topbar-logo-renderer, ytd-popup-container, #comments, ytd-comments"
+      "#header, ytd-topbar-logo-renderer, ytd-popup-container, #comments, ytd-comments, " +
+      "ytd-ad-slot-renderer, ytd-promoted-video-renderer, ytd-in-feed-ad-layout-renderer, ytd-display-ad-renderer"
     );
     if (forbidden) return true;
 
@@ -784,7 +785,11 @@
   }
 
   function updateOverlayPositions() {
-    for (const [videoId, rec] of window.__taiOverlaysByVideoId.entries()) {
+    const positions = new Set();
+    const overlays = [...window.__taiOverlaysByVideoId.values()];
+    const selected = window.__taiSelectedVideoIds;
+    overlays.sort((a, b) => Number(selected.has(b.videoId)) - Number(selected.has(a.videoId)));
+    for (const rec of overlays) {
       const btn = rec ? rec.button : null;
       const targetEl = rec ? rec.targetEl : null;
       const card = rec ? rec.card : null;
@@ -819,10 +824,15 @@
         continue;
       }
 
-      showButton(btn);
-
       const topPos = Math.round(bTop + 12);
       const leftPos = Math.round(bLeft + 12);
+      const position = `${topPos}:${leftPos}`;
+      if (positions.has(position)) {
+        hideButton(btn);
+        continue;
+      }
+      positions.add(position);
+      showButton(btn);
 
       btn.style.setProperty("top", `${topPos}px`, "important");
       btn.style.setProperty("left", `${leftPos}px`, "important");
@@ -869,24 +879,20 @@
 
       if (!scannedMap.has(meta.video_id)) {
         const targetEl = card.querySelector("#thumbnail, ytd-thumbnail, .ytd-thumbnail, yt-image, #media") || card;
-        scannedMap.set(meta.video_id, { card, targetEl, meta });
+        // Nested renderers can describe the same thumbnail with different metadata.
+        const anchor = targetEl.closest("a[href]") || targetEl.querySelector("a[href*='watch?v=']");
+        const associatedVideo = anchor?.getAttribute("href")?.match(/[?&]v=([A-Za-z0-9_-]{11})/)?.[1];
+        if (!associatedVideo || associatedVideo === meta.video_id) {
+          scannedMap.set(meta.video_id, { card, targetEl, meta });
+        }
       }
     });
 
-    // Clean up stale overlay records for cards no longer in DOM or hidden
+    // YouTube can reuse a renderer for a different video without detaching it.
     for (const [videoId, rec] of window.__taiOverlaysByVideoId.entries()) {
       if (!scannedMap.has(videoId)) {
-        try {
-          if (rec && rec.card) {
-            const isDetached = !document.body.contains(rec.card);
-            const isHidden = !isDetached && window.getComputedStyle(rec.card).display === "none";
-            if (isDetached || isHidden) {
-              hideButton(rec.button, "stale_cleanup");
-            }
-          }
-        } catch (e) {
-          console.error("[TAI 0B] Cleanup error:", e);
-        }
+        rec?.button?.remove();
+        window.__taiOverlaysByVideoId.delete(videoId);
       }
     }
 
