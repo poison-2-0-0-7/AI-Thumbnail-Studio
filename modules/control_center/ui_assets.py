@@ -3903,24 +3903,13 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
                 Standard Production: Genuine hidden execution off-screen (-32000,-32000) with 50ms Win32 focus protection guardian. Zero focus theft.
               </div>
             </div>
-
-            <!-- Mode Option 3: GENERATION_ONLY_CANARY -->
-            <div id="new-run-card-canary" class="generation-mode-card" style="padding: 14px; border: 2px solid var(--border-subtle); border-radius: 8px; cursor: pointer; transition: all 0.2s ease; background: var(--bg-surface);" onclick="selectModalMode('GENERATION_ONLY_CANARY')">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                <span style="font-weight: 700; color: var(--text-main); font-size: 13px;">🧪 GENERATION CANARY</span>
-                <span id="new-run-badge-canary" class="badge" style="font-size: 10px; background: var(--bg-card); color: var(--text-dim); padding: 2px 6px; border-radius: 4px;">SELECT</span>
-              </div>
-              <div style="font-size: 11.5px; color: var(--text-muted); line-height: 1.4;">
-                Supervised Isolated Canary: Gemini thumbnail generation only. Zero Titan IMAP/SMTP drafts, zero email sending, zero OIS mutation, zero retries.
-              </div>
-            </div>
           </div>
           <div id="modal-step-1-alert" style="font-size: 12px; color: var(--accent-amber); margin-bottom: 18px; display: flex; align-items: center; gap: 8px; background: rgba(245, 158, 11, 0.08); padding: 8px 12px; border-radius: 6px; border: 1px solid rgba(245, 158, 11, 0.25);">
             <span>⚠️</span> <span id="modal-step-1-alert-text">Please choose an execution mode before continuing.</span>
           </div>
           <div style="display: flex; justify-content: flex-end; gap: 10px;">
             <button class="btn btn-outline" id="btn-modal-cancel-step1" onclick="closeStartPipelineDialog()">Cancel</button>
-            <button class="btn btn-emerald" id="btn-modal-step1-continue" disabled onclick="goToModalStep(_modalSelectedMode === 'GENERATION_ONLY_CANARY' ? 3 : 2)">Continue ▶</button>
+            <button class="btn btn-emerald" id="btn-modal-step1-continue" disabled onclick="goToModalStep(2)">Continue ▶</button>
           </div>
         </div>
 
@@ -3980,7 +3969,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
             <span id="new-run-alert-text"></span>
           </div>
           <div style="display: flex; justify-content: space-between;">
-            <button class="btn btn-outline" id="btn-modal-step3-back" onclick="goToModalStep(_modalSelectedMode === 'GENERATION_ONLY_CANARY' ? 1 : 2)">◀ Back</button>
+            <button class="btn btn-outline" id="btn-modal-step3-back" onclick="goToModalStep(2)">◀ Back</button>
             <div style="display: flex; gap: 10px;">
               <button class="btn btn-outline" id="btn-modal-cancel" onclick="closeStartPipelineDialog()">Cancel</button>
               <button class="btn btn-emerald" id="btn-confirm-new-run" onclick="confirmStartPipelineRun()">🚀 START RUN</button>
@@ -4628,7 +4617,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       }
 
       // Pre-select current pre-run mode if already chosen explicitly; otherwise require explicit selection
-      const preselected = (currentGenerationMode && ['VISIBLE_DESKTOP', 'BACKGROUND', 'GENERATION_ONLY_CANARY'].includes(currentGenerationMode))
+      const preselected = (currentGenerationMode && ['VISIBLE_DESKTOP', 'BACKGROUND'].includes(currentGenerationMode))
         ? currentGenerationMode
         : null;
       _modalSelectedMode = preselected;
@@ -4690,11 +4679,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
         showToast('Please select an execution mode first.', 'warning');
         return;
       }
-      if (step === 2 && _modalSelectedMode === 'GENERATION_ONLY_CANARY') {
-        step = 3;
-      }
-      const isCanarySel = (_modalSelectedMode === 'GENERATION_ONLY_CANARY');
-      if (step === 3 && (!_modalSelectedMode || (!isCanarySel && (!_modalSelectedSender || _modalSenderVerificationState !== 'VERIFIED' || !_modalSenderVerified)))) {
+      if (step === 3 && (!_modalSelectedMode || !_modalSelectedSender || _modalSenderVerificationState !== 'VERIFIED' || !_modalSenderVerified)) {
         showToast('Please select and verify a Titan Mail sender first.', 'warning');
         return;
       }
@@ -4744,6 +4729,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
     }
 
     async function selectModalMode(mode) {
+      if (!['VISIBLE_DESKTOP', 'BACKGROUND'].includes(mode)) return;
       if (['STARTING', 'RUNNING', 'PAUSED'].includes(_pipelineRunState)) return;
       _modalSelectedMode = mode;
       renderModalModeCards();
@@ -4762,21 +4748,11 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       if (_modalSelectedMode) {
         if (btnCont) btnCont.disabled = false;
         if (alertElem) {
-          alertElem.style.background = _modalSelectedMode === 'GENERATION_ONLY_CANARY'
-            ? 'rgba(56, 189, 248, 0.08)'
-            : 'rgba(16, 185, 129, 0.08)';
-          alertElem.style.borderColor = _modalSelectedMode === 'GENERATION_ONLY_CANARY'
-            ? 'rgba(56, 189, 248, 0.25)'
-            : 'rgba(16, 185, 129, 0.25)';
-          alertElem.style.color = _modalSelectedMode === 'GENERATION_ONLY_CANARY'
-            ? 'var(--accent-cyan)'
-            : 'var(--accent-emerald)';
+          alertElem.style.background = 'rgba(16, 185, 129, 0.08)';
+          alertElem.style.borderColor = 'rgba(16, 185, 129, 0.25)';
+          alertElem.style.color = 'var(--accent-emerald)';
         }
-        const modeLabel = _modalSelectedMode === 'VISIBLE_DESKTOP'
-          ? 'Visible Desktop (Default Desktop — STANDARD_PRODUCTION)'
-          : (_modalSelectedMode === 'GENERATION_ONLY_CANARY'
-            ? 'Generation-Only Canary (Isolated — Zero Titan / Email / OIS / Retries)'
-            : 'Background (Off-Screen — STANDARD_PRODUCTION)');
+        const modeLabel = _modalSelectedMode === 'VISIBLE_DESKTOP' ? 'Visible Desktop' : 'Background';
         if (alertText) alertText.textContent = `Selected: ${modeLabel}. Click Continue.`;
       } else {
         if (btnCont) btnCont.disabled = true;
@@ -4794,8 +4770,6 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       const badgeVis = document.getElementById('new-run-badge-visible');
       const cardBg = document.getElementById('new-run-card-background');
       const badgeBg = document.getElementById('new-run-badge-background');
-      const cardCanary = document.getElementById('new-run-card-canary');
-      const badgeCanary = document.getElementById('new-run-badge-canary');
 
       if (cardVis) {
         if (_modalSelectedMode === 'VISIBLE_DESKTOP') {
@@ -4837,25 +4811,6 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
         }
       }
 
-      if (cardCanary) {
-        if (_modalSelectedMode === 'GENERATION_ONLY_CANARY') {
-          cardCanary.style.borderColor = 'var(--accent-cyan)';
-          cardCanary.style.background = 'rgba(56, 189, 248, 0.08)';
-          if (badgeCanary) {
-            badgeCanary.textContent = 'SELECTED';
-            badgeCanary.style.background = 'var(--accent-cyan)';
-            badgeCanary.style.color = '#000';
-          }
-        } else {
-          cardCanary.style.borderColor = 'var(--border-subtle)';
-          cardCanary.style.background = 'var(--bg-surface)';
-          if (badgeCanary) {
-            badgeCanary.textContent = 'SELECT';
-            badgeCanary.style.background = 'var(--bg-card)';
-            badgeCanary.style.color = 'var(--text-dim)';
-          }
-        }
-      }
     }
 
     let _modalSenderVerificationState = 'IDLE'; // 'IDLE', 'VERIFYING', 'VERIFIED', 'FAILED'
@@ -5018,23 +4973,15 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       const outreachPolicyElem = document.getElementById('modal-confirm-outreach-policy');
       const nextActionElem = document.getElementById('modal-confirm-next-action');
       const confirmBtn = document.getElementById('btn-confirm-new-run');
-      const isCanarySel = (_modalSelectedMode === 'GENERATION_ONLY_CANARY');
-
       if (modeElem) {
         modeElem.textContent = _modalSelectedMode === 'VISIBLE_DESKTOP'
-          ? '🖥️ VISIBLE DESKTOP (Default Desktop)'
-          : (isCanarySel ? '🧪 GENERATION_ONLY_CANARY (Supervised Isolated)' : '🛡️ BACKGROUND (Off-Screen)');
+          ? 'Visible Desktop'
+          : 'Background';
       }
-      if (senderElem) senderElem.textContent = isCanarySel ? 'PROHIBITED_CANARY_MODE (Not Used)' : (_modalSelectedSender || 'Not Selected');
-      if (outreachPolicyElem) {
-        outreachPolicyElem.textContent = isCanarySel
-          ? 'Prohibited (Zero Titan / Email / OIS / Auto-Retry)'
-          : 'Drafts Only (Zero Automatic Emails)';
-      }
+      if (senderElem) senderElem.textContent = _modalSelectedSender || 'Not Selected';
+      if (outreachPolicyElem) outreachPolicyElem.textContent = 'Drafts Only (Zero Automatic Emails)';
       if (nextActionElem) {
-        nextActionElem.textContent = isCanarySel
-          ? 'Isolated Generation-Only Canary Run (No Email Research / No Titan Drafts / No OIS Mutation)'
-          : 'Launch Module 0B ➔ Creator Selection ➔ Email Research ➔ Generation ➔ Titan Draft Creation';
+        nextActionElem.textContent = 'Launch Module 0B ➔ Creator Selection ➔ Email Research ➔ Generation ➔ Titan Draft Creation';
       }
 
       const healthy = _cachedReadinessData ? (_cachedReadinessData.eligible_gemini_count ?? _cachedReadinessData.healthy_gemini_count ?? 0) : 0;
@@ -5047,7 +4994,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       }
 
       if (confirmBtn) {
-        confirmBtn.disabled = !(_modalSelectedMode && (isCanarySel || (_modalSelectedSender && _modalSenderVerificationState === 'VERIFIED' && _modalSenderVerified)));
+        confirmBtn.disabled = !(_modalSelectedMode && _modalSelectedSender && _modalSenderVerificationState === 'VERIFIED' && _modalSenderVerified);
       }
     }
 
@@ -5147,11 +5094,10 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       const alertElem = document.getElementById('new-run-selection-alert');
       const alertText = document.getElementById('new-run-alert-text');
       const confirmBtn = document.getElementById('btn-confirm-new-run');
-      const isCanarySel = (_modalSelectedMode === 'GENERATION_ONLY_CANARY');
 
       const accounts = _cachedTitanAccounts || [];
-      if (!isCanarySel && accounts.length === 0) {
-        if (alertText) alertText.textContent = 'No eligible Titan Mail sender accounts configured. Please configure an account in Settings or choose Generation-Only Canary.';
+      if (accounts.length === 0) {
+        if (alertText) alertText.textContent = 'No eligible Titan Mail sender accounts configured. Please configure a sender in Titan Email Configuration.';
         if (confirmBtn) {
           confirmBtn.disabled = true;
           confirmBtn.style.opacity = '0.6';
@@ -5160,7 +5106,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
         return;
       }
 
-      if (!_modalSelectedMode || (!isCanarySel && (!_modalSelectedSender || _modalSenderVerificationState !== 'VERIFIED' || !_modalSenderVerified))) {
+      if (!_modalSelectedMode || !_modalSelectedSender || _modalSenderVerificationState !== 'VERIFIED' || !_modalSenderVerified) {
         if (confirmBtn) {
           confirmBtn.disabled = true;
           confirmBtn.style.opacity = '0.6';
@@ -5177,9 +5123,8 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
 
     async function confirmStartPipelineRun() {
       if (_startNewRunInFlight) return; // Prevent duplicate runs from double-clicking
-      const isCanarySel = (_modalSelectedMode === 'GENERATION_ONLY_CANARY');
-      if (!_modalSelectedMode || (!isCanarySel && (!_modalSelectedSender || _modalSenderVerificationState !== 'VERIFIED' || !_modalSenderVerified))) {
-        showToast('Please select execution mode' + (isCanarySel ? '.' : ' and a verified Titan Mail sender.'), 'error');
+      if (!_modalSelectedMode || !_modalSelectedSender || _modalSenderVerificationState !== 'VERIFIED' || !_modalSenderVerified) {
+        showToast('Please select an execution mode and a verified Titan Mail sender.', 'error');
         return;
       }
 
@@ -5205,17 +5150,15 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
           return;
         }
 
-        const startPayload = isCanarySel
-          ? { mode: _modalSelectedMode }
-          : { mode: _modalSelectedMode, titan_sender: _modalSelectedSender };
+        const startPayload = { mode: _modalSelectedMode, titan_sender: _modalSelectedSender };
         const res = await postJSON('/api/pipeline/start-new-run', startPayload);
 
         if (confirmBtn) setButtonLoading(confirmBtn, false);
 
         if (res && res.success) {
           closeStartPipelineDialog();
-          currentGenerationMode = res.generation_mode || res.mode || _modalSelectedMode;
-          currentTitanSender = isCanarySel ? 'PROHIBITED_CANARY_MODE' : (res.titan_sender || _modalSelectedSender);
+          currentGenerationMode = res.generation_mode || res.mode || startPayload.mode;
+          currentTitanSender = res.titan_sender || startPayload.titan_sender;
           updateGenerationModeUI(currentGenerationMode, true);
           showToast(`Pipeline run initialized (${res.run_id || ''}) in ${currentGenerationMode} mode.`, 'info');
 
@@ -5238,14 +5181,9 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
           if (startSenderElem) startSenderElem.textContent = currentTitanSender;
 
           await syncGlobalStatus();
-          if (isCanarySel) {
-            switchTab('generation');
-          } else {
-            switchTab('creators');
-            await loadCreators();
-            // Auto-trigger Module 0B launch on run start (standard production only)
-            await startProspecting();
-          }
+          switchTab('creators');
+          await loadCreators();
+          await startProspecting();
         } else {
           const failMsg = res ? (res.error || res.message) : 'Readiness check failed';
           const alertElem = document.getElementById('new-run-selection-alert');
