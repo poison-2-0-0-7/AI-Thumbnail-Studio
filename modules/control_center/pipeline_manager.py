@@ -5683,6 +5683,8 @@ class PipelineManager:
         st = str(status_val or "").upper()
         fs = str(failure_stage or "").upper()
 
+        if "GEMINI_ACCOUNT_WAIT_TIMEOUT" in up:
+            return "GEMINI_ACCOUNT_WAIT_TIMEOUT"
         if "TRANSIENT_SERVICE_ERROR" in up or "SEEM TO BE ENCOUNTERING AN ERROR" in up or "TRANSIENT_TECHNICAL_ERROR" in up:
             if "PROMPT_SUBMISSION_FAILED" in up:
                 return "TRANSIENT_SERVICE_ERROR / PROMPT_SUBMISSION_FAILED"
@@ -5774,6 +5776,7 @@ class PipelineManager:
 
         if err_cls in (
             "CAPABILITY_PREFLIGHT_FAILED",
+            "GEMINI_ACCOUNT_WAIT_TIMEOUT",
             "AUTH_REQUIRED",
             "ATTACHMENT_DROPPED",
             "SUBMISSION_NOT_DISPATCHED",

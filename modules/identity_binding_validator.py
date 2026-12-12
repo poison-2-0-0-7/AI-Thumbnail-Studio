@@ -389,8 +389,22 @@ def validate_identity_binding(
 
     # 4. Video Title Cross-Validation (case & whitespace normalized, preserving punctuation & Unicode)
     if cand.video_title:
-        from modules.title_context_assembler import titles_match_normalized
-        title_ok = titles_match_normalized(cand.video_title, auth_meta.title)
+        from modules.title_context_assembler import matches_localized_title_suffix, titles_match_normalized
+        verified_channel = (
+            bool(cand.channel_id and auth_meta.channel_id)
+            or (
+                bool(extracted_handle and extracted_handle.startswith("@"))
+                and normalize_string_for_identity(extracted_handle) == normalize_string_for_identity(auth_meta.uploader_id)
+            )
+            or (
+                bool(cand.creator_name and auth_meta.uploader)
+                and normalize_string_for_identity(cand.creator_name) not in ("unknown", "none", "null", "")
+                and normalize_string_for_identity(cand.creator_name) == normalize_string_for_identity(auth_meta.uploader)
+            )
+        )
+        title_ok = titles_match_normalized(cand.video_title, auth_meta.title) or (
+            verified_channel and matches_localized_title_suffix(cand.video_title, auth_meta.title)
+        )
         matched_ab = False
         if not title_ok and auth_meta.alternate_titles:
             matched_ab = any(titles_match_normalized(cand.video_title, alt) for alt in auth_meta.alternate_titles)

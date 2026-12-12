@@ -58,6 +58,7 @@ from modules.config import (
     DEFAULT_BROWSER_PROFILE_DIR,
     DEFAULT_GEMINI_DEBUG_DIR,
     DEFAULT_GENERATED_THUMBNAIL_DIR,
+    GEMINI_ACTIVE_GENERATION_GRACE_SECONDS,
     GEMINI_GENERATION_TIMEOUT_SECONDS,
     GEMINI_MINIMIZE_WINDOW,
     PROJECT_ROOT,
@@ -1582,6 +1583,34 @@ def _verify_element_hit_target_clear(
         pass
 
     return True, "Hit-test non-DOM / delegated to Playwright actionability check"
+
+
+def _app_images_tool_active(page: Any) -> bool:
+    return (
+        normalize_url_path(str(page.url)) == "https://gemini.google.com/app"
+        and page.get_by_role("button", name="Deselect Create images", exact=True).is_visible()
+    )
+
+
+def open_gemini_app_images_tool(page: Any, timeout_seconds: float) -> Tuple[bool, str]:
+    """Enable the Images tool on the standard chat composer before uploading."""
+    timeout_ms = int(max(0.5, timeout_seconds) * 1000)
+    try:
+        if normalize_url_path(str(page.url)) != "https://gemini.google.com/app":
+            page.goto("https://gemini.google.com/app", timeout=timeout_ms, wait_until="domcontentloaded")
+        if not _app_images_tool_active(page):
+            page.get_by_role(
+                "button", name="Open input menu to select tools and upload types", exact=True,
+            ).click(timeout=timeout_ms)
+            page.get_by_text("Create images", exact=True).click(timeout=timeout_ms)
+            page.get_by_role("button", name="Deselect Create images", exact=True).wait_for(
+                state="visible", timeout=timeout_ms,
+            )
+        if _app_images_tool_active(page):
+            return True, "Create images is active in the Gemini chat composer."
+    except Exception as exc:
+        logger.debug("[GEMINI_IMAGES][APP_TOOL] Tool unavailable: {}", type(exc).__name__)
+    return False, "GEMINI_UI_UNAVAILABLE: Could not verify Create images in the Gemini chat composer."
 
 
 def navigate_to_gemini_images(page: Any, timeout_seconds: float = 30.0) -> Tuple[bool, str]:
@@ -4701,6 +4730,7 @@ def submit_single_generation_request(
     qa_dir: Optional[Union[str, Path]] = None,
     require_attachment: bool = False,
     expected_prompt: Optional[str] = None,
+    require_app_images_tool: bool = False,
     outcome_evidence: Optional[Dict[str, Any]] = None,
 ) -> Tuple[bool, str, str]:
     """
@@ -4761,6 +4791,9 @@ def submit_single_generation_request(
             logger.error(f"[GEMINI_IMAGES][PRE_SUBMIT_ATTACHMENT_GUARD][{video_id}] {comp_reason}")
             return False, comp_reason, ""
         composer_ready_before_send = bool(comp_ok and comp_dom.get("domEvaluated"))
+
+    if require_app_images_tool and not _app_images_tool_active(page):
+        return False, "PROMPT_SUBMISSION_FAILED: Create images is no longer active in the Gemini chat composer.", ""
 
     # Observe transport metadata only while deciding whether Send dispatched.
     responses: List[Tuple[str, int]] = []
@@ -4983,6 +5016,7 @@ def wait_for_gemini_images_generation(
     original_url: Optional[str] = None,
     dispatch_grace_seconds: float = 10.0,
     poll_interval: float = 2.0,
+    active_generation_grace: float = 0.0,
 ) -> Tuple[GeminiImagesStatus, Optional[Any], str, str]:
     """
     Waits until Gemini definitively finishes generating.
@@ -4996,13 +5030,15 @@ def wait_for_gemini_images_generation(
     Returns:
         (status, image_element, status_message, completion_timestamp)
     """
-    t_start = time.time()
+    t_start = time.monotonic()
+    deadline = t_start + timeout_seconds
+    extended = False
     logger.info(
         f"[GEMINI_IMAGES][WAIT][{video_id}] Awaiting generation completion "
         f"(max_timeout={timeout_seconds}s, zero retries)..."
     )
 
-    while time.time() - t_start < timeout_seconds:
+    while time.monotonic() < deadline:
         # 1. Check if browser page crashed or closed
         if page is None or (hasattr(page, "is_closed") and callable(page.is_closed) and page.is_closed() is True):
             ts = datetime.datetime.now(datetime.timezone.utc).isoformat()
@@ -5181,7 +5217,7 @@ def wait_for_gemini_images_generation(
             # Let DOM settle for 1 second to ensure complete render
             time.sleep(1.0)
             comp_ts = datetime.datetime.now(datetime.timezone.utc).isoformat()
-            dur = time.time() - t_start
+            dur = time.monotonic() - t_start
             logger.info(
                 f"[GEMINI_IMAGES][SUCCESS][{video_id}] Generation completed successfully "
                 f"in {dur:.2f}s at {comp_ts}. Card and controls confirmed."
@@ -5189,7 +5225,7 @@ def wait_for_gemini_images_generation(
             return GeminiImagesStatus.GENERATION_SUCCESS, found_image_loc, "Generation successful: image card and controls detected", comp_ts
 
         # 5. Stage 4F/4H Defense-in-Depth: Fast-fail if generation was never dispatched, landed on idle page, or attachment dropped
-        elapsed = time.time() - t_start
+        elapsed = time.monotonic() - t_start
         if elapsed >= dispatch_grace_seconds:
             try:
                 cur_url = str(getattr(page, "url", "") or "")
@@ -5250,7 +5286,19 @@ def wait_for_gemini_images_generation(
             except Exception as disp_check_err:
                 logger.debug(f"[GEMINI_IMAGES][DISPATCH_CHECK_NOTE][{video_id}] {disp_check_err}")
 
-        time.sleep(poll_interval)
+        if (
+            active_generation_grace > 0
+            and not extended
+            and not card_ok
+            and time.monotonic() + poll_interval >= deadline
+            and is_genuine_conversation_route(normalize_url_path(str(getattr(page, "url", ""))))[0]
+            and _inspect_composer_dispatch_dom(page).get("stopGeneratingActive")
+        ):
+            deadline += active_generation_grace
+            extended = True
+            logger.info("[GEMINI_IMAGES][ACTIVE_GENERATION_GRACE] video={} seconds={}", video_id, active_generation_grace)
+
+        time.sleep(min(poll_interval, max(0.0, deadline - time.monotonic())))
 
     # Final check on timeout boundary
     card_ok, found_image_loc, found_dl_loc, card_meta = detect_gemini_image_card(page)
@@ -5260,7 +5308,7 @@ def wait_for_gemini_images_generation(
 
     # If loop ended, we timed out (genuine timeout)
     comp_ts = datetime.datetime.now(datetime.timezone.utc).isoformat()
-    err_msg = f"Generation timed out after {timeout_seconds} seconds"
+    err_msg = f"Generation timed out after {deadline - t_start:.1f} seconds"
     logger.error(f"[GEMINI_IMAGES][TIMEOUT][{video_id}] {err_msg}")
     return GeminiImagesStatus.GENERATION_TIMEOUT, None, err_msg, comp_ts
 
@@ -6339,10 +6387,30 @@ def run_gemini_images_generation(
             except Exception as app_exc:
                 logger.warning(f"[GEMINI_IMAGES][APP_MODE_NOTE][{video_id}] {app_exc}")
 
-        # STEP 1: Open Gemini Images (inside capability-inspection session)
-        s1_ok, s1_msg = navigate_to_gemini_images(page, timeout_seconds=login_timeout_seconds)
+        # Account 4 repeatedly returns from /image to an empty /app at Send.
+        # Use its verified chat Images control from the start, before filling the composer.
+        use_app_images_tool = is_real_dom and str(account_id).upper() == "ACCOUNT_4"
+        if use_app_images_tool:
+            s1_ok, s1_msg = open_gemini_app_images_tool(page, timeout_seconds=login_timeout_seconds)
+        else:
+            s1_ok, s1_msg = navigate_to_gemini_images(page, timeout_seconds=login_timeout_seconds)
+        res.metadata["gemini_images_entry"] = "chat_images_tool" if use_app_images_tool else "images_page"
+
+        def cool_down_rate_limited_account() -> None:
+            if account_session is not None:
+                account_session.router.mark_account_rate_limited(account_id, video_id)
+
+        def stop_if_rate_limited() -> bool:
+            if not _visible_gemini_rate_limit(page):
+                return False
+            cool_down_rate_limited_account()
+            res.status = GeminiImagesStatus.PROMPT_SUBMISSION_FAILED
+            res.status_message = "TRANSIENT_SERVICE_ERROR: GEMINI_RATE_LIMIT (Too many requests. Try again later.)"
+            res.is_error = True
+            return True
+
         if not s1_ok:
-            last_nav = get_last_navigation_readiness()
+            last_nav = None if use_app_images_tool else get_last_navigation_readiness()
             if last_nav is not None:
                 res.metadata["navigation_readiness"] = last_nav.to_dict()
             is_auth_fail = (
@@ -6664,6 +6732,9 @@ def run_gemini_images_generation(
             return res
         res.metadata["capability_status"] = "READY"
 
+        if stop_if_rate_limited():
+            return res
+
         # STEP 3: Upload Original Thumbnail
         s3_ok, s3_msg = upload_single_original_thumbnail(
             page=page,
@@ -6725,6 +6796,14 @@ def run_gemini_images_generation(
         except Exception as ss_exc:
             logger.debug(f"[GEMINI_IMAGES][EVIDENCE] Screenshot note: {ss_exc}")
 
+        if stop_if_rate_limited():
+            return res
+        if use_app_images_tool and not _app_images_tool_active(page):
+            res.status = GeminiImagesStatus.PROMPT_SUBMISSION_FAILED
+            res.status_message = "PROMPT_SUBMISSION_FAILED: Create images is no longer active in the Gemini chat composer."
+            res.is_error = True
+            return res
+
         # DURABLE WRITE-AHEAD: Record submission intent BEFORE clicking Generate
         try:
             prompt_hash = MASTER_PROMPT_HASH
@@ -6782,6 +6861,8 @@ def run_gemini_images_generation(
                     _sub_kwargs["require_attachment"] = True
                 if _sub_var_kw or "expected_prompt" in _sub_sig.parameters:
                     _sub_kwargs["expected_prompt"] = effective_prompt
+                if use_app_images_tool and "require_app_images_tool" in _sub_sig.parameters:
+                    _sub_kwargs["require_app_images_tool"] = True
                 if "outcome_evidence" in _sub_sig.parameters:
                     _sub_kwargs["outcome_evidence"] = dispatch_evidence
         except (TypeError, ValueError):
@@ -6789,6 +6870,8 @@ def run_gemini_images_generation(
         sub_ok, sub_msg, sub_ts = submit_single_generation_request(page, **_sub_kwargs)
         res.submission_timestamp = sub_ts
         if not sub_ok:
+            if "GEMINI_RATE_LIMIT" in sub_msg:
+                cool_down_rate_limited_account()
             if (
                 dispatch_evidence.get("composer_ready_before_send")
                 and dispatch_evidence.get("empty_composer_reset")
@@ -6824,16 +6907,23 @@ def run_gemini_images_generation(
         ledger.record_submitted(sub_ts)
 
         # PART 2 (Cont.): Wait for definitive generation completion
+        from modules.generation_canary_policy import is_canary_mode_active
+        wait_options = {}
+        if generation_timeout_seconds >= MAX_SUBMISSION_WAIT_SECONDS and not is_canary_mode_active():
+            wait_options["active_generation_grace"] = GEMINI_ACTIVE_GENERATION_GRACE_SECONDS
         gen_status, img_elem, gen_msg, gen_comp_ts = wait_for_gemini_images_generation(
             page=page,
             video_id=video_id,
             timeout_seconds=generation_timeout_seconds,
             original_url=page.url,
+            **wait_options,
         )
         res.generation_completion_timestamp = gen_comp_ts
         res.generation_duration_seconds = round(time.perf_counter() - t_start, 2)
         res.status = gen_status
         res.status_message = gen_msg
+        if "GEMINI_RATE_LIMIT" in gen_msg:
+            cool_down_rate_limited_account()
 
         # Capture post-generation screenshot evidence
         try:

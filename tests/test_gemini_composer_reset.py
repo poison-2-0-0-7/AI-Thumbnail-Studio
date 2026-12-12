@@ -124,3 +124,146 @@ def test_app_probe_waits_for_mode_picker_before_composer_mounts(monkeypatch):
 
     wait_for_picker.assert_called_once_with(page, images.QUALITY_TRIGGER_SELECTORS, timeout_seconds=3, poll_interval=0.15)
     page.content.assert_called_once_with()
+
+
+def test_chat_images_tool_is_activated_before_use():
+    active = False
+
+    def choose_images(**_):
+        nonlocal active
+        active = True
+
+    menu = Mock()
+    option = Mock()
+    option.click.side_effect = choose_images
+    chip = Mock()
+    chip.is_visible.side_effect = lambda: active
+    page = SimpleNamespace(
+        url="https://gemini.google.com/app",
+        get_by_role=lambda _, name, exact: chip if name == "Deselect Create images" else menu,
+        get_by_text=Mock(return_value=option),
+    )
+
+    ok, _ = images.open_gemini_app_images_tool(page, 1)
+    assert ok
+    menu.click.assert_called_once_with(timeout=1000)
+    option.click.assert_called_once_with(timeout=1000)
+    chip.wait_for.assert_called_once_with(state="visible", timeout=1000)
+
+
+def test_chat_images_tool_disappearing_prevents_send(monkeypatch):
+    send = Mock()
+    send.is_visible.return_value = True
+    page = SimpleNamespace(
+        url="https://gemini.google.com/app",
+        locator=lambda _: SimpleNamespace(first=send),
+        get_by_role=lambda *args, **kwargs: SimpleNamespace(is_visible=lambda: False),
+    )
+    monkeypatch.setattr(images, "_visible_gemini_rate_limit", lambda _: False)
+    monkeypatch.setattr(
+        "modules.generation_v2.submission_stagger.get_submission_stagger_gate",
+        lambda: SimpleNamespace(acquire_submission_slot=lambda **_: None),
+    )
+
+    ok, reason, timestamp = images.submit_single_generation_request(page, require_app_images_tool=True)
+
+    assert not ok
+    assert not timestamp
+    assert "Create images is no longer active" in reason
+    send.click.assert_not_called()
+
+
+def test_router_waits_for_rate_limit_cooldown_and_preserves_other_slots(tmp_path, monkeypatch):
+    monkeypatch.setattr(accounts, "recover_incomplete_release_transactions", Mock())
+    monkeypatch.setattr(accounts, "get_quarantined_accounts", dict)
+    monkeypatch.setattr(accounts, "_load_persisted_capability_states", dict)
+    monkeypatch.setattr(accounts, "_load_operator_release_metadata", lambda: (set(), {}, {}))
+    monkeypatch.setattr(accounts, "check_profile_google_auth_cookies", lambda _: (True, "fixture"))
+    monkeypatch.setattr(accounts, "is_account_quarantined", lambda _: (False, None))
+    now = 10.0
+
+    def wait(timeout):
+        nonlocal now
+        now += timeout
+
+    monkeypatch.setattr(accounts, "time", SimpleNamespace(monotonic=lambda: now))
+    router = accounts.GeminiAccountRouter(accounts=[
+        accounts.GeminiAccountConfig(account_id="ACCOUNT_1", profile_path=tmp_path / "first"),
+        accounts.GeminiAccountConfig(account_id="ACCOUNT_3", profile_path=tmp_path / "third"),
+    ])
+    monkeypatch.setattr(router._condition, "wait", wait)
+    router.mark_account_rate_limited("ACCOUNT_3", "job-a")
+    assert router.get_next_available_account(probe_health=False).account_id == "ACCOUNT_1"
+    with pytest.raises(TimeoutError, match="ACCOUNT_1: IN_USE.*ACCOUNT_3: rate-limited"):
+        router.get_next_available_account(probe_health=False, timeout=2)
+    router.mark_account_rate_limited("ACCOUNT_1", "job-b")
+    assert router.get_next_available_account(probe_health=False).account_id == "ACCOUNT_3"
+    assert now == 10 + accounts.GEMINI_RATE_LIMIT_COOLDOWN_SECONDS
+
+
+@pytest.mark.parametrize("active,expected_elapsed", [(True, 6), (False, 2)])
+def test_generation_grace_requires_live_stop_control(monkeypatch, active, expected_elapsed):
+    now = 0.0
+
+    def sleep(seconds):
+        nonlocal now
+        now += seconds
+
+    empty = SimpleNamespace(is_visible=lambda **_: False, count=lambda: 0)
+    page = SimpleNamespace(
+        url="https://gemini.google.com/app/conversation",
+        locator=lambda _: SimpleNamespace(first=empty, count=empty.count),
+    )
+    monkeypatch.setattr(images, "time", SimpleNamespace(monotonic=lambda: now, sleep=sleep))
+    monkeypatch.setattr(images, "_visible_gemini_rate_limit", lambda _: False)
+    monkeypatch.setattr(images, "detect_gemini_image_card", lambda _: (False, None, None, {}))
+    monkeypatch.setattr(images, "_inspect_composer_dispatch_dom", lambda _: {"stopGeneratingActive": active})
+
+    status, _, _, _ = images.wait_for_gemini_images_generation(
+        page, timeout_seconds=2, poll_interval=1, active_generation_grace=4,
+    )
+    assert status == images.GeminiImagesStatus.GENERATION_TIMEOUT
+    assert now == expected_elapsed
+
+
+def test_localized_youtube_title_uses_the_full_authoritative_title(tmp_path):
+    import json
+
+    from modules.identity_binding_validator import validate_identity_binding
+    from modules.title_context_assembler import validate_video_title
+
+    video_id = "hYPd-WQK2x4"
+    localized = "Our Wedding Shopping Vlog | Nusrat Jahan Ontora | Rakib Hossain"
+    full_title = "\u0986\u09ae\u09be\u09a6\u09c7\u09b0 \u09ac\u09bf\u09af\u09bc\u09c7\u09b0 \u09b6\u09aa\u09bf\u0982 \u0995\u09b0\u09b2\u09be\u09ae \u0964 " + localized
+    metadata = {
+        "video_id": video_id, "uploader": "Nusrat Jahan Ontora",
+        "uploader_id": "@examplecreator", "channel_id": "UCexample", "title": full_title,
+    }
+    (tmp_path / f"{video_id}.json").write_text(json.dumps(metadata), encoding="utf-8")
+    candidate = {
+        "video_id": video_id, "creator_name": metadata["uploader"],
+        "channel_id": metadata["channel_id"], "video_title": localized,
+    }
+
+    assert validate_identity_binding(candidate, metadata=metadata).is_valid
+    assert not validate_identity_binding({**candidate, "channel_id": "UCwrong"}, metadata=metadata).is_valid
+    assert not validate_identity_binding({**candidate, "video_title": "Shopping Vlog"}, metadata=metadata).is_valid
+    assert validate_video_title(
+        video_id, localized, creator_name=metadata["uploader"], metadata_dir=tmp_path,
+        candidate_channel_id=metadata["channel_id"],
+    ) == (True, full_title, "")
+
+
+def test_diagnostic_account_pool_exports_four_masked_profiles(tmp_path, monkeypatch):
+    from modules.control_center.diagnostic_export.collector import DiagnosticCollector
+
+    monkeypatch.setattr(accounts, "get_gemini_account_release_status", lambda _: {"operator_released": True})
+    monkeypatch.setattr(accounts, "get_account_persisted_capability", lambda _: None)
+    monkeypatch.setattr(accounts, "is_account_quarantined", lambda _: (False, None))
+    monkeypatch.setattr(accounts, "resolve_masked_account_identity", lambda *_: "a***@example.test")
+    monkeypatch.setattr(accounts, "check_profile_google_auth_cookies", lambda _: (False, "offline"))
+    diagnostics = DiagnosticCollector(project_root=tmp_path)._collect_system_diagnostics(False)
+    pool = diagnostics["services"]["gemini_pool"]
+    assert [row["account_id"] for row in pool] == ["ACCOUNT_1", "ACCOUNT_2", "ACCOUNT_3", "ACCOUNT_4"]
+    assert all("error" not in row for row in pool)
+    assert all(row["account_identity"] == "a***@example.test" for row in pool)

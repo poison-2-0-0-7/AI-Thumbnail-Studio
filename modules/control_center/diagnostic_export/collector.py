@@ -796,7 +796,9 @@ class DiagnosticCollector:
             from modules.gemini_account_router import (
                 check_profile_google_auth_cookies,
                 get_account_persisted_capability,
+                get_gemini_account_release_status,
                 is_account_quarantined,
+                resolve_masked_account_identity,
             )
             from modules.config import (
                 ACCOUNT_1_PROFILE_DIR,
@@ -827,8 +829,7 @@ class DiagnosticCollector:
                     ev = self.pm._account_capability_evidence.get(acc_id)
                     if ev is not None:
                         in_mem_cap = ev.to_dict() if hasattr(ev, "to_dict") else (dict(ev) if isinstance(ev, dict) else str(ev))
-                from modules.gemini_account_router import get_account_release_status, resolve_masked_account_identity
-                rel_st = get_account_release_status(acc_id) or {}
+                rel_st = get_gemini_account_release_status(acc_id) or {}
                 masked_ident = resolve_masked_account_identity(acc_id, p_path)
                 gemini_accounts.append({
                     "account_id": acc_id,

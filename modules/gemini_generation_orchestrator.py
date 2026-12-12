@@ -63,7 +63,9 @@ from modules.config import (
     TAI_DEDICATED_VIRTUAL_DESKTOP,
 )
 from modules.gemini_account_router import (
+    ACCOUNT_CLEANUP_ALLOWANCE_SECONDS,
     CreatorAccountSession,
+    DEFAULT_ACCOUNT_WAIT_SECONDS,
     GeminiAccountConfig,
     GeminiAccountLease,
     GeminiAccountRouter,
@@ -608,6 +610,10 @@ class GeminiGenerationOrchestrator:
                     require_thinking_high_selected=bool(require_thinking_high),
                     require_neon_selected=bool(require_neon_selected),
                     require_attachment_ready=bool(require_attachment_ready),
+                    acquisition_timeout=max(
+                        DEFAULT_ACCOUNT_WAIT_SECONDS,
+                        float(generation_timeout_seconds or 0) + ACCOUNT_CLEANUP_ALLOWANCE_SECONDS,
+                    ),
                 )
                 with self._lock:
                     snapshot.account_id = eff_acc_id
@@ -656,6 +662,10 @@ class GeminiGenerationOrchestrator:
                     pass
                 _update(GeminiWorkerState.ACCOUNT_UNAVAILABLE, 0, "Account lease failed", err_msg)
                 return False, None, err_msg
+            except TimeoutError as acc_exc:
+                snapshot.failure_classification = "GEMINI_ACCOUNT_WAIT_TIMEOUT"
+                _update(GeminiWorkerState.ACCOUNT_UNAVAILABLE, 0, "Timed out waiting for a Gemini account", str(acc_exc))
+                return False, None, str(acc_exc)
             except Exception as acc_exc:
                 err_msg = f"Account acquisition error: {acc_exc}"
                 _update(GeminiWorkerState.ACCOUNT_UNAVAILABLE, 0, "Account lease error", err_msg)

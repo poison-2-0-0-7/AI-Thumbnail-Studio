@@ -49,6 +49,8 @@ from modules.config import (
     ACCOUNT_4_PROFILE_DIR,
     DEFAULT_BROWSER_PROFILES_DIR,
     GEMINI_ACCOUNT_PREFLIGHT_TIMEOUT_SECONDS,
+    GEMINI_ACTIVE_GENERATION_GRACE_SECONDS,
+    GEMINI_GENERATION_TIMEOUT_SECONDS,
     MAX_CONCURRENT_IMAGE_GENERATIONS,
     PROJECT_ROOT,
 )
@@ -3672,6 +3674,11 @@ class GeminiAccountConfig(BaseModel):
         return self.get_canonical_identity() is not None
 
 
+GEMINI_RATE_LIMIT_COOLDOWN_SECONDS = 300.0
+ACCOUNT_CLEANUP_ALLOWANCE_SECONDS = GEMINI_ACTIVE_GENERATION_GRACE_SECONDS + 60.0
+DEFAULT_ACCOUNT_WAIT_SECONDS = max(300.0, GEMINI_GENERATION_TIMEOUT_SECONDS) + ACCOUNT_CLEANUP_ALLOWANCE_SECONDS
+
+
 class GeminiAccountRouter:
     """
     Deterministic round-robin router managing 4 isolated Gemini browser profiles and slots
@@ -3687,6 +3694,7 @@ class GeminiAccountRouter:
         self._condition = threading.Condition(self._lock)
         self._current_index = 0
         self._composer_reset_holds: Dict[str, Set[str]] = {}
+        self._rate_limited_until: Dict[str, float] = {}
 
         if accounts is not None:
             self.accounts = accounts
@@ -4865,10 +4873,24 @@ class GeminiAccountRouter:
             held_accounts = self._composer_reset_holds.get(run_id) if run_id else None
             return held_accounts is not None and account_id in held_accounts
 
+    def mark_account_rate_limited(self, account_id: str, video_id: str) -> None:
+        """Pause new assignments to a provider-throttled account."""
+        with self._condition:
+            self._rate_limited_until[account_id] = time.monotonic() + GEMINI_RATE_LIMIT_COOLDOWN_SECONDS
+            logger.warning(
+                "[ACCOUNT_ROUTER][RATE_LIMIT_COOLDOWN] account={} video={} seconds={}",
+                account_id, video_id, GEMINI_RATE_LIMIT_COOLDOWN_SECONDS,
+            )
+            self._condition.notify_all()
+
+    def seconds_until_rate_limit_clears(self, account_id: str) -> float:
+        with self._condition:
+            return max(0.0, self._rate_limited_until.get(account_id, 0.0) - time.monotonic())
+
     def get_next_available_account(
         self,
         video_id: str = "",
-        timeout: float = 120.0,
+        timeout: float = DEFAULT_ACCOUNT_WAIT_SECONDS,
         probe_health: bool = True,
         require_verified_capability: bool = False,
         capability_evidence: Optional[Any] = None,
@@ -4895,6 +4917,7 @@ class GeminiAccountRouter:
                 # 1. Filter enabled accounts not marked AUTH_REQUIRED, LOGIN_REQUIRED, QUARANTINED, or CAPABILITY_UNAVAILABLE
                 eligible_accounts = []
                 rejection_diagnostics: List[str] = []
+                cooldowns: List[float] = []
                 for a in self.accounts:
                     if self.is_account_held_for_run(a.account_id, run_id):
                         rejection_diagnostics.append(f"{a.account_id}: held after an empty-composer reset")
@@ -4927,7 +4950,22 @@ class GeminiAccountRouter:
                         if not elig_ok:
                             rejection_diagnostics.append(elig_reason)
                             continue
+                    cooldown = self.seconds_until_rate_limit_clears(a.account_id)
+                    if cooldown:
+                        cooldowns.append(cooldown)
+                        rejection_diagnostics.append(f"{a.account_id}: rate-limited for {cooldown:.0f}s")
+                        continue
                     eligible_accounts.append(a)
+
+                if not eligible_accounts and cooldowns:
+                    remaining = timeout - (time.monotonic() - start_time)
+                    if remaining <= 0:
+                        raise TimeoutError(
+                            f"GEMINI_ACCOUNT_WAIT_TIMEOUT: Rate-limited pool did not recover within {timeout:g}s "
+                            f"for video_id={video_id}. {'; '.join(rejection_diagnostics)}"
+                        )
+                    self._condition.wait(timeout=min(remaining, min(cooldowns)))
+                    continue
 
                 if not eligible_accounts:
                     diag_text = "; ".join(rejection_diagnostics) if rejection_diagnostics else "none configured"
@@ -5051,7 +5089,12 @@ class GeminiAccountRouter:
                 elapsed = time.monotonic() - start_time
                 remaining = timeout - elapsed
                 if remaining <= 0:
-                    raise TimeoutError(f"No healthy Gemini account became available within {timeout}s for video_id={video_id}")
+                    states = [f"{a.account_id}: {a.runtime_state.value}" for a in eligible_accounts]
+                    states.extend(rejection_diagnostics)
+                    raise TimeoutError(
+                        f"GEMINI_ACCOUNT_WAIT_TIMEOUT: No eligible Gemini slot became available within {timeout:g}s "
+                        f"for video_id={video_id}. {'; '.join(states)}"
+                    )
 
                 self._condition.wait(timeout=min(remaining, 1.0))
 
@@ -5111,7 +5154,7 @@ class GeminiAccountRouter:
         self,
         video_id: str = "",
         preferred_account_id: Optional[str] = None,
-        timeout: float = 120.0,
+        timeout: float = DEFAULT_ACCOUNT_WAIT_SECONDS,
         require_verified_capability: bool = False,
     ) -> GeminiAccountLease:
         """Acquire a dedicated lease on a Gemini account generation slot."""
@@ -5255,6 +5298,7 @@ class CreatorAccountSession:
         require_thinking_high_selected: Optional[bool] = None,
         require_neon_selected: Optional[bool] = None,
         require_attachment_ready: Optional[bool] = None,
+        acquisition_timeout: float = DEFAULT_ACCOUNT_WAIT_SECONDS,
     ) -> Tuple[str, Path]:
         """
         Acquire initial account slot or resolve explicitly configured profile.
@@ -5341,12 +5385,18 @@ class CreatorAccountSession:
                 cfg = self.router.get_account(account_id)
                 if cfg:
                     held_for_run = self.router.is_account_held_for_run(cfg.account_id, self.run_id)
-                    if enforce_cap and not held_for_run:
+                    cooling_down = self.router.seconds_until_rate_limit_clears(cfg.account_id) > 0
+                    if cooling_down and not allow_failover:
+                        raise NoHealthyGeminiAccountsError(
+                            f"GEMINI_RATE_LIMIT: Requested account {cfg.account_id} is cooling down."
+                        )
+                    if enforce_cap and not (held_for_run or cooling_down):
                         verified_cap_res = _assert_account_capable(cfg, release_on_fail=False)
-                    if not held_for_run and cfg.health_state in (AccountHealthState.UNKNOWN, AccountHealthState.AUTH_UNKNOWN):
+                    if not (held_for_run or cooling_down) and cfg.health_state in (AccountHealthState.UNKNOWN, AccountHealthState.AUTH_UNKNOWN):
                         self.router.probe_account_health(cfg, deep=False)
                     if (
                         held_for_run
+                        or cooling_down
                         or cfg.health_state in _DISALLOWED_ACCOUNT_HEALTH_STATES
                         or cfg.capability_status in _INCAPABLE_CAPABILITY_STATUSES
                         or is_account_quarantined(cfg.account_id)[0]
@@ -5358,10 +5408,11 @@ class CreatorAccountSession:
                                 f"for account {cfg.account_id}: {cfg.capability_reason or cfg.last_error or 'NEON_HIGH_UNAVAILABLE'}; "
                                 "account switching is disabled."
                             )
-                        unavailable_reason = (
-                            "held after an empty-composer reset" if held_for_run
-                            else cfg.quarantine_reason or cfg.last_error
-                        )
+                        unavailable_reason = cfg.quarantine_reason or cfg.last_error
+                        if cooling_down:
+                            unavailable_reason = "cooling down after a rate limit"
+                        elif held_for_run:
+                            unavailable_reason = "held after an empty-composer reset"
                         if not allow_failover:
                             raise NoHealthyGeminiAccountsError(
                                 f"Pinned Gemini account {account_id} is unavailable "
@@ -5374,6 +5425,7 @@ class CreatorAccountSession:
                         chosen_acc = self.router.get_next_available_account(
                             video_id=self.video_id,
                             run_id=self.run_id,
+                            timeout=acquisition_timeout,
                             probe_health=True,
                             require_verified_capability=has_explicit_evidence,
                             capability_evidence=capability_evidence,
@@ -5405,6 +5457,7 @@ class CreatorAccountSession:
                     chosen_acc = self.router.get_next_available_account(
                         video_id=self.video_id,
                         run_id=self.run_id,
+                        timeout=acquisition_timeout,
                         probe_health=True,
                         require_verified_capability=has_explicit_evidence,
                         capability_evidence=capability_evidence,
@@ -5428,16 +5481,22 @@ class CreatorAccountSession:
                         break
                 if matched_cfg:
                     held_for_run = self.router.is_account_held_for_run(matched_cfg.account_id, self.run_id)
+                    cooling_down = self.router.seconds_until_rate_limit_clears(matched_cfg.account_id) > 0
+                    if cooling_down and not allow_failover:
+                        raise NoHealthyGeminiAccountsError(
+                            f"GEMINI_RATE_LIMIT: Requested account {matched_cfg.account_id} is cooling down."
+                        )
                     if held_for_run and not allow_failover:
                         raise NoHealthyGeminiAccountsError(
                             f"Pinned Gemini profile {prof} is held after an empty-composer reset."
                         )
-                    if enforce_cap and not held_for_run:
+                    if enforce_cap and not (held_for_run or cooling_down):
                         verified_cap_res = _assert_account_capable(matched_cfg, release_on_fail=False)
-                    if not held_for_run and matched_cfg.health_state in (AccountHealthState.UNKNOWN, AccountHealthState.AUTH_UNKNOWN):
+                    if not (held_for_run or cooling_down) and matched_cfg.health_state in (AccountHealthState.UNKNOWN, AccountHealthState.AUTH_UNKNOWN):
                         self.router.probe_account_health(matched_cfg, deep=False)
                     if (
                         held_for_run
+                        or cooling_down
                         or matched_cfg.health_state in _DISALLOWED_ACCOUNT_HEALTH_STATES
                         or matched_cfg.capability_status in _INCAPABLE_CAPABILITY_STATUSES
                         or is_account_quarantined(matched_cfg.account_id)[0]
@@ -5455,6 +5514,7 @@ class CreatorAccountSession:
                         chosen_acc = self.router.get_next_available_account(
                             video_id=self.video_id,
                             run_id=self.run_id,
+                            timeout=acquisition_timeout,
                             probe_health=True,
                             require_verified_capability=has_explicit_evidence,
                             capability_evidence=capability_evidence,
@@ -5476,6 +5536,7 @@ class CreatorAccountSession:
                     chosen_acc = self.router.get_next_available_account(
                         video_id=self.video_id,
                         run_id=self.run_id,
+                        timeout=acquisition_timeout,
                         probe_health=True,
                         require_verified_capability=has_explicit_evidence,
                         capability_evidence=capability_evidence,
@@ -5493,6 +5554,7 @@ class CreatorAccountSession:
                 chosen_acc = self.router.get_next_available_account(
                     video_id=self.video_id,
                     run_id=self.run_id,
+                    timeout=acquisition_timeout,
                     probe_health=True,
                     require_verified_capability=has_explicit_evidence,
                     capability_evidence=capability_evidence,

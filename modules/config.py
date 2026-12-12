@@ -533,6 +533,7 @@ GEMINI_GENERATION_TIMEOUT_SECONDS: float = float(
     os.getenv("TAI_GEMINI_GENERATION_TIMEOUT_SECONDS")
     or os.getenv("GEMINI_GENERATION_TIMEOUT_SECONDS", "300.0")
 )
+GEMINI_ACTIVE_GENERATION_GRACE_SECONDS = 60.0
 
 #: Inter-worker prompt submission stagger configuration (range: 2.0 to 5.0 seconds, default: 3.0s).
 DEFAULT_SUBMISSION_STAGGER_SECONDS: float = 3.0

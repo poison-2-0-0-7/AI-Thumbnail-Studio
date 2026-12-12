@@ -107,6 +107,17 @@ def titles_match_normalized(title_a: Optional[str], title_b: Optional[str]) -> b
     return bool(a and b and a == b)
 
 
+
+def matches_localized_title_suffix(candidate: str, authoritative: str) -> bool:
+    """Match the complete secondary title of a bilingual YouTube title."""
+    prefix, separator, suffix = authoritative.partition("\u0964")
+    return bool(
+        separator
+        and any(ord(char) > 127 and unicodedata.category(char) == "Lo" for char in prefix)
+        and titles_match_normalized(candidate, suffix)
+        and any(char.isascii() and char.isalpha() for char in suffix)
+    )
+
 def validate_video_title(
     video_id: str,
     video_title: Optional[str],
@@ -170,7 +181,12 @@ def validate_video_title(
                     f"AUTHORITATIVE_METADATA_EMPTY_TITLE: Cached metadata for '{clean_vid}' has an empty title.",
                 )
 
-            # Fail-closed channel identity check before considering A/B variant tolerance
+            localized_suffix = bool(
+                enforce_metadata_match
+                and (creator_name or candidate_channel_id or candidate_channel_handle)
+                and matches_localized_title_suffix(clean_title, auth_title)
+            )
+            # Verify the localized title and channel together before using the full title.
             if enforce_metadata_match and (creator_name or candidate_channel_id or candidate_channel_handle):
                 from modules.identity_binding_validator import validate_identity_binding
                 chan_ident = validate_identity_binding(
@@ -179,13 +195,14 @@ def validate_video_title(
                         "creator_name": creator_name,
                         "channel_id": candidate_channel_id,
                         "channel_handle": candidate_channel_handle,
+                        "video_title": clean_title if localized_suffix else None,
                     },
                     metadata_dir=meta_dir,
                 )
                 if not chan_ident.is_valid:
                     return False, "", chan_ident.error_message
 
-            if titles_match_normalized(auth_title, clean_title):
+            if titles_match_normalized(auth_title, clean_title) or localized_suffix:
                 canonical_title_out = auth_title
             elif enforce_metadata_match:
                 alt_titles = [
