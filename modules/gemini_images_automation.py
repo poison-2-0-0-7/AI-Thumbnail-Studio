@@ -1599,24 +1599,42 @@ def _app_images_tool_active(page: Any) -> bool:
 
 
 def open_gemini_app_images_tool(page: Any, timeout_seconds: float) -> Tuple[bool, str]:
-    """Enable the Images tool on the standard chat composer before uploading."""
-    timeout_ms = int(max(0.5, timeout_seconds) * 1000)
+    """Enable Create images using Gemini's keyboard-accessible composer menus."""
+    deadline = time.monotonic() + max(0.5, timeout_seconds)
+
+    def remaining_ms() -> int:
+        return max(1, int((deadline - time.monotonic()) * 1000))
+
+    stage = "open chat composer"
     try:
         if normalize_url_path(str(page.url)) != "https://gemini.google.com/app":
-            page.goto("https://gemini.google.com/app", timeout=timeout_ms, wait_until="domcontentloaded")
+            page.goto("https://gemini.google.com/app", timeout=remaining_ms(), wait_until="domcontentloaded")
         if not _app_images_tool_active(page):
+            stage = "open the composer tools menu"
             page.get_by_role(
                 "button", name="Open input menu to select tools and upload types", exact=True,
-            ).click(timeout=timeout_ms)
-            page.get_by_text("Create images", exact=True).click(timeout=timeout_ms)
+            ).press("Enter", timeout=remaining_ms())
+            more_tools = page.get_by_role("menuitem", name="More tools")
+            tool = page.get_by_text("Create images", exact=True).locator(
+                "xpath=ancestor-or-self::*[@role='menuitemcheckbox' or @role='menuitem' or @role='menuitemradio' or self::button][1]"
+            )
+            stage = "find Create images or More tools"
+            tool.or_(more_tools).filter(visible=True).first.wait_for(state="visible", timeout=remaining_ms())
+            if not tool.is_visible() and more_tools.is_visible():
+                stage = "expand More tools"
+                more_tools.press("ArrowRight", timeout=remaining_ms())
+            stage = "select the Create images menu item"
+            tool.wait_for(state="visible", timeout=remaining_ms())
+            tool.press("Enter", timeout=remaining_ms())
+            stage = "verify the active Images control"
             page.get_by_role("button", name="Deselect Create images", exact=True).wait_for(
-                state="visible", timeout=timeout_ms,
+                state="visible", timeout=remaining_ms(),
             )
         if _app_images_tool_active(page):
             return True, "Create images is active in the Gemini chat composer."
     except Exception as exc:
-        logger.debug("[GEMINI_IMAGES][APP_TOOL] Tool unavailable: {}", type(exc).__name__)
-    return False, "GEMINI_UI_UNAVAILABLE: Could not verify Create images in the Gemini chat composer."
+        logger.warning("[GEMINI_IMAGES][APP_TOOL] Could not {}: {}", stage, type(exc).__name__)
+    return False, f"GEMINI_UI_UNAVAILABLE: Gemini chat could not {stage}."
 
 
 def navigate_to_gemini_images(page: Any, timeout_seconds: float = 30.0) -> Tuple[bool, str]:

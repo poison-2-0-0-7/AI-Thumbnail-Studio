@@ -126,30 +126,46 @@ def test_app_probe_waits_for_mode_picker_before_composer_mounts(monkeypatch):
     page.content.assert_called_once_with()
 
 
-def test_chat_images_tool_is_activated_before_use():
+@pytest.mark.parametrize("nested", [False, True])
+def test_chat_images_tool_is_activated_before_use(nested):
     active = False
 
-    def choose_images(**_):
+    def choose_images(key, **_):
         nonlocal active
+        assert key == "Enter"
         active = True
 
     menu = Mock()
+    more = Mock()
+    more.is_visible.return_value = nested
     option = Mock()
-    option.click.side_effect = choose_images
+    option.is_visible.side_effect = [not nested]
+    option.press.side_effect = choose_images
+    option.or_.return_value.filter.return_value.first = option
     chip = Mock()
     chip.is_visible.side_effect = lambda: active
+
+    def role(_, name, **_kwargs):
+        return {
+            "Deselect Create images": chip,
+            "More tools": more,
+            "Open input menu to select tools and upload types": menu,
+        }[name]
+
     page = SimpleNamespace(
         url="https://gemini.google.com/app",
-        get_by_role=lambda _, name, exact: chip if name == "Deselect Create images" else menu,
-        get_by_text=Mock(return_value=option),
+        get_by_role=role,
+        get_by_text=Mock(return_value=SimpleNamespace(locator=lambda _: option)),
     )
 
     ok, _ = images.open_gemini_app_images_tool(page, 1)
     assert ok
-    menu.click.assert_called_once_with(timeout=1000)
-    option.click.assert_called_once_with(timeout=1000)
-    chip.wait_for.assert_called_once_with(state="visible", timeout=1000)
-
+    assert menu.press.call_args.args == ("Enter",)
+    assert option.press.call_args.args == ("Enter",)
+    assert more.press.call_count == int(nested)
+    if nested:
+        assert more.press.call_args.args == ("ArrowRight",)
+    chip.wait_for.assert_called_once()
 
 def test_chat_images_tool_disappearing_prevents_send(monkeypatch):
     send = Mock()
