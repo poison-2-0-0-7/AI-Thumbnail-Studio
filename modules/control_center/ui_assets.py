@@ -4998,23 +4998,24 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       }
     }
 
+    function isModalSenderAvailable(account) {
+      return account.enabled !== false && !['AUTHENTICATION_FAILED', 'DISABLED', 'REMOVED'].includes(account.status);
+    }
+
     function renderModalSenderOptions() {
       const list = document.getElementById('modal-titan-senders-list');
       if (!list) return;
-      const allAccounts = _cachedTitanAccounts || [];
-      const accounts = allAccounts.filter(a => a.enabled !== false && a.status !== 'AUTHENTICATION_FAILED' && a.status !== 'DISABLED' && a.status !== 'REMOVED');
-
-      if (accounts.length === 0) {
-        list.innerHTML = `
-          <div style="padding: 12px 14px; background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.25); border-radius: 6px; color: var(--accent-rose); font-size: 12px;">
-            ⚠️ No ready Titan Mail accounts configured. Please configure an outreach sender before starting a run.
-          </div>
-        `;
-        return;
-      }
+      const accounts = (_cachedTitanAccounts || []).filter(account => account.status !== 'REMOVED');
+      const available = accounts.filter(isModalSenderAvailable);
 
       list.innerHTML = '';
-      accounts.forEach(acc => {
+      if (!available.length) {
+        const notice = document.createElement('p');
+        notice.className = 'start-message';
+        notice.textContent = 'No Titan sender is available. Verify an account in Titan Email Configuration.';
+        list.appendChild(notice);
+      }
+      available.forEach(acc => {
         const isSelected = (_modalSelectedSender === acc.email);
         const card = document.createElement('div');
         card.className = 'modal-sender-option-card';
@@ -5088,6 +5089,40 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
         `;
         list.appendChild(card);
       });
+      const unavailable = accounts.filter(account => !isModalSenderAvailable(account));
+      if (unavailable.length) {
+        const group = document.createElement('div');
+        group.style.cssText = 'display:grid; gap:8px; margin-top:4px;';
+        const heading = document.createElement('strong');
+        heading.textContent = 'Unavailable senders';
+        heading.style.cssText = 'color:var(--text-muted); font-size:12px;';
+        group.appendChild(heading);
+        unavailable.forEach(account => {
+          const row = document.createElement('div');
+          row.className = 'start-diagnostic';
+          const email = document.createElement('strong');
+          email.textContent = account.email;
+          const detail = document.createElement('div');
+          detail.className = 'start-diagnostic-detail';
+          const disabled = account.enabled === false || account.status === 'DISABLED';
+          detail.textContent = disabled
+            ? 'Disabled'
+            : 'Authentication failed. ' + (account.last_verification_result || 'Verify this mailbox to use it.');
+          row.append(email, detail);
+          group.appendChild(row);
+        });
+        const manage = document.createElement('button');
+        manage.type = 'button';
+        manage.className = 'btn btn-outline btn-sm';
+        manage.style.justifySelf = 'start';
+        manage.textContent = 'Manage Titan accounts';
+        manage.onclick = () => {
+          closeStartPipelineDialog();
+          switchTab('titan-config');
+        };
+        group.appendChild(manage);
+        list.appendChild(group);
+      }
     }
 
     function updateModalState() {
@@ -5095,8 +5130,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       const alertText = document.getElementById('new-run-alert-text');
       const confirmBtn = document.getElementById('btn-confirm-new-run');
 
-      const accounts = _cachedTitanAccounts || [];
-      if (accounts.length === 0) {
+      if (!(_cachedTitanAccounts || []).some(isModalSenderAvailable)) {
         if (alertText) alertText.textContent = 'No eligible Titan Mail sender accounts configured. Please configure a sender in Titan Email Configuration.';
         if (confirmBtn) {
           confirmBtn.disabled = true;
@@ -6643,7 +6677,9 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
         const accounts = data.accounts || [];
         _cachedTitanAccounts = accounts;
         const selectedEmail = (data.selected_sender && typeof data.selected_sender === 'object') ? (data.selected_sender.email || '') : (data.selected_sender || '');
-        const accountsSig = accounts.map(a => `${a.email}:${a.display_name}`).join('|') + '::' + selectedEmail;
+        const accountsSig = JSON.stringify([selectedEmail, accounts.map(a => [
+          a.email, a.display_name, a.status, a.enabled, a.is_usable, a.is_selectable, a.last_verification_result,
+        ])]);
         if (window._cachedTitanAccountsSignature !== accountsSig) {
           window._cachedTitanAccountsSignature = accountsSig;
           renderModalSenderOptions();
