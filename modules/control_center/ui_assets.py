@@ -3604,11 +3604,11 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       <!-- ============================================================== -->
 
       <!-- Modal 1: Add Titan Email Account -->
-      <div id="titan-add-modal" class="modal-backdrop" style="display: none;">
-        <div class="modal-card" style="max-width: 480px; width: 100%;">
+      <div id="titan-add-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="titan-add-title" style="display: none;">
+        <div class="modal-dialog" style="width: min(480px, 92vw);">
           <div class="modal-header">
             <div>
-              <div class="modal-title">Add Titan Email Account</div>
+              <div class="modal-title" id="titan-add-title">Add Titan Email Account</div>
               <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">
                 Credentials will be verified live via IMAP SSL (<code style="color: var(--accent-cyan);">imap.titan.email:993</code>) before saving as READY.
               </div>
@@ -3617,6 +3617,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
           </div>
           <div class="modal-body" style="display: flex; flex-direction: column; gap: 14px; padding: 18px 22px;">
             <div id="titan-add-error" style="display: none; padding: 10px 14px; background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.35); border-radius: 6px; font-size: 12px; color: #fca5a5;"></div>
+            <button type="button" class="btn btn-outline" id="titan-edit-existing" style="display: none;">Edit existing account</button>
 
             <div>
               <label style="font-weight: 700; font-size: 12px; display: block; margin-bottom: 6px;">
@@ -3662,11 +3663,11 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       </div>
 
       <!-- Modal 2: Edit Titan Email Account -->
-      <div id="titan-edit-modal" class="modal-backdrop" style="display: none;">
-        <div class="modal-card" style="max-width: 480px; width: 100%;">
+      <div id="titan-edit-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="titan-edit-title" style="display: none;">
+        <div class="modal-dialog" style="width: min(480px, 92vw);">
           <div class="modal-header">
             <div>
-              <div class="modal-title">Edit Titan Email Account</div>
+              <div class="modal-title" id="titan-edit-title">Edit Titan Email Account</div>
               <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">
                 Update label, email, or credentials. Changing credentials invalidates previous verification state and triggers live re-verification.
               </div>
@@ -11309,7 +11310,10 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
           ? '<span class="badge badge-running" style="font-size: 10px; font-weight: 700; padding: 2px 8px; background: rgba(16, 185, 129, 0.2); border: 1px solid #10b981; color: #10b981;">★ DEFAULT SENDER</span>'
           : '<span style="font-size: 11px; color: var(--text-dim);">Secondary Mailbox</span>';
 
-        const lastCheckTime = acc.last_verified_at ? formatTimeAgo(acc.last_verified_at) : 'Never verified';
+        const verifiedAt = acc.last_verified_at ? new Date(acc.last_verified_at) : null;
+        const lastCheckTime = !verifiedAt ? 'Never verified'
+          : Number.isNaN(verifiedAt.getTime()) ? 'Verification time unavailable'
+          : verifiedAt.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
         const lastResult = acc.last_verification_result ? escapeHtml(acc.last_verification_result) : '';
 
         // Conditional Actions
@@ -11398,6 +11402,10 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
     function closeAddTitanModal() {
       const modal = document.getElementById('titan-add-modal');
       if (modal) modal.style.display = 'none';
+      document.getElementById('titan-add-password').value = '';
+      const editExisting = document.getElementById('titan-edit-existing');
+      editExisting.style.display = 'none';
+      editExisting.onclick = null;
     }
 
     async function submitAddTitanAccount() {
@@ -11410,6 +11418,10 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
 
       if (errBox) { errBox.style.display = 'none'; errBox.textContent = ''; }
 
+      const editExisting = document.getElementById('titan-edit-existing');
+      editExisting.style.display = 'none';
+      editExisting.onclick = null;
+
       const email = emailInput ? emailInput.value.trim() : '';
       const label = labelInput ? labelInput.value.trim() : '';
       const password = passInput ? passInput.value : '';
@@ -11420,6 +11432,22 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       }
       if (!email.includes('@') || !email.includes('.')) {
         if (errBox) { errBox.textContent = 'Please enter a valid email address format.'; errBox.style.display = 'block'; }
+        return;
+      }
+      const existing = _titanConfigAccounts.find(account => account.email.toLowerCase() === email.toLowerCase());
+      if (existing) {
+        errBox.textContent = 'This account is already registered. Open it to update the credentials.';
+        errBox.style.display = 'block';
+        editExisting.style.display = 'inline-flex';
+        editExisting.onclick = () => {
+          const retainedPassword = emailInput.value.trim().toLowerCase() === existing.email.toLowerCase()
+            ? passInput.value : '';
+          closeAddTitanModal();
+          openEditTitanModal(existing.id);
+          const editPassword = document.getElementById('titan-edit-password');
+          editPassword.value = retainedPassword;
+          editPassword.focus();
+        };
         return;
       }
       if (!password) {
@@ -11495,6 +11523,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
     function closeEditTitanModal() {
       const modal = document.getElementById('titan-edit-modal');
       if (modal) modal.style.display = 'none';
+      document.getElementById('titan-edit-password').value = '';
     }
 
     async function submitEditTitanAccount() {
@@ -11531,8 +11560,17 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
 
         const res = await postJSON('/api/titan/update-account', payload);
         if (res && res.success) {
-          showToast(`Account updated successfully.`, 'success');
-          closeEditTitanModal();
+          if (password && !res.account?.is_usable) {
+            const reason = res.account?.last_verification_result || 'Titan did not verify the new credentials.';
+            if (passInput) passInput.value = '';
+            if (errBox) {
+              errBox.textContent = 'Account updated. Verification failed. ' + reason;
+              errBox.style.display = 'block';
+            }
+          } else {
+            showToast('Account updated successfully.', 'success');
+            closeEditTitanModal();
+          }
           await loadTitanConfig();
           await loadTitanSenders();
           await loadStart();
