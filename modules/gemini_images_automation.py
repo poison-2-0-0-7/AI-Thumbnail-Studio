@@ -603,6 +603,7 @@ GENERATION_PROGRESS_SELECTORS: List[str] = [
 
 # Generated Image Selectors (supports both image-first card layout and model-response tree)
 GENERATED_IMAGE_SELECTORS: List[str] = [
+    'section[data-test-id="model-response"]:has(button[data-test-id="image-overflow-menu-button"]) img',
     'generated-image button.image-button img',
     'single-image button.image-button img',
     'button.image-button img',
@@ -4904,6 +4905,7 @@ def detect_gemini_image_card(
             res = page.evaluate("""
                 () => {
                     const imgSels = [
+                        'section[data-test-id="model-response"]:has(button[data-test-id="image-overflow-menu-button"]) img',
                         'generated-image button.image-button img',
                         'single-image button.image-button img',
                         'button.image-button img',
@@ -5562,6 +5564,7 @@ def extract_authenticated_dom_blob_image(
             () => {
                 const excludedSel = 'uploader-file-preview, .file-preview-chip, user-query, header, [role="banner"], bard-avatar, .user-avatar, button[aria-label*="Google Account" i], .attachment-preview';
                 const candidateSels = [
+                    'section[data-test-id="model-response"]:has(button[data-test-id="image-overflow-menu-button"]) img',
                     'single-image img',
                     'generated-image img',
                     'div.generated-image img',
@@ -5821,6 +5824,18 @@ def download_and_validate_generated_image(
                         download_btn = parent_btn
                 except Exception:
                     pass
+
+        if download_btn is None and image_locator is not None and callable(getattr(image_locator, "locator", None)):
+            try:
+                response_card = image_locator.locator("xpath=ancestor::section[@data-test-id='model-response'][1]")
+                menu_button = response_card.locator('button[data-test-id="image-overflow-menu-button"]')
+                if menu_button.count() == 1 and menu_button.is_visible():
+                    menu_button.click(timeout=3000)
+                    download_option = page.get_by_role("menuitem", name=re.compile(r"^Download(?:\s.+)?$", re.I))
+                    download_option.wait_for(state="visible", timeout=2000)
+                    download_btn = download_option
+            except Exception as menu_exc:
+                logger.debug("[GEMINI_IMAGES][IMAGE_MENU] Download action unavailable: {}", type(menu_exc).__name__)
 
         if download_btn is not None and page is not None and hasattr(page, "expect_download"):
             try:
