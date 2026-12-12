@@ -1361,10 +1361,18 @@ class LauncherLifecycleSupervisor:
                     pass
                 self._server_log_file = None
 
-            if _is_port_in_use(self.host, self.port):
-                _, _, port_is_tai = _describe_listening_process_on_port(self.port, self.host)
-                if self.ownership.owns_server or port_is_tai:
-                    _terminate_stale_server_on_port(self.port)
+            # A new launcher can already own this port while the old window is cleaning up.
+            # Only target the exact server PID recorded by this supervisor.
+            server_pid = self.ownership.server_pid
+            if server_pid and server_pid != os.getpid():
+                listener_pid, _, is_tai = _describe_listening_process_on_port(self.port, self.host)
+                if listener_pid == server_pid and is_tai:
+                    try:
+                        import psutil
+
+                        psutil.Process(server_pid).kill()
+                    except (psutil.NoSuchProcess, psutil.AccessDenied):
+                        pass
 
             # Clean profile lock files
             _cleanup_stale_profile_locks(self.profile_dir)
