@@ -1032,6 +1032,42 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
     .badge-provisional { background: rgba(245, 158, 11, 0.18); color: #f59e0b; font-weight: 600; border: 1px solid rgba(245, 158, 11, 0.35); }
 
     /* Modal Overlay */
+    #titan-accounts-table { table-layout: fixed; }
+    #titan-accounts-table td, #titan-accounts-table th { overflow-wrap: anywhere; }
+    #titan-accounts-table th:nth-child(1) { width: 23%; }
+    #titan-accounts-table th:nth-child(2) { width: 13%; }
+    #titan-accounts-table th:nth-child(3) { width: 13%; }
+    #titan-accounts-table th:nth-child(4) { width: 12%; }
+    #titan-accounts-table th:nth-child(5) { width: 17%; }
+    #titan-accounts-table th:nth-child(6) { width: 22%; }
+    .titan-account-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; align-items: center; }
+    @media (max-width: 1050px) {
+      #titan-accounts-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+      #titan-accounts-table tbody { display: block; }
+      #titan-accounts-table tbody tr {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        padding: 6px 0;
+      }
+      #titan-accounts-table tbody td { min-width: 0; }
+      #titan-accounts-table tbody td:first-child,
+      #titan-accounts-table tbody td:last-child { grid-column: 1 / -1; }
+      #titan-accounts-table tbody td[data-label]::before {
+        content: attr(data-label);
+        display: block;
+        color: var(--text-muted);
+        font-size: 11px;
+        margin-bottom: 4px;
+      }
+      .titan-account-actions { justify-content: flex-start; }
+    }
+
     .modal-overlay {
       position: fixed;
       top: 0; left: 0; right: 0; bottom: 0;
@@ -3722,18 +3758,18 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       </div>
 
       <!-- Modal 3: Delete Account Confirmation -->
-      <div id="titan-delete-modal" class="modal-backdrop" style="display: none;">
-        <div class="modal-card" style="max-width: 440px; width: 100%;">
+      <div id="titan-delete-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="titan-delete-title" style="display: none;">
+        <div class="modal-dialog" style="width: min(440px, 92vw);">
           <div class="modal-header">
-            <div class="modal-title" style="color: #ef4444; display: flex; align-items: center; gap: 6px;">
-              <span>⚠️</span> Confirm Account Deletion
+            <div class="modal-title" id="titan-delete-title" style="color: #ef4444; display: flex; align-items: center; gap: 6px;">
+              Remove Titan account
             </div>
             <button class="btn btn-outline btn-sm" onclick="closeDeleteTitanModal()" style="padding: 4px 8px;">✕</button>
           </div>
           <div class="modal-body" style="display: flex; flex-direction: column; gap: 12px; padding: 18px 22px;">
             <input type="hidden" id="titan-delete-id">
             <div style="font-size: 13px; color: var(--text-main);">
-              Are you sure you want to delete the following Titan email account?
+              Remove this Titan account from TAI?
             </div>
             <div style="padding: 10px 14px; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 6px; font-family: var(--font-mono, monospace); font-weight: 700; color: var(--text-main);" id="titan-delete-email-display">
               account@aithumbnailstudio.in
@@ -3746,13 +3782,13 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
             </div>
 
             <div style="font-size: 11.5px; color: var(--text-muted); line-height: 1.4;">
-              This will permanently remove the account from configuration and delete all stored authentication credentials from the secure DPAPI vault. No orphaned credentials will remain.
+              TAI will remove the saved configuration and credentials. The mailbox and its messages will remain in Titan.
             </div>
           </div>
           <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px; padding: 14px 22px; border-top: 1px solid var(--border-subtle);">
             <button class="btn btn-outline btn-sm" onclick="closeDeleteTitanModal()">Cancel</button>
             <button class="btn btn-danger btn-sm" id="btn-titan-confirm-delete" onclick="confirmDeleteTitanAccount()" style="font-weight: 700; background: #ef4444; color: white; border: none; padding: 8px 18px; border-radius: 6px; cursor: pointer;">
-              Delete Account
+              Remove account
             </button>
           </div>
         </div>
@@ -11300,7 +11336,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
 
         const verifyBtn = `<button class="btn btn-outline btn-sm" id="btn-verify-${acc.id}" onclick="verifySingleTitanAccount('${acc.id}')" style="padding: 3px 8px; font-size: 11px;" title="Test IMAP SSL connectivity">Verify</button>`;
         const editBtn = `<button class="btn btn-outline btn-sm" onclick="openEditTitanModal('${acc.id}')" style="padding: 3px 8px; font-size: 11px;" title="Edit account label or credentials">Edit</button>`;
-        const deleteBtn = `<button class="btn btn-outline btn-sm" onclick="openDeleteTitanModal('${acc.id}')" ${!canDelete ? 'disabled style="opacity: 0.5; cursor: not-allowed;"' : ''} style="padding: 3px 8px; font-size: 11px; color: #f87171; border-color: rgba(239, 68, 68, 0.3);" title="${!canDelete ? 'Cannot delete locked active sender during run' : 'Delete account'}">Delete</button>`;
+        const removeBtn = `<button class="btn btn-outline btn-sm" onclick="openDeleteTitanModal('${acc.id}')" ${!canDelete ? 'disabled' : ''} style="padding: 3px 8px; font-size: 11px; color: #f87171; border-color: rgba(239, 68, 68, 0.3);" title="${!canDelete ? 'Sender is locked during the active run' : 'Remove account from TAI'}">Remove</button>`;
 
         rowsHtml += `
           <tr style="border-bottom: 1px solid var(--border-subtle); transition: background 0.15s ease;" onmouseover="this.style.background='rgba(255,255,255,0.02)'" onmouseout="this.style.background='transparent'">
@@ -11310,25 +11346,25 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
                 ${isSelected ? '<span title="Locked Default Sender" style="color: var(--accent-cyan);">🔒</span>' : ''}
               </div>
             </td>
-            <td style="padding: 12px 14px; color: var(--text-muted); font-size: 12px;">
+            <td data-label="Account label" style="padding: 12px 14px; color: var(--text-muted); font-size: 12px;">
               ${escapeHtml(acc.display_name || '—')}
             </td>
-            <td style="padding: 12px 14px;">
+            <td data-label="Verification" style="padding: 12px 14px;">
               <span class="badge ${badgeClass}" style="font-size: 10px; padding: 2px 7px;">${badgeLabel}</span>
             </td>
-            <td style="padding: 12px 14px;">
+            <td data-label="Outreach role" style="padding: 12px 14px;">
               ${roleBadge}
             </td>
-            <td style="padding: 12px 14px; font-size: 11.5px; color: var(--text-muted);">
+            <td data-label="Last verification" style="padding: 12px 14px; font-size: 11.5px; color: var(--text-muted);">
               <div>${escapeHtml(lastCheckTime)}</div>
               ${lastResult ? `<div style="font-size: 10.5px; color: var(--text-dim); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${lastResult}">${lastResult}</div>` : ''}
             </td>
-            <td style="padding: 12px 14px; text-align: right; white-space: nowrap;">
-              <div style="display: inline-flex; gap: 6px; align-items: center;">
+            <td style="padding: 12px 14px; text-align: right;">
+              <div class="titan-account-actions">
                 ${verifyBtn}
                 ${editBtn}
                 ${setDefaultBtn}
-                ${deleteBtn}
+                ${removeBtn}
               </div>
             </td>
           </tr>
