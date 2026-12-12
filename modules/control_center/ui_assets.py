@@ -4270,7 +4270,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
     }
 
     // Tab Switcher (Test 24 requirement: DOM-toggled via switchTab with classList.add('active'))
-    function switchTab(tabId, updateHistory = true) {
+    function switchTab(tabId, updateHistory = true, deferStartLoad = false) {
       console.log("[SWITCH_TAB CALLED]", tabId);
       if (tabId === 'dashboard') tabId = 'start';
       if (tabId === 'pipeline' || tabId === 'thumbnails' || tabId === 'emails' || tabId === 'queue' || tabId === 'approvals') tabId = 'outreach';
@@ -4332,7 +4332,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
 
       updatePipelineStepper();
 
-      if (tabId === 'start') loadStart(true);
+      if (tabId === 'start' && !deferStartLoad) loadStart(true);
       if (tabId === 'creators') loadCreators();
       if (tabId === 'email-research') loadEmailResearch();
       if (tabId === 'generation') loadGeneration();
@@ -5334,7 +5334,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
         if (startPanel) startPanel.scrollTop = 0;
         window.scrollTo(0, 0);
       }
-      const tasks = [loadReadiness(), loadStartupStatus(Boolean(isInitialNav)), loadTitanSenders()];
+      const tasks = [loadReadiness(), loadStartupStatus(), loadTitanSenders()];
       if (!skipGlobalSync) {
         tasks.push(syncGlobalStatus());
       }
@@ -11190,12 +11190,15 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
         sessionStorage.removeItem('tai_active_tab');
         sessionStorage.removeItem('tai_selected_dashboard');
       } catch (e) {}
-      const initialTab = 'start';
-      switchTab(initialTab);
+      switchTab('start', true, true);
       const vp = document.querySelector('.viewport');
       if (vp) vp.scrollTop = 0;
       window.scrollTo(0, 0);
-      initEventStream();
+      // Let the browser paint Start Center before fetching the initial dashboard data.
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (activeTab === 'start') loadStart();
+        initEventStream();
+      }));
     });
 
     // =========================================================================

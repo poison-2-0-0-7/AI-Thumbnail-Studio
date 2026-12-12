@@ -547,9 +547,12 @@ def _is_port_in_use(host: str = "127.0.0.1", port: int = 8765) -> bool:
         sock.close()
 
 
-def _probe_tai_server_status(host: str = "127.0.0.1", port: int = 8765, timeout: float = 1.5) -> Tuple[bool, Optional[Dict[str, Any]], str]:
-    """Verify whether the listener on host:port is genuinely the TAI Control Center HTTP server."""
-    status_url = f"http://{host}:{port}/api/status"
+def _probe_tai_server_status(
+    host: str = "127.0.0.1", port: int = 8765, timeout: float = 1.5, *, startup_only: bool = False,
+) -> Tuple[bool, Optional[Dict[str, Any]], str]:
+    """Verify the TAI listener. A freshly spawned server only needs to serve the shell."""
+    path = "/api/launcher/ready" if startup_only else "/api/status"
+    status_url = f"http://{host}:{port}{path}"
     try:
         req = urllib.request.Request(status_url, headers={"User-Agent": "TAI-Launcher"})
         with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -997,7 +1000,12 @@ class LauncherLifecycleSupervisor:
         initialize_reused_server = False
         port_was_in_use = _is_port_in_use(self.host, self.port)
         if port_was_in_use:
-            is_tai_http, data, probe_err = _probe_tai_server_status(self.host, self.port, timeout=1.5)
+            has_tai_shell, _, _ = _probe_tai_server_status(
+                self.host, self.port, timeout=0.5, startup_only=True,
+            )
+            is_tai_http, data, probe_err = _probe_tai_server_status(
+                self.host, self.port, timeout=6.0 if has_tai_shell else 1.5,
+            )
             port_pid, port_desc, port_is_tai = _describe_listening_process_on_port(self.port, self.host)
 
             if not is_tai_http and not port_is_tai:
@@ -1090,8 +1098,14 @@ class LauncherLifecycleSupervisor:
                 logger.error(f"[LAUNCHER] {self.last_startup_error}")
                 release_instance_ownership(owner_pid=os.getpid())
                 return False
-            ok_srv, data, _ = _probe_tai_server_status(self.host, self.port, timeout=0.5)
+            ok_srv, data, _ = _probe_tai_server_status(
+                self.host, self.port, timeout=0.5, startup_only=not server_reused,
+            )
             if ok_srv and isinstance(data, dict):
+                if self.server_proc and data.get("server_pid") != self.server_proc.pid:
+                    self.last_startup_error = "The Control Center port responded from an unexpected process."
+                    release_instance_ownership(owner_pid=os.getpid())
+                    return False
                 self.ownership.server_instance_id = data.get("server_instance_id")
                 if data.get("server_pid"):
                     self.ownership.server_pid = data.get("server_pid")

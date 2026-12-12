@@ -12,7 +12,6 @@ import json
 import mimetypes
 import os
 import re
-import secrets
 import sys
 import threading
 import time
@@ -40,8 +39,7 @@ from modules.titan_account_manager import get_titan_account_manager
 from modules.virtual_desktop_manager import get_automation_desktop_manager
 from modules.youtube_account_manager import get_youtube_account_pool_manager
 
-CONTROL_CENTER_AUTH_TOKEN: str = secrets.token_urlsafe(32)
-CONTROL_CENTER_CSRF_TOKEN: str = secrets.token_urlsafe(32)
+from modules.control_center.server import CONTROL_CENTER_AUTH_TOKEN, CONTROL_CENTER_CSRF_TOKEN
 
 
 def _parse_strict_bool(value: Any, default: bool = False) -> bool:

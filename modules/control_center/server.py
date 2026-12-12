@@ -23,25 +23,28 @@ import io
 import json
 import os
 import queue
+import secrets
 import socket
+import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import threading
 import time
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 import uuid
 
 from loguru import logger
 
-from modules.control_center.api_routes import (
-    CONTROL_CENTER_AUTH_TOKEN,
-    CONTROL_CENTER_CSRF_TOKEN,
-    ApiRouter,
-)
 from modules.control_center.event_manager import get_event_manager
 from modules.control_center.module0b_handoff import configure_server_handoff
 from modules.control_center.ui_assets import get_ui_html
 
+# Keep one server instance when launched with python -m.
+if __name__ == "__main__":
+    sys.modules["modules.control_center.server"] = sys.modules[__name__]
+
+CONTROL_CENTER_AUTH_TOKEN = secrets.token_urlsafe(32)
+CONTROL_CENTER_CSRF_TOKEN = secrets.token_urlsafe(32)
 SERVER_INSTANCE_ID = str(uuid.uuid4())
 SERVER_PID = os.getpid()
 SERVER_STARTED_AT = time.time()
@@ -99,20 +102,27 @@ def get_html_response_bytes() -> bytes:
     return _CACHED_HTML_BYTES
 
 
-_GLOBAL_ROUTER: Optional[ApiRouter] = None
+_GLOBAL_ROUTER: Optional[Any] = None
+_ROUTER_LOCK = threading.Lock()
 
 
-def get_shared_api_router() -> ApiRouter:
+def get_shared_api_router() -> Any:
     global _GLOBAL_ROUTER
-    if _GLOBAL_ROUTER is None:
-        from modules.control_center.readiness_checkpoints import get_readiness_checkpoint_manager
-        _GLOBAL_ROUTER = ApiRouter(
-            checkpoint_mgr=get_readiness_checkpoint_manager(),
-            auth_token=CONTROL_CENTER_AUTH_TOKEN,
-            csrf_token=CONTROL_CENTER_CSRF_TOKEN,
-            require_auth=True,
-        )
-    return _GLOBAL_ROUTER
+    with _ROUTER_LOCK:
+        if _GLOBAL_ROUTER is None:
+            from modules.control_center.api_routes import ApiRouter
+            from modules.control_center.readiness_checkpoints import get_readiness_checkpoint_manager
+            from modules.control_center.readiness_manager import get_readiness_manager
+
+            readiness_mgr = get_readiness_manager(server_instance_id=SERVER_INSTANCE_ID)
+            _GLOBAL_ROUTER = ApiRouter(
+                readiness_mgr=readiness_mgr,
+                checkpoint_mgr=get_readiness_checkpoint_manager(),
+                auth_token=CONTROL_CENTER_AUTH_TOKEN,
+                csrf_token=CONTROL_CENTER_CSRF_TOKEN,
+                require_auth=True,
+            )
+        return _GLOBAL_ROUTER
 
 
 class ControlCenterHTTPHandler(BaseHTTPRequestHandler):
@@ -183,6 +193,24 @@ class ControlCenterHTTPHandler(BaseHTTPRequestHandler):
                 self.wfile.write(html_bytes)
                 self.wfile.flush()
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+                pass
+            return
+
+        if clean_path == "/api/launcher/ready":
+            # The launcher can open the shell as soon as HTTP can serve it.
+            body = json.dumps({
+                "server_instance_id": SERVER_INSTANCE_ID,
+                "server_pid": SERVER_PID,
+            }).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self._send_security_and_cors_headers(trusted_origin)
+            self.end_headers()
+            try:
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                 pass
             return
 
@@ -376,32 +404,9 @@ class ControlCenterServer:
                 configure_server_handoff(self.httpd.server_port)
             logger.info(f"[CONTROL_CENTER] Server listening on http://{self.host}:{self.port}")
 
-            try:
-                from modules.control_center.readiness_manager import _log_forensic, get_readiness_manager
-                _log_forensic(
-                    "SERVER_START",
-                    server_instance_id=SERVER_INSTANCE_ID,
-                    is_checking=True,
-                    progress_completed=0,
-                    progress_total=6,
-                    overall_state="CHECKING",
-                )
-                readiness_mgr = get_readiness_manager(server_instance_id=SERVER_INSTANCE_ID)
-                readiness_mgr.start_background_monitor()
-            except Exception as r_err:
-                logger.warning(f"[CONTROL_CENTER] Readiness manager monitor start note: {r_err}")
-
-            try:
-                from modules.runtime_cleanup import start_background_startup_cleanup
-                start_background_startup_cleanup()
-            except Exception as c_err:
-                logger.warning(f"[CONTROL_CENTER] Startup cleanup note: {c_err}")
-
-            try:
-                from modules.control_center.service_health import ServiceHealthChecker
-                ServiceHealthChecker.trigger_background_check()
-            except Exception as s_err:
-                logger.debug(f"[CONTROL_CENTER] Service health background check note: {s_err}")
+            threading.Thread(
+                target=self._start_background_services, name="TAI-Startup", daemon=True,
+            ).start()
 
             if block:
                 try:
@@ -430,6 +435,35 @@ class ControlCenterServer:
                 return True
             logger.error(f"[CONTROL_CENTER] Failed to bind server: {exc}")
             return False
+
+    def _start_background_services(self) -> None:
+        try:
+            from modules.control_center.readiness_manager import _log_forensic, get_readiness_manager
+            _log_forensic(
+                "SERVER_START",
+                server_instance_id=SERVER_INSTANCE_ID,
+                is_checking=True,
+                progress_completed=0,
+                progress_total=6,
+                overall_state="CHECKING",
+            )
+            readiness_mgr = get_readiness_manager(server_instance_id=SERVER_INSTANCE_ID)
+            if not self._stop_event.is_set():
+                readiness_mgr.start_background_monitor()
+        except Exception as r_err:
+            logger.warning(f"[CONTROL_CENTER] Readiness manager monitor start note: {r_err}")
+
+        try:
+            from modules.runtime_cleanup import start_background_startup_cleanup
+            start_background_startup_cleanup()
+        except Exception as c_err:
+            logger.warning(f"[CONTROL_CENTER] Startup cleanup note: {c_err}")
+
+        try:
+            from modules.control_center.service_health import ServiceHealthChecker
+            ServiceHealthChecker.trigger_background_check()
+        except Exception as s_err:
+            logger.debug(f"[CONTROL_CENTER] Service health background check note: {s_err}")
 
     def stop(self) -> None:
         """Shut down HTTP server cleanly."""
@@ -470,7 +504,6 @@ def get_control_center_server(host: str = "127.0.0.1", port: int = 8765) -> Cont
 
 
 if __name__ == "__main__":
-    import sys
     import traceback
     from pathlib import Path
 
