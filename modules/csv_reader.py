@@ -244,11 +244,37 @@ def _validate_email(email: str) -> bool:
     return re.match(EMAIL_PATTERN, email.strip()) is not None
 
 
+def normalize_youtube_url(url: str) -> str:
+    """
+    Normalize YouTube URLs into canonical watch URLs.
+
+    Transforms:
+        https://www.youtube.com/shorts/<VIDEO_ID> -> https://www.youtube.com/watch?v=<VIDEO_ID>
+        https://youtube.com/shorts/<VIDEO_ID> -> https://www.youtube.com/watch?v=<VIDEO_ID>
+
+    Preserves standard watch and youtu.be URLs unchanged:
+        https://www.youtube.com/watch?v=<VIDEO_ID>
+        https://youtu.be/<VIDEO_ID>
+
+    Handles optional query parameters and fragments safely.
+    """
+    if not url or not str(url).strip():
+        return ""
+    clean = str(url).strip()
+    match = re.match(YOUTUBE_URL_PATTERN, clean)
+    if not match:
+        return clean
+    shorts_id = match.groupdict().get("id_shorts")
+    if shorts_id:
+        return f"https://www.youtube.com/watch?v={shorts_id}"
+    return clean
+
+
 def _validate_youtube_url(url: str) -> bool:
     """
     Check whether ``url`` matches one of the accepted YouTube video URL
-    formats (``youtube.com/watch?v=``, ``www.youtube.com/watch?v=``, or
-    ``youtu.be/``).
+    formats (``youtube.com/watch?v=``, ``www.youtube.com/watch?v=``,
+    ``youtube.com/shorts/``, or ``youtu.be/``).
 
     This performs syntactic validation only. It never makes a network
     request and never extracts the video ID for use elsewhere; that is
@@ -340,9 +366,10 @@ def _dataframe_to_creator(row: dict) -> Optional[Creator]:
     """
     if not _validate_row(row):
         return None
+    raw_url = str(row["video_url"]).strip()
     return Creator(
         email=str(row["email"]).strip(),
-        video_url=str(row["video_url"]).strip(),
+        video_url=normalize_youtube_url(raw_url),
     )
 
 
@@ -561,9 +588,13 @@ def add_creator_detailed(csv_path: PathLike, creator: Creator) -> Tuple[str, str
         _logger.warning("add_creator rejected invalid creator: %r", creator)
         return "FAILURE", msg
 
-    url_str = str(creator.video_url).strip()
-    vid_match = re.search(r"[?&]v=([a-zA-Z0-9_-]{11})", url_str)
-    target_vid = vid_match.group(1) if vid_match else (url_str if len(url_str) == 11 and re.match(r"^[A-Za-z0-9_-]{11}$", url_str) else None)
+    url_str = normalize_youtube_url(str(creator.video_url).strip())
+    vid_match = re.search(r"[?&]v=([a-zA-Z0-9_-]{11})|shorts/([a-zA-Z0-9_-]{11})|youtu\.be/([a-zA-Z0-9_-]{11})", url_str)
+    target_vid = (
+        (vid_match.group(1) or vid_match.group(2) or vid_match.group(3))
+        if vid_match
+        else (url_str if len(url_str) == 11 and re.match(r"^[A-Za-z0-9_-]{11}$", url_str) else None)
+    )
 
     try:
         with _file_lock(path):
@@ -574,7 +605,7 @@ def add_creator_detailed(csv_path: PathLike, creator: Creator) -> Tuple[str, str
                 ex = str(existing_url).strip()
                 if not ex:
                     return False
-                if ex == url_str:
+                if ex == url_str or normalize_youtube_url(ex) == url_str:
                     return True
                 if target_vid and target_vid in ex:
                     return True
@@ -597,9 +628,9 @@ def add_creator_detailed(csv_path: PathLike, creator: Creator) -> Tuple[str, str
             cols = list(df.columns) if not df.empty else list(CSV_COLUMNS)
             candidate_row = {col: "" for col in cols}
             candidate_row["email"] = creator.email
-            candidate_row["video_url"] = creator.video_url
+            candidate_row["video_url"] = url_str
 
-            _check_duplicates(df, creator)
+            _check_duplicates(df, Creator(email=creator.email, video_url=url_str))
 
             new_row = pd.DataFrame([candidate_row], columns=cols)
             updated_df = pd.concat([df, new_row], ignore_index=True)
@@ -700,15 +731,19 @@ def add_creator_by_video_url(csv_path: PathLike, video_url: str, email: str = ""
         True if creator was added or was already present, False if error occurred.
     """
     path = Path(csv_path)
-    url_str = str(video_url).strip()
+    url_str = normalize_youtube_url(str(video_url).strip())
 
     if not url_str:
         _logger.warning("add_creator_by_video_url rejected empty video_url")
         return False
 
     # Extract 11-char video_id if possible
-    vid_match = re.search(r"[?&]v=([a-zA-Z0-9_-]{11})", url_str)
-    target_vid = vid_match.group(1) if vid_match else (url_str if len(url_str) == 11 and re.match(r"^[A-Za-z0-9_-]{11}$", url_str) else None)
+    vid_match = re.search(r"[?&]v=([a-zA-Z0-9_-]{11})|shorts/([a-zA-Z0-9_-]{11})|youtu\.be/([a-zA-Z0-9_-]{11})", url_str)
+    target_vid = (
+        (vid_match.group(1) or vid_match.group(2) or vid_match.group(3))
+        if vid_match
+        else (url_str if len(url_str) == 11 and re.match(r"^[A-Za-z0-9_-]{11}$", url_str) else None)
+    )
 
     try:
         with _file_lock(path):
@@ -719,7 +754,7 @@ def add_creator_by_video_url(csv_path: PathLike, video_url: str, email: str = ""
                 ex = str(existing_url).strip()
                 if not ex:
                     return False
-                if ex == url_str:
+                if ex == url_str or normalize_youtube_url(ex) == url_str:
                     return True
                 if target_vid and target_vid in ex:
                     return True
@@ -893,8 +928,8 @@ def update_creator_email(csv_path: PathLike, video_id_or_url: str, email: str) -
         _logger.warning("update_creator_email rejected empty video_id_or_url")
         return False
 
-    vid_match = re.search(r"[?&]v=([a-zA-Z0-9_-]{11})", target_str)
-    target_vid = vid_match.group(1) if vid_match else (target_str if len(target_str) == 11 and re.match(r"^[A-Za-z0-9_-]{11}$", target_str) else None)
+    vid_match = re.search(r"(?:v=|\/shorts\/|youtu\.be\/|embed\/)([a-zA-Z0-9_-]+)", target_str)
+    target_vid = vid_match.group(1) if vid_match else target_str
 
     try:
         with _file_lock(path):
@@ -909,7 +944,7 @@ def update_creator_email(csv_path: PathLike, video_id_or_url: str, email: str) -
                 url_str = str(url).strip()
                 if not url_str:
                     return False
-                if url_str == target_str:
+                if url_str == target_str or normalize_youtube_url(url_str) == normalize_youtube_url(target_str):
                     return True
                 if target_vid and target_vid in url_str:
                     return True

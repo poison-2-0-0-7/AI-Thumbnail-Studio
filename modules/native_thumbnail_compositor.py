@@ -24,7 +24,7 @@ from loguru import logger
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 
-from modules.config import DEFAULT_COMPOSITION_DIR, PROJECT_ROOT
+from modules.config import DEFAULT_COMPOSITION_DIR, DEFAULT_FONTS_DIR, PROJECT_ROOT
 from modules.models import (
     AssetManifest,
     BackgroundMode,
@@ -44,16 +44,43 @@ from modules.pre_gemini_composition import (
 # Font Resolution Utility
 # ---------------------------------------------------------------------------
 
-FONT_CANDIDATES = {
+BUNDLED_FONTS_DIR = DEFAULT_FONTS_DIR
+
+BUNDLED_FONT_CANDIDATES = {
+    "impact": [
+        BUNDLED_FONTS_DIR / "Impact.ttf",
+        BUNDLED_FONTS_DIR / "impact.ttf",
+        BUNDLED_FONTS_DIR / "Roboto-Bold.ttf",
+        BUNDLED_FONTS_DIR / "DejaVuSans-Bold.ttf",
+    ],
+    "arial_bold": [
+        BUNDLED_FONTS_DIR / "Roboto-Bold.ttf",
+        BUNDLED_FONTS_DIR / "DejaVuSans-Bold.ttf",
+        BUNDLED_FONTS_DIR / "arialbd.ttf",
+    ],
+    "segoe_black": [
+        BUNDLED_FONTS_DIR / "Roboto-Bold.ttf",
+        BUNDLED_FONTS_DIR / "DejaVuSans-Bold.ttf",
+    ],
+    "default": [
+        BUNDLED_FONTS_DIR / "Roboto-Bold.ttf",
+        BUNDLED_FONTS_DIR / "DejaVuSans-Bold.ttf",
+        BUNDLED_FONTS_DIR / "DejaVuSans.ttf",
+    ],
+}
+
+OS_FONT_CANDIDATES = {
     "impact": [
         Path("C:/Windows/Fonts/impact.ttf"),
         Path("C:/Windows/Fonts/seguibl.ttf"),
         Path("C:/Windows/Fonts/arialbd.ttf"),
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
     ],
     "arial_bold": [
         Path("C:/Windows/Fonts/arialbd.ttf"),
         Path("C:/Windows/Fonts/seguibl.ttf"),
         Path("C:/Windows/Fonts/impact.ttf"),
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
     ],
     "segoe_black": [
         Path("C:/Windows/Fonts/seguibl.ttf"),
@@ -65,28 +92,58 @@ FONT_CANDIDATES = {
         Path("C:/Windows/Fonts/arialbd.ttf"),
         Path("C:/Windows/Fonts/seguibl.ttf"),
         Path("C:/Windows/Fonts/tahomabd.ttf"),
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
     ],
 }
 
+# Backward compatibility alias
+FONT_CANDIDATES = OS_FONT_CANDIDATES
+
 
 def get_compositor_font(font_name: str = "impact", font_size: int = 72) -> ImageFont.ImageFont:
-    """Resolve a high-impact bold TTF font from candidate paths or fall back safely."""
-    candidates = FONT_CANDIDATES.get(font_name.lower(), FONT_CANDIDATES["default"])
-    for p in candidates:
+    """
+    Resolve a high-impact bold TTF font following strict priority:
+    1. Bundled repository font (assets/fonts/)
+    2. Existing supported OS font
+    3. Existing safe fallback (ImageFont.load_default())
+    """
+    key = font_name.lower()
+
+    # 1. Bundled repository font
+    bundled_list = BUNDLED_FONT_CANDIDATES.get(key, BUNDLED_FONT_CANDIDATES["default"])
+    for p in bundled_list:
         if p.exists():
             try:
                 return ImageFont.truetype(str(p), font_size)
             except Exception:
                 continue
 
-    # Fallback to system search
-    for p in FONT_CANDIDATES["default"]:
+    # Fallback to any bundled font in assets/fonts/
+    if BUNDLED_FONTS_DIR.exists():
+        for p in [BUNDLED_FONTS_DIR / "Roboto-Bold.ttf", BUNDLED_FONTS_DIR / "DejaVuSans-Bold.ttf", BUNDLED_FONTS_DIR / "DejaVuSans.ttf"]:
+            if p.exists():
+                try:
+                    return ImageFont.truetype(str(p), font_size)
+                except Exception:
+                    continue
+
+    # 2. Existing supported OS font
+    os_list = OS_FONT_CANDIDATES.get(key, OS_FONT_CANDIDATES["default"])
+    for p in os_list:
         if p.exists():
             try:
                 return ImageFont.truetype(str(p), font_size)
             except Exception:
                 continue
 
+    # Fallback to system font by name
+    for sys_name in [f"{font_name}.ttf", "arialbd.ttf", "arial.ttf", "DejaVuSans-Bold.ttf"]:
+        try:
+            return ImageFont.truetype(sys_name, font_size)
+        except Exception:
+            continue
+
+    # 3. Existing safe fallback
     return ImageFont.load_default()
 
 

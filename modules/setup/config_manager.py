@@ -18,17 +18,12 @@ from modules.config import PROJECT_ROOT
 
 def mask_secret(val: Optional[str]) -> str:
     """
-    Masks sensitive token/password string safely for UI/logging display.
-    Example: 'sk-1234567890abcdef' -> 'sk-************cdef'
+    Completely redacts sensitive tokens, passwords, and API keys for safe UI/logging display.
+    Guarantees that zero cleartext or partial secret characters are ever exposed.
     """
-    if not val:
+    if not val or not str(val).strip():
         return "Not Configured"
-    val = val.strip()
-    if len(val) <= 6:
-        return "******"
-    prefix = val[:3]
-    suffix = val[-4:]
-    return f"{prefix}{'*' * (len(val) - 7)}{suffix}"
+    return "[REDACTED]"
 
 
 def initialize_environment_configuration() -> Dict[str, Any]:

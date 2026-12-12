@@ -178,13 +178,13 @@ def generate_preservation_instruction(asset: ExtractedAsset) -> str:
         )
     elif t == "person":
         return (
-            f"Preserve this exact person's identity, facial features, hair, clothing, "
-            f"body proportions, and skin tones. Do not substitute with an AI-generated person."
+            "Keep this main subject visually consistent with the source image in posture, clothing, "
+            "and composition. Do not replace with an unknown or invented person."
         )
     elif t == "face":
         return (
-            f"Preserve this exact facial identity, expression, eyes, hair contour, and headgear. "
-            f"Maintain full authentic human likeness."
+            "Keep this subject's expression, framing, and visual appearance consistent with the source crop. "
+            "Do not introduce unknown or invented faces."
         )
     elif t == "vehicle":
         return (
@@ -220,9 +220,12 @@ def compile_asset_aware_gemini_prompt(
     Returns:
         Structured asset-aware prompt string.
     """
-    # Ensure base_gemini_prompt has canvas contract
     prompt_text = base_gemini_prompt.strip()
-    if "FINAL OUTPUT CANVAS:" not in prompt_text:
+    if (
+        "FINAL OUTPUT CANVAS:" not in prompt_text
+        and "16:9" not in prompt_text
+        and "YouTube thumbnail" not in prompt_text
+    ):
         prompt_text = f"{CANVAS_CONTRACT_PROMPT_SECTION}\n\n{prompt_text}"
 
     if not selected_assets:

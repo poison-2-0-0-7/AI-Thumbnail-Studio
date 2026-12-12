@@ -827,9 +827,9 @@ def extract_source_assets(
     h, w = img_bgr.shape[:2]
     source_res = (w, h)
 
-    # 4. Parse targets from blueprint
+    # 4. Parse targets from blueprint or autonomous P5 target synthesis
     targets = parse_extraction_targets(blueprint)
-    if not targets:
+    if not targets and blueprint is not None:
         logger.info("[video_id={vid}] No extraction targets identified from blueprint", vid=clean_vid)
         manifest = AssetManifest(
             video_id=clean_vid,
@@ -840,6 +840,14 @@ def extract_source_assets(
         )
         save_asset_manifest(manifest, vid_assets_dir)
         return manifest
+    elif not targets and blueprint is None:
+        # Autonomous P5 target synthesis for hero extraction
+        targets = [
+            {"description": "creator face", "tier": 1, "type": "face"},
+            {"description": "creator subject", "tier": 1, "type": "person"},
+            {"description": "foreground hero object", "tier": 1, "type": "object"},
+            {"description": "secondary prop", "tier": 2, "type": "object"},
+        ]
 
     # Create tier subdirectories
     tier1_dir = vid_assets_dir / "tier1"

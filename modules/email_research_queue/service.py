@@ -66,11 +66,20 @@ class EmailResearchQueueService:
         profile_dir: Optional[Path] = None,
         headless: bool = False,
         no_browser: bool = False,
+        queue_manager: Optional[Any] = None,
+        cohort_video_ids: Optional[Any] = None,
     ) -> None:
         self.csv_path = Path(csv_path)
         self.headless = headless
-        q_path = queue_path or (self.csv_path.parent / "email_research_queue.json")
-        self.queue_manager = EmailResearchQueueManager(queue_path=q_path, csv_path=self.csv_path)
+        self.cohort_video_ids = set(cohort_video_ids) if cohort_video_ids is not None else None
+        if queue_manager is not None:
+            self.queue_manager = queue_manager
+            if self.cohort_video_ids and hasattr(self.queue_manager, "set_active_cohort"):
+                self.queue_manager.set_active_cohort(self.cohort_video_ids)
+        else:
+            q_path = queue_path or (self.csv_path.parent / "email_searcher_queue.json")
+            from modules.email_searcher_portal.queue_manager import EmailSearcherQueueManager
+            self.queue_manager = EmailSearcherQueueManager(queue_path=q_path, cohort_video_ids=self.cohort_video_ids)
         self.no_browser = no_browser
 
         if not self.no_browser:
@@ -82,13 +91,13 @@ class EmailResearchQueueService:
         else:
             self.browser_launcher = None
 
-        self.current_item: Optional[QueueItem] = None
+        self.current_item: Optional[Any] = None
         self.is_completed: bool = False
         self._is_initialized: bool = False
         self.completed_video_ids: set[str] = set()
         self._handed_off_video_ids: set[str] = set()
 
-    def initialize_queue(self) -> QueueSummary:
+    def initialize_queue(self) -> Any:
         """
         Reconciles queue state with creators.csv and returns summary.
         Prevents duplicate initialization within the same service session.
@@ -98,49 +107,62 @@ class EmailResearchQueueService:
             return self.queue_manager.get_summary()
 
         log_perf("queue_initialize_started")
-        summary = self.queue_manager.reconcile_with_csv(self.csv_path)
+        if hasattr(self.queue_manager, "reconcile_with_csv"):
+            summary = self.queue_manager.reconcile_with_csv(self.csv_path)
+        else:
+            summary = self.queue_manager.get_summary()
         self._is_initialized = True
-        log_perf("queue_initialize_completed", total=summary.total, pending=summary.pending)
+        total_n = getattr(summary, "total", 0)
+        pending_n = getattr(summary, "pending", 0)
+        log_perf("queue_initialize_completed", total=total_n, pending=pending_n)
         return summary
 
-    def get_summary(self) -> QueueSummary:
+    def get_summary(self) -> Any:
         return self.queue_manager.get_summary()
 
-    def get_fast_candidate_item(self) -> Tuple[Optional[QueueItem], QueueSummary]:
-        """Reads first pending candidate item from disk/CSV in <1ms without network oEmbed calls."""
+    def get_fast_candidate_item(self) -> Tuple[Optional[Any], Any]:
+        """Reads first pending candidate item from queue in <1ms without network oEmbed calls."""
         if not self._is_initialized:
             self.initialize_queue()
 
-        items = self.queue_manager.items
-        for item in items:
-            if item.status in (QueueStatus.PENDING, QueueStatus.RESEARCHING):
+        if hasattr(self.queue_manager, "get_next_pending"):
+            item = self.queue_manager.get_next_pending()
+            if item:
+                from modules.email_research_queue.queue_manager import enrich_queue_item_metadata
+                enrich_queue_item_metadata(item)
                 self.current_item = item
                 return item, self.queue_manager.get_summary()
 
-        try:
-            from modules.csv_reader import read_creators_csv
-            creators = read_creators_csv(self.csv_path)
-            if creators:
-                c = creators[0]
-                item = QueueItem(
-                    video_id=c.get("video_id", "dNEL27o69Gk"),
-                    video_url=c.get("video_url", "https://www.youtube.com/watch?v=dNEL27o69Gk"),
-                    channel_name=c.get("channel_name", "YouTube Creator"),
-                    channel_url=c.get("channel_url", ""),
-                )
+        if hasattr(self.queue_manager, "get_pending_items"):
+            pending = self.queue_manager.get_pending_items()
+            if pending:
+                item = pending[0]
+                from modules.email_research_queue.queue_manager import enrich_queue_item_metadata
+                enrich_queue_item_metadata(item)
                 self.current_item = item
                 return item, self.queue_manager.get_summary()
-        except Exception:
-            pass
+
+        items = getattr(self.queue_manager, "items", [])
+        if self.cohort_video_ids is not None:
+            items = [it for it in items if getattr(it, "video_id", "") in self.cohort_video_ids]
+        for item in items:
+            st = getattr(item, "status", None)
+            st_val = st.value if hasattr(st, "value") else str(st)
+            if st_val in ("PENDING", "RESEARCHING", "SKIPPED"):
+                from modules.email_research_queue.queue_manager import enrich_queue_item_metadata
+                enrich_queue_item_metadata(item)
+                self.current_item = item
+                return item, self.queue_manager.get_summary()
 
         return None, self.queue_manager.get_summary()
 
-    def prepare_next_creator(self) -> Tuple[Optional[QueueItem], QueueSummary]:
+    def prepare_next_creator(self) -> Tuple[Optional[Any], Any]:
         """
         Prepares next pending candidate item without blocking on browser navigation.
         Allows UI shell to open immediately.
         """
         from modules.email_research_queue.url_resolver import is_valid_channel_home_url, resolve_channel_home_url
+        from modules.email_research_queue.queue_manager import enrich_queue_item_metadata
 
         while True:
             next_item = self.queue_manager.get_next_pending()
@@ -153,22 +175,32 @@ class EmailResearchQueueService:
                 logger.info("[SERVICE] Email Research Queue complete! No pending creators remaining.")
                 return None, self.queue_manager.get_summary()
 
+            self.current_item = next_item
             # Resolve canonical YouTube channel home URL
             channel_home = resolve_channel_home_url(next_item)
 
             if not channel_home or not is_valid_channel_home_url(channel_home):
-                logger.warning(
-                    f"[SERVICE][RESOLUTION_FAILED] Skipping creator '{next_item.channel_name}' (video_id={next_item.video_id}, video_url={next_item.video_url}): "
-                    f"Could not resolve canonical channel home URL. Marking status as UNRESOLVED."
-                )
-                next_item.status = QueueStatus.UNRESOLVED
-                next_item.updated_at = datetime.now(timezone.utc).isoformat()
-                self.queue_manager._save_queue()
-                continue
+                c_url = getattr(next_item, "channel_url", "")
+                if c_url and is_valid_channel_home_url(c_url):
+                    channel_home = c_url
+                else:
+                    logger.warning(
+                        f"[SERVICE][RESOLUTION_FAILED] Skipping creator '{next_item.channel_name}' (video_id={next_item.video_id}, video_url={next_item.video_url}): "
+                        f"Could not resolve channel URL."
+                    )
+                    from modules.email_research_queue.models import QueueStatus
+                    if hasattr(next_item, "status"):
+                        next_item.status = QueueStatus.UNRESOLVED
+                    next_item.updated_at = datetime.now(timezone.utc).isoformat()
+                    if hasattr(self.queue_manager, "_save_queue"):
+                        self.queue_manager._save_queue()
+                    continue
 
             next_item.channel_url = channel_home
+            enrich_queue_item_metadata(next_item)
             self.current_item = next_item
-            self.queue_manager.mark_researching(next_item.video_id)
+            if hasattr(self.queue_manager, "mark_researching"):
+                self.queue_manager.mark_researching(next_item.video_id)
             return next_item, self.queue_manager.get_summary()
 
     def start_next_creator(self) -> Tuple[Optional[QueueItem], QueueSummary]:
@@ -277,9 +309,15 @@ class EmailResearchQueueService:
             return self.browser_launcher.open_channel(self.current_item.channel_url)
         return False
 
-    def validate_and_save_email(self, email: str, force_duplicate: bool = False) -> Tuple[str, str, QueueSummary]:
+    def validate_and_save_email(
+        self,
+        email: str,
+        source: str = "YouTube Channel About",
+        notes: str = "",
+        force_duplicate: bool = False,
+    ) -> Tuple[str, str, Any]:
         """
-        Validates email, checks for duplicates, updates creators.csv, marks item COMPLETED,
+        Validates email, checks for duplicates, updates creators.csv, marks item COMPLETED / MANUALLY_VERIFIED,
         and advances to next creator.
 
         Returns:
@@ -291,7 +329,7 @@ class EmailResearchQueueService:
 
         clean_email = str(email).strip()
         if not is_valid_email_syntax(clean_email):
-            return "INVALID_EMAIL", "Please enter a valid email address (e.g. name@example.com)", self.get_summary()
+            return "INVALID_EMAIL", "Malformed email syntax. Must be in format user@domain.tld", self.get_summary()
 
         # Check duplicate email
         if not force_duplicate:
@@ -306,7 +344,11 @@ class EmailResearchQueueService:
             return "ERROR", f"Failed to update email in creators.csv for {self.current_item.channel_name}", self.get_summary()
 
         # Update persistent queue state
-        self.queue_manager.mark_completed(self.current_item.video_id, clean_email)
+        if hasattr(self.queue_manager, "mark_manually_verified"):
+            self.queue_manager.mark_manually_verified(self.current_item.video_id, clean_email, source=source, evidence=notes, force=True)
+        elif hasattr(self.queue_manager, "mark_completed"):
+            self.queue_manager.mark_completed(self.current_item.video_id, clean_email)
+
         if hasattr(self, "completed_video_ids"):
             self.completed_video_ids.add(self.current_item.video_id)
         logger.info(f"[SERVICE] Saved email {clean_email} for {self.current_item.channel_name}")
@@ -315,9 +357,9 @@ class EmailResearchQueueService:
         next_item, summary = self.start_next_creator()
         return "SUCCESS", f"Email saved for {clean_email}", summary
 
-    def reject_creator(self) -> Tuple[str, str, QueueSummary]:
+    def reject_creator(self, notes: str = "") -> Tuple[str, str, Any]:
         """
-        Rejects current creator, removes from creators.csv, marks item REJECTED,
+        Rejects current creator, removes from creators.csv, marks item REJECTED / NO_PUBLIC_EMAIL,
         and advances to next creator.
         """
         if not self.current_item:
@@ -327,7 +369,10 @@ class EmailResearchQueueService:
         c_name = self.current_item.channel_name
 
         # Update persistent queue state
-        self.queue_manager.mark_rejected(v_id)
+        if hasattr(self.queue_manager, "mark_no_public_email"):
+            self.queue_manager.mark_no_public_email(v_id, evidence=notes)
+        elif hasattr(self.queue_manager, "mark_rejected"):
+            self.queue_manager.mark_rejected(v_id)
 
         # Remove from CSV safely
         remove_creator_by_video_id(self.csv_path, v_id)
@@ -336,6 +381,27 @@ class EmailResearchQueueService:
         # Advance queue
         next_item, summary = self.start_next_creator()
         return "SUCCESS", f"Rejected creator {c_name}", summary
+
+    def skip_creator(self) -> Tuple[str, str, Any]:
+        """
+        Skips current creator without deleting, marks item SKIPPED in queue,
+        and advances to next creator.
+        """
+        if not self.current_item:
+            return "ERROR", "No active creator selected in research queue", self.get_summary()
+
+        v_id = self.current_item.video_id
+        c_name = self.current_item.channel_name
+
+        # Update persistent queue state
+        if hasattr(self.queue_manager, "mark_skipped"):
+            self.queue_manager.mark_skipped(v_id)
+
+        logger.info(f"[SERVICE] Skipped creator {c_name} ({v_id}) - preserved in queue.")
+
+        # Advance queue
+        next_item, summary = self.start_next_creator()
+        return "SUCCESS", f"Skipped creator {c_name}", summary
 
     def on_browser_closed_event(self) -> None:
         """
@@ -394,43 +460,46 @@ def trigger_downstream_handoff_for_completed_creators(service: EmailResearchQueu
     from modules.pipeline import run_pipeline
 
     already_handed_off = getattr(service, "_handed_off_video_ids", set())
+    to_hand_off = [vid for vid in list(completed_vids) if vid not in already_handed_off]
 
-    for vid in list(completed_vids):
-        if vid in already_handed_off:
-            logger.info(f"[DOWNSTREAM_HANDOFF] Skipping duplicate handoff for video_id={vid}")
-            continue
+    if not to_hand_off:
+        logger.info("[DOWNSTREAM_HANDOFF] All completed creators have already been handed off.")
+        return stats
 
+    logger.info(f"[DOWNSTREAM_HANDOFF] ★ Concurrent handoff for {len(to_hand_off)} creators to downstream production pipeline: {to_hand_off}")
+    for vid in to_hand_off:
         already_handed_off.add(vid)
-        stats["downstream_attempted"] += 1
-        logger.info(f"[DOWNSTREAM_HANDOFF] ★ Handoff creator ({vid}) to downstream production pipeline...")
 
-        try:
-            pipe_summary = run_pipeline(
-                csv_path=service.csv_path,
-                video_id_filter=vid,
-                max_attempts=1,
-                concurrent=False,
-                skip_drafts=False,
-                dry_run=service.headless,
-            )
+    stats["downstream_attempted"] = len(to_hand_off)
 
-            if pipe_summary and getattr(pipe_summary, "results", None):
-                v_res = pipe_summary.results[0]
+    try:
+        pipe_summary = run_pipeline(
+            csv_path=service.csv_path,
+            video_id_filter=to_hand_off,
+            max_attempts=1,
+            concurrent=True,
+            gemini_workers=4,
+            skip_drafts=False,
+            dry_run=service.headless,
+        )
+
+        if pipe_summary and getattr(pipe_summary, "results", None):
+            for v_res in pipe_summary.results:
                 if v_res.is_success:
                     stats["downstream_succeeded"] += 1
                     if v_res.email_draft_result and getattr(v_res.email_draft_result, "draft_id", None):
                         stats["titan_drafts_created"] += 1
-                        logger.info(f"[DOWNSTREAM_HANDOFF] ★ Downstream pipeline SUCCESS for {vid}! Titan Draft ID: {v_res.email_draft_result.draft_id}")
+                        logger.info(f"[DOWNSTREAM_HANDOFF] ★ Downstream pipeline SUCCESS for {v_res.video_id}! Titan Draft ID: {v_res.email_draft_result.draft_id}")
                     else:
-                        logger.info(f"[DOWNSTREAM_HANDOFF] ★ Downstream pipeline SUCCESS for {vid} (No draft ID).")
+                        logger.info(f"[DOWNSTREAM_HANDOFF] ★ Downstream pipeline SUCCESS for {v_res.video_id} (No draft ID).")
                 else:
                     stats["downstream_failed"] += 1
-                    logger.error(f"[DOWNSTREAM_HANDOFF] Downstream pipeline failed at stage '{v_res.failed_stage}': {v_res.error_message}")
-            else:
-                stats["downstream_failed"] += 1
-        except Exception as exc:
-            stats["downstream_failed"] += 1
-            logger.error(f"[DOWNSTREAM_HANDOFF] Downstream pipeline exception for video_id={vid}: {exc}")
+                    logger.error(f"[DOWNSTREAM_HANDOFF] Downstream pipeline failed for {v_res.video_id} at stage '{v_res.failed_stage}': {v_res.error_message}")
+        else:
+            stats["downstream_failed"] = len(to_hand_off)
+    except Exception as exc:
+        stats["downstream_failed"] = len(to_hand_off)
+        logger.error(f"[DOWNSTREAM_HANDOFF] Downstream pipeline exception during concurrent handoff: {exc}")
 
     setattr(service, "_handed_off_video_ids", already_handed_off)
     return stats

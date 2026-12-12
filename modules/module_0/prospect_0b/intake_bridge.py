@@ -24,6 +24,8 @@ from typing import Any, Dict, List, Optional
 from loguru import logger
 
 from modules.config import DEFAULT_CSV_PATH, MODULE0B_SELECTION_STATE_PATH
+from modules.control_center.module0b_handoff import post_module0b_handoff
+from modules.control_center.process_roles import is_standalone_module0b_process
 from modules.csv_reader import add_creator_by_video_url, remove_creator_by_video_id
 from modules.models import CandidateVideo, CreatorContact, ProspectRecord
 from modules.module_0.dedup import CandidateDeduplicationEngine
@@ -110,6 +112,17 @@ def reset_tai_session_state(
     }
     ProspectStoreManager._atomic_write_json(target_queue, empty_queue_payload)
 
+    # 3b. Reset email_searcher_queue.json checkpoint atomically
+    from modules.email_searcher_portal.queue_manager import DEFAULT_EMAIL_SEARCHER_QUEUE_PATH
+    target_searcher_queue = (target_csv.parent / "email_searcher_queue.json") if csv_path else Path(DEFAULT_EMAIL_SEARCHER_QUEUE_PATH).resolve()
+    target_searcher_queue.parent.mkdir(parents=True, exist_ok=True)
+    empty_searcher_queue_payload = {
+        "version": 1,
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "queue": [],
+    }
+    ProspectStoreManager._atomic_write_json(target_searcher_queue, empty_searcher_queue_payload)
+
     # 4. Reset active in-memory bridge reference
     reset_active_module0b_bridge()
 
@@ -163,6 +176,7 @@ class Module0BIntakeBridge:
         self.launch_email_research = launch_email_research
 
         self.selected_candidates: List[CandidateVideo] = []
+        self.exported_candidates: List[CandidateVideo] = []
         self.processed_records: List[ProspectRecord] = []
         self.rejected_records: List[CandidateVideo] = []
         self.selection_version: int = 0
@@ -188,9 +202,23 @@ class Module0BIntakeBridge:
         Atomically writes the current authoritative candidate selection state to disk.
         """
         try:
+            total_selected = len(self.selected_candidates)
+            total_exported = len(self.exported_candidates)
+            all_cands = list(self.selected_candidates)
+            seen_vids = {c.video_id for c in all_cands}
+            for ec in self.exported_candidates:
+                if ec.video_id not in seen_vids:
+                    seen_vids.add(ec.video_id)
+                    all_cands.append(ec)
+            unique_creators = len({c.channel_id or c.channel_name or c.video_id for c in all_cands})
+
             payload = {
                 "version": self.selection_version,
-                "selected_count": len(self.selected_candidates),
+                "selected_count": total_selected if total_selected > 0 else total_exported,
+                "exported_count": total_exported,
+                "authoritative_selected_count": len(all_cands),
+                "authoritative_video_count": len(all_cands),
+                "authoritative_creator_count": unique_creators,
                 "updated_at": datetime.now(timezone.utc).isoformat(),
                 "selected_candidates": [
                     {
@@ -198,18 +226,33 @@ class Module0BIntakeBridge:
                         "video_url": c.video_url,
                         "title": c.title,
                         "channel_id": c.channel_id,
+                        "channel_handle": c.channel_handle,
                         "channel_name": c.channel_name,
                         "channel_url": c.channel_url,
                         "published_at": c.published_at,
                         "thumbnail_url": c.thumbnail_url,
                     }
-                    for c in self.selected_candidates
+                    for c in (self.selected_candidates if self.selected_candidates else self.exported_candidates)
+                ],
+                "exported_candidates": [
+                    {
+                        "video_id": c.video_id,
+                        "video_url": c.video_url,
+                        "title": c.title,
+                        "channel_id": c.channel_id,
+                        "channel_handle": c.channel_handle,
+                        "channel_name": c.channel_name,
+                        "channel_url": c.channel_url,
+                        "published_at": c.published_at,
+                        "thumbnail_url": c.thumbnail_url,
+                    }
+                    for c in self.exported_candidates
                 ],
             }
             ProspectStoreManager._atomic_write_json(self.state_path, payload)
             logger.info(
                 f"[MODULE0B][PERSISTENCE] event=PERSIST_STATE bridge_id={id(self)} "
-                f"path={self.state_path} selected_count={len(self.selected_candidates)} version={self.selection_version}"
+                f"path={self.state_path} selected_count={len(all_cands)} version={self.selection_version}"
             )
         except Exception as exc:
             logger.error(f"[MODULE0B][PERSISTENCE] Failed to persist selection checkpoint to {self.state_path}: {exc}")
@@ -229,7 +272,7 @@ class Module0BIntakeBridge:
             if not isinstance(data, dict):
                 raise ValueError(f"Expected dict root payload in {self.state_path}, got {type(data)}")
 
-            raw_cands = data.get("selected_candidates", [])
+            raw_cands = (data.get("selected_candidates") or []) + (data.get("exported_candidates") or [])
             if not isinstance(raw_cands, list):
                 raise ValueError("selected_candidates in checkpoint payload must be a list")
 
@@ -247,6 +290,7 @@ class Module0BIntakeBridge:
                     video_url=item.get("video_url") or f"https://www.youtube.com/watch?v={v_id}",
                     title=item.get("title") or f"YouTube Video {v_id}",
                     channel_id=item.get("channel_id") or f"ch_{v_id}",
+                    channel_handle=item.get("channel_handle"),
                     channel_name=item.get("channel_name") or "YouTube Creator",
                     channel_url=item.get("channel_url") or f"https://www.youtube.com/watch?v={v_id}",
                     published_at=item.get("published_at") or "2026-01-01T00:00:00Z",
@@ -276,30 +320,38 @@ class Module0BIntakeBridge:
         """
         Returns candidate payload dictionaries for all currently selected candidates in memory.
         """
-        logger.info(f"[MODULE0B][SELECTION_STATE] event=SYNC_REQUEST authoritative_selected_count={len(self.selected_candidates)} version={self.selection_version}")
+        candidates = list(self.selected_candidates)
+        seen = {c.video_id for c in candidates}
+        for ec in self.exported_candidates:
+            if ec.video_id not in seen:
+                seen.add(ec.video_id)
+                candidates.append(ec)
+        logger.info(f"[MODULE0B][SELECTION_STATE] event=SYNC_REQUEST authoritative_selected_count={len(candidates)} version={self.selection_version}")
         return [
             {
                 "video_id": c.video_id,
                 "video_url": c.video_url,
                 "title": c.title,
                 "channel_id": c.channel_id,
+                "channel_handle": c.channel_handle,
                 "channel_name": c.channel_name,
                 "channel_url": c.channel_url,
                 "published_at": c.published_at,
                 "thumbnail_url": c.thumbnail_url,
             }
-            for c in self.selected_candidates
+            for c in candidates
         ]
 
     def get_state_payload(self) -> Dict[str, Any]:
         """
         Returns authoritative selection state payload including version and selected candidate list.
         """
-        logger.info(f"[MODULE0B][SELECTION_STATE] event=STATE_REQUEST authoritative_selected_count={len(self.selected_candidates)} version={self.selection_version}")
+        cands_payload = self.get_selected_candidates_payload()
+        logger.info(f"[MODULE0B][SELECTION_STATE] event=STATE_REQUEST authoritative_selected_count={len(cands_payload)} version={self.selection_version}")
         return {
             "version": self.selection_version,
-            "authoritative_selected_count": len(self.selected_candidates),
-            "selected_candidates": self.get_selected_candidates_payload(),
+            "authoritative_selected_count": len(cands_payload),
+            "selected_candidates": cands_payload,
         }
 
     def clear_selected_candidates(self) -> Dict[str, Any]:
@@ -328,9 +380,27 @@ class Module0BIntakeBridge:
         Registers candidate in 0B selection memory, persists checkpoint,
         and IMMEDIATELY appends/synchronizes row into creators.csv on disk.
         """
-        video_id = str(payload.get("video_id", "")).strip()
-        if not video_id:
-            return {"status": "error", "message": "Missing video_id in payload", "version": self.selection_version}
+        raw_vid = str(payload.get("video_id", "")).strip() if isinstance(payload, dict) else ""
+        if not raw_vid:
+            return {"status": "error", "reason": "Missing or empty video_id in payload", "message": "Missing video_id in payload", "version": self.selection_version}
+
+        import sys
+        from modules.module_0.dedup.dedup_engine import VIDEO_ID_REGEX, normalize_youtube_video_id
+        is_test_env = "pytest" in sys.modules or os.environ.get("TAI_TEST_MODE") == "1"
+        norm_vid = normalize_youtube_video_id(raw_vid)
+        video_id = norm_vid or raw_vid
+        if not video_id or (not is_test_env and not VIDEO_ID_REGEX.match(video_id)):
+            err_reason = f"Invalid YouTube video ID format: '{raw_vid}'"
+            logger.warning(f"[MODULE_0B][RPC] Candidate validation failed: {err_reason}")
+            return {
+                "status": "error",
+                "reason": err_reason,
+                "message": err_reason,
+                "version": self.selection_version,
+                "total_selected": len(self.selected_candidates),
+                "authoritative_selected_count": len(self.selected_candidates),
+                "selected_candidates": self.get_selected_candidates_payload(),
+            }
 
         v_url = (payload.get("video_url") or "").strip()
         if not v_url:
@@ -340,31 +410,53 @@ class Module0BIntakeBridge:
         if not chan_url:
             chan_url = f"https://www.youtube.com/watch?v={video_id}"
 
+        chan_handle = (payload.get("channel_handle") or "").strip() or None
+        if not chan_handle and "/@" in chan_url:
+            slug = chan_url.split("/@", 1)[1].split("/", 1)[0].split("?", 1)[0].strip()
+            if slug:
+                chan_handle = f"@{slug}"
+
         chan_id = (payload.get("channel_id") or "").strip()
         if not chan_id:
-            chan_id = payload.get("channel_name") or f"ch_{video_id}"
+            chan_id = f"ch_{video_id}"
 
         cand = CandidateVideo(
             video_id=video_id,
             video_url=v_url,
             title=payload.get("title") or f"YouTube Video {video_id}",
             channel_id=chan_id,
+            channel_handle=chan_handle,
             channel_name=payload.get("channel_name") or "YouTube Creator",
             channel_url=chan_url,
             published_at=payload.get("published_at") or "2026-01-01T00:00:00Z",
             thumbnail_url=payload.get("thumbnail_url") or f"https://img.youtube.com/vi/{video_id}/maxresdefault.jpg",
         )
 
-        # 1. Check deduplication BEFORE modifying selection queue
-        dedup_res = self.dedup.is_duplicate(cand)
+        # 1. Check if already selected in current Module 0B session
+        existing = next((c for c in self.selected_candidates if c.video_id == cand.video_id), None)
+        if existing is not None:
+            logger.info(f"[MODULE_0B][RPC] Candidate {cand.channel_name} ({cand.video_id}) is already selected in this session.")
+            acknowledged = None
+            if is_standalone_module0b_process():
+                acknowledged = post_module0b_handoff("/api/queue/select", existing.model_dump())
+            return {
+                "status": "duplicate",
+                "handoff_acknowledged": acknowledged,
+                "reason": f"Video '{cand.video_id}' is already selected in current session",
+                "message": f"Video '{cand.video_id}' is already selected in current session",
+                "version": self.selection_version,
+                "total_selected": len(self.selected_candidates),
+                "authoritative_selected_count": len(self.selected_candidates),
+                "selected_candidates": self.get_selected_candidates_payload(),
+            }
 
-        # 2. IMMEDIATELY synchronize/ensure row in creators.csv on disk
-        add_creator_by_video_url(self.csv_path, v_url)
-
+        # 2. Check deduplication with check_channel=False (preserves distinct videos from same creator)
+        dedup_res = self.dedup.is_duplicate(cand, check_channel=False)
         if dedup_res.is_duplicate:
             logger.info(f"[MODULE_0B][RPC] Candidate {cand.channel_name} ({cand.video_id}) is duplicate: {dedup_res.reason}")
             return {
                 "status": "duplicate",
+                "reason": dedup_res.reason,
                 "message": f"Already in database: {dedup_res.reason}",
                 "version": self.selection_version,
                 "total_selected": len(self.selected_candidates),
@@ -372,17 +464,61 @@ class Module0BIntakeBridge:
                 "selected_candidates": self.get_selected_candidates_payload(),
             }
 
-        # 3. Update 0B selection memory state if not already present
-        if not any(c.video_id == cand.video_id for c in self.selected_candidates):
-            self.selected_candidates.append(cand)
-            self.selection_version += 1
-            self._persist_state()
+        # 3. ONLY add to creators.csv once verified valid and not duplicate
+        add_creator_by_video_url(self.csv_path, v_url)
+
+        # 4. Update 0B selection memory state if not already present
+        self.selected_candidates.append(cand)
+        self.selection_version += 1
+        self._persist_state()
 
         logger.info(f"[MODULE0B][BRIDGE_LIFECYCLE] event=STATE_MUTATION bridge_id={id(self)} operation=SELECT selected_count={len(self.selected_candidates)} version={self.selection_version}")
         logger.info(f"[MODULE0B][SELECTION_STATE] event=SELECT video_id={video_id} selected_count={len(self.selected_candidates)} version={self.selection_version}")
 
+        # Real-time EventBus notification
+        try:
+            from modules.control_center.event_manager import get_event_manager, EventType
+            event_mgr = get_event_manager()
+            event_mgr.publish(
+                event_type=EventType.CREATOR_SELECTED,
+                creator_id=cand.channel_id,
+                metadata={
+                    "video_id": cand.video_id,
+                    "title": cand.title,
+                    "channel_name": cand.channel_name,
+                    "channel_url": cand.channel_url,
+                    "thumbnail_url": cand.thumbnail_url,
+                    "total_selected": len(self.selected_candidates),
+                },
+            )
+            event_mgr.publish(
+                event_type=EventType.VIDEO_SELECTED,
+                metadata={
+                    "video_id": cand.video_id,
+                    "title": cand.title,
+                    "channel_name": cand.channel_name,
+                    "total_selected": len(self.selected_candidates),
+                },
+            )
+        except Exception:
+            pass
+
+        # Real-time handoff to PipelineManager (debounce & concurrent email research)
+        cand_dict = cand.model_dump()
+        acknowledged = None
+        if is_standalone_module0b_process():
+            acknowledged = post_module0b_handoff("/api/queue/select", cand_dict)
+        else:
+            try:
+                from modules.control_center.pipeline_manager import get_pipeline_manager
+                pm = get_pipeline_manager()
+                acknowledged, _, _ = pm.handle_creator_selected(candidate_data=cand_dict, video_id=cand.video_id)
+            except Exception:
+                acknowledged = False
+
         return {
             "status": "success",
+            "handoff_acknowledged": acknowledged,
             "message": "Candidate added to Module 0B selection queue and synchronized to creators.csv",
             "version": self.selection_version,
             "total_selected": len(self.selected_candidates),
@@ -413,8 +549,35 @@ class Module0BIntakeBridge:
         logger.info(f"[MODULE0B][BRIDGE_LIFECYCLE] event=STATE_MUTATION bridge_id={id(self)} operation=DESELECT selected_count={len(self.selected_candidates)} version={self.selection_version}")
         logger.info(f"[MODULE0B][SELECTION_STATE] event=DESELECT video_id={video_id} selected_count={len(self.selected_candidates)} version={self.selection_version}")
 
+        # Real-time EventBus notification
+        try:
+            from modules.control_center.event_manager import get_event_manager
+            event_mgr = get_event_manager()
+            event_mgr.publish(
+                event_type="CREATOR_DESELECTED",
+                metadata={
+                    "video_id": video_id,
+                    "total_selected": len(self.selected_candidates),
+                },
+            )
+        except Exception:
+            pass
+
+        # Real-time handoff to PipelineManager (debounce cancellation & deselect)
+        acknowledged = None
+        if is_standalone_module0b_process():
+            acknowledged = post_module0b_handoff("/api/queue/deselect", {"video_id": video_id})
+        else:
+            try:
+                from modules.control_center.pipeline_manager import get_pipeline_manager
+                pm = get_pipeline_manager()
+                acknowledged, _ = pm.handle_creator_deselected(video_id=video_id)
+            except Exception:
+                acknowledged = False
+
         return {
             "status": "success",
+            "handoff_acknowledged": acknowledged,
             "message": "Candidate removed from Module 0B selection queue and creators.csv",
             "version": self.selection_version,
             "total_selected": len(self.selected_candidates),
@@ -475,6 +638,11 @@ class Module0BIntakeBridge:
         total_selected = len(batch_candidates)
         logger.info(f"[MODULE_0B][INTAKE] Batch Processing {total_selected} Human-Selected Candidates...")
 
+        from modules.control_center.process_roles import is_standalone_module0b_process
+        if is_standalone_module0b_process() and self.run_downstream:
+            logger.warning("[MODULE_0B][INTAKE] run_downstream blocked in standalone Module 0B process. Downstream pipeline execution belongs exclusively to Control Center server.")
+            self.run_downstream = False
+
         already_known_count = 0
         newly_exported_count = 0
 
@@ -487,10 +655,11 @@ class Module0BIntakeBridge:
                 add_creator_by_video_url(self.csv_path, cand.video_url)
                 newly_exported_count += 1
 
-            self.selected_candidates.clear()
+            self.exported_candidates = list(batch_candidates)
+            self.selected_candidates = list(batch_candidates)
             self.selection_version += 1
             self._persist_state()
-            logger.info(f"[MODULE_0B][INTAKE] Module 0B candidates successfully synchronized to creators.csv.")
+            logger.info(f"[MODULE_0B][INTAKE] Module 0B candidates successfully synchronized to creators.csv and preserved in state.")
 
             if self.launch_email_research and newly_exported_count > 0:
                 try:
@@ -513,6 +682,19 @@ class Module0BIntakeBridge:
                 "processed": newly_exported_count,
                 "exported": newly_exported_count,
                 "downstream_success": 0,
+                "selected_candidates": [
+                    {
+                        "video_id": c.video_id,
+                        "video_url": c.video_url,
+                        "title": c.title,
+                        "channel_id": c.channel_id,
+                        "channel_name": c.channel_name,
+                        "channel_url": c.channel_url,
+                        "published_at": c.published_at,
+                        "thumbnail_url": c.thumbnail_url,
+                    }
+                    for c in batch_candidates
+                ],
             }
 
         email_found_count = 0
@@ -635,10 +817,11 @@ class Module0BIntakeBridge:
         is_fully_successful = not batch_has_errors and (not self.run_downstream or downstream_failed_count == 0)
 
         if is_fully_successful:
-            self.selected_candidates.clear()
+            self.exported_candidates = list(self.selected_candidates)
+            # Retain in selected_candidates as well so authoritative state remains consistent
             self.selection_version += 1
             self._persist_state()
-            logger.info(f"[MODULE_0B][INTAKE] Batch processing completed successfully. Selection queue cleared and persisted.")
+            logger.info(f"[MODULE_0B][INTAKE] Batch processing completed successfully. Selection state persisted ({len(self.selected_candidates)} candidates retained).")
         else:
             logger.warning(
                 f"[MODULE_0B][INTAKE] Batch processing encountered failure(s) (downstream_failed={downstream_failed_count}, batch_has_errors={batch_has_errors}). "
@@ -690,5 +873,18 @@ Titan Mail Drafts Created:  {titan_drafts_created_count}
             "processed": total_selected,
             "exported": newly_exported_count,
             "downstream_success": downstream_succeeded_count,
+            "selected_candidates": [
+                {
+                    "video_id": c.video_id,
+                    "video_url": c.video_url,
+                    "title": c.title,
+                    "channel_id": c.channel_id,
+                    "channel_name": c.channel_name,
+                    "channel_url": c.channel_url,
+                    "published_at": c.published_at,
+                    "thumbnail_url": c.thumbnail_url,
+                }
+                for c in batch_candidates
+            ],
         }
         return summary

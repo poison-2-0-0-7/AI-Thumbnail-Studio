@@ -141,7 +141,21 @@ class ProspectStoreManager:
         try:
             with os.fdopen(tmp_fd, "w", encoding="utf-8") as f:
                 json.dump(data, f, indent=2, ensure_ascii=False)
-            os.replace(tmp_path, target_path)
+            
+            replaced = False
+            for attempt in range(10):
+                try:
+                    os.replace(tmp_path, target_path)
+                    replaced = True
+                    break
+                except (PermissionError, OSError):
+                    time.sleep(0.05 * (attempt + 1))
+
+            if not replaced:
+                # Resilient fallback: write directly to target path if atomic replacement is momentarily locked
+                with open(target_path, "w", encoding="utf-8") as f:
+                    json.dump(data, f, indent=2, ensure_ascii=False)
+                tmp_path.unlink(missing_ok=True)
         except Exception as exc:
             tmp_path.unlink(missing_ok=True)
             raise RuntimeError(f"Atomic JSON write to {target_path} failed: {exc}") from exc

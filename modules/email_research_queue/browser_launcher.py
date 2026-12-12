@@ -1324,7 +1324,7 @@ class ResearchBrowserLauncher:
             SWP_NOACTIVATE = 0x0010
 
             user32.SetWindowPos(chrome_hwnd, 0, 0, 0, w, h, SWP_NOZORDER | SWP_FRAMECHANGED | SWP_SHOWWINDOW | SWP_NOACTIVATE)
-            user32.ShowWindow(chrome_hwnd, 5)  # SW_SHOW = 5
+            user32.ShowWindow(chrome_hwnd, 4)  # SW_SHOWNOACTIVATE = 4 (prevents stealing focus during resize)
             user32.UpdateWindow(chrome_hwnd)
             logger.debug(f"[EMBED][RESIZE] Resized Chromium HWND {chrome_hwnd} to {w}x{h} (fills 100% of parent HWND {parent_hwnd})")
             return True

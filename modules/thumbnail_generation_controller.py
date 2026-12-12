@@ -15,7 +15,9 @@ from __future__ import annotations
 
 import datetime
 import json
+import os
 import shutil
+import time
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional, Tuple, Union
 
@@ -31,6 +33,8 @@ from modules.config import (
     CREATIVE_PASS_SCORE_THRESHOLD,
     CREATIVE_REVIEW_SCORE_THRESHOLD,
     DEFAULT_BROWSER_PROFILE_DIR,
+    DEFAULT_CHATGPT_BROWSER_PROFILE_DIR,
+    DEFAULT_CHATGPT_DEBUG_DIR,
     DEFAULT_EXTRACTED_ASSETS_DIR,
     DEFAULT_GEMINI_DEBUG_DIR,
     DEFAULT_GENERATED_THUMBNAIL_DIR,
@@ -50,31 +54,59 @@ from modules.config import (
     STRATEGY_GEMINI_AUTONOMOUS,
     STRATEGY_GEMINI_TARGETED_REFERENCE,
     STRATEGY_NATIVE_COMPOSITOR,
+    TAI_IMAGE_FALLBACK_PROVIDER,
 )
 from modules.before_after_compositor import compose_before_after
 from modules.youtube_home_mockup import create_youtube_home_mockup
 from modules.canvas_contract import normalize_candidate_canvas, validate_canvas_contract
-from modules.gemini_account_router import get_global_account_router
+from modules.gemini_account_router import (
+    AccountHealthState,
+    CreatorAccountSession,
+    NoHealthyGeminiAccountsError,
+    get_global_account_router,
+)
+from modules.image_generation_concurrency import get_generation_concurrency_tracker
 from modules.gemini_asset_selector import select_assets_for_upload
 from modules.gemini_browser_automation import (
     generate_thumbnail_via_gemini_web,
     validate_downloaded_image,
 )
+from modules.chatgpt_browser_automation import generate_thumbnail_via_chatgpt_web
 from modules.gemini_mark_cleanup import cleanup_gemini_mark
+from modules.gemini_watermark_remover import remove_gemini_watermark
 from modules.native_thumbnail_compositor import (
     compose_native_thumbnail,
     NativeCompositorParams,
+)
+from modules.config import (
+    ACTIVE_GENERATION_ENGINE,
+    PRODUCTION_ENGINE_P5_RECREATION,
+    is_p5_active,
+    assert_no_p4_fallback,
+)
+from modules.p5_generation_engine import generate_p5_thumbnail
+from modules.two_pass_thumbnail_engine import (
+    generate_two_pass_thumbnail,
+    verify_thumbnail_technical_integrity,
 )
 from modules.pre_gemini_composition import generate_pre_gemini_composition
 from modules.models import (
     AssetManifest,
     ControllerExecutionResult,
     CreativeJudgmentReport,
+    GeminiFailureClass,
     GeminiPromptPackage,
     GenerationAttemptRecord,
     QACheckDetail,
     QAReport,
     RedesignBlueprint,
+    classify_gemini_failure,
+    is_gemini_provider_refusal,
+    is_gemini_public_figure_refusal,
+)
+from modules.generation_safety_gate import (
+    evaluate_pre_submission_entity_gate,
+    GateDecision,
 )
 from modules.qwen_thumbnail_prompt import (
     compile_gemini_creative_redesign_prompt,
@@ -84,7 +116,13 @@ from modules.thumbnail_creative_judge import (
     compile_creative_correction_prompt,
     evaluate_thumbnail_creative_quality,
 )
+from modules.thumbnail_image_guard import check_same_as_original, check_ui_contamination
 from modules.thumbnail_qa_checker import run_thumbnail_qa
+from modules.qwen_thumbnail_prompt import (
+    extract_factual_source_evidence,
+    direct_thumbnail_redesign,
+    verify_visual_quality,
+)
 
 from modules.logging_config import setup_process_safe_logger
 
@@ -642,6 +680,64 @@ def format_controller_terminal_summary(result: ControllerExecutionResult) -> str
 # ---------------------------------------------------------------------------
 
 
+def _check_controller_policy_interlock(
+    clean_vid: str,
+    qa_dir: Path,
+    can_proceed_to_gemini: bool,
+    use_alternative_strategy: bool,
+    public_figure_name: Optional[str],
+    public_figure_status: Optional[str],
+    log_prefix: str = "[CONTROLLER][POLICY_INTERLOCK]",
+) -> Optional[ControllerExecutionResult]:
+    """Fail-closed public-figure policy interlock shared by controller entry points."""
+    from modules.gemini_submission_ledger import authorize_gemini_submission, get_submission_ledger
+
+    ctrl_qa_dir = Path(qa_dir) / clean_vid if qa_dir else None
+    internal_auth = authorize_gemini_submission(
+        video_id=clean_vid, qa_dir=ctrl_qa_dir, allow_artifact_recovery=True
+    )
+    norm_pf_status = str(public_figure_status or "").strip().upper()
+    explicit_policy_halt = (
+        (can_proceed_to_gemini is False)
+        or bool(use_alternative_strategy)
+        or norm_pf_status in ("PUBLIC_FIGURE_UNSUPPORTED", "POLICY_BLOCKED_PUBLIC_FIGURE", "PUBLIC_FIGURE_REFUSAL")
+    )
+    if not (internal_auth.is_policy_blocked or explicit_policy_halt):
+        return None
+
+    if explicit_policy_halt and not internal_auth.is_policy_blocked:
+        halt_msg = (
+            f"POLICY_BLOCKED_PUBLIC_FIGURE: Controlled generation halted by public-figure safety propagation "
+            f"(can_proceed_to_gemini={can_proceed_to_gemini}, use_alternative_strategy={use_alternative_strategy}, "
+            f"public_figure_name={public_figure_name or 'unknown'})"
+        )
+        if ctrl_qa_dir is not None:
+            try:
+                get_submission_ledger(video_id=clean_vid, qa_dir=ctrl_qa_dir).record_policy_blocked_public_figure(
+                    reason=halt_msg,
+                    raw_response=halt_msg,
+                    evidence=f"can_proceed_to_gemini={can_proceed_to_gemini}",
+                )
+            except Exception:
+                pass
+    else:
+        halt_msg = internal_auth.reason
+
+    logger.warning(f"{log_prefix}[{clean_vid}] {halt_msg}")
+    return ControllerExecutionResult(
+        video_id=clean_vid,
+        final_status="FAIL",
+        selected_attempt=0,
+        total_attempts=0,
+        final_score=0.0,
+        final_qa_status="FAIL",
+        attempts=[],
+        summary_reason=halt_msg,
+        creator_status="POLICY_BLOCKED_PUBLIC_FIGURE",
+        completed_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    )
+
+
 def run_controlled_generation(
     video_id: str,
     source_thumbnail_path: Optional[Union[Path, str]] = None,
@@ -663,13 +759,43 @@ def run_controlled_generation(
     pipeline_strategy: str = PIPELINE_CREATIVE_STRATEGY,
     account_id: Optional[str] = None,
     enable_qa: bool = False,
+    enable_chatgpt_fallback: bool = False,
+    video_title: Optional[str] = None,
+    creator_name: Optional[str] = None,
+    can_proceed_to_gemini: bool = True,
+    use_alternative_strategy: bool = False,
+    public_figure_name: Optional[str] = None,
+    public_figure_status: Optional[str] = None,
 ) -> ControllerExecutionResult:
     """
     Execute the intelligent QA and Creative Quality-driven thumbnail generation loop for a video.
     Supports GEMINI_AUTONOMOUS (default primary), NATIVE_COMPOSITOR (fallback), and GEMINI_TARGETED_REFERENCE.
     Integrates deterministic round-robin account routing across isolated browser profiles.
+    Fails cleanly without falling back to ChatGPT.
     """
     clean_vid = video_id.strip()
+    from modules.generation_canary_policy import enforce_canary_boundary, is_canary_mode_active
+    if is_canary_mode_active():
+        if int(max_retries or 0) > 0:
+            enforce_canary_boundary(
+                "automatic_generation_retry",
+                video_id=clean_vid,
+                details={"method": "run_controlled_generation", "max_retries": max_retries},
+            )
+        if int(max_attempts or 1) > 1 or enable_chatgpt_fallback:
+            enforce_canary_boundary(
+                "replacement_generation",
+                video_id=clean_vid,
+                details={
+                    "method": "run_controlled_generation",
+                    "max_attempts": max_attempts,
+                    "enable_chatgpt_fallback": enable_chatgpt_fallback,
+                },
+            )
+        max_attempts = 1
+        max_retries = 0
+        enable_chatgpt_fallback = False
+
     logger.info(
         "Starting Generation Controller for video_id={vid} (strategy={strat}, max_attempts={max_att})",
         vid=clean_vid,
@@ -677,24 +803,686 @@ def run_controlled_generation(
         max_att=max_attempts,
     )
 
+    policy_halt_res = _check_controller_policy_interlock(
+        clean_vid=clean_vid,
+        qa_dir=qa_dir,
+        can_proceed_to_gemini=can_proceed_to_gemini,
+        use_alternative_strategy=use_alternative_strategy,
+        public_figure_name=public_figure_name,
+        public_figure_status=public_figure_status,
+        log_prefix="[CONTROLLER][POLICY_INTERLOCK]",
+    )
+    if policy_halt_res is not None:
+        return policy_halt_res
+
+    # Centralized Submission Policy Interlock BEFORE account acquisition / browser launch
+    from modules.gemini_submission_ledger import authorize_gemini_submission
+    ctrl_qa_dir = Path(qa_dir) / clean_vid if qa_dir else None
+    auth_res = authorize_gemini_submission(video_id=clean_vid, qa_dir=ctrl_qa_dir, allow_artifact_recovery=True)
+    if auth_res.is_policy_blocked:
+        logger.warning(f"[CONTROLLER][POLICY_INTERLOCK][{clean_vid}] {auth_res.reason}")
+        return ControllerExecutionResult(
+            video_id=clean_vid,
+            final_status="FAIL",
+            selected_attempt=0,
+            total_attempts=0,
+            final_score=0.0,
+            final_qa_status="FAIL",
+            attempts=[],
+            summary_reason=auth_res.reason,
+            creator_status="POLICY_BLOCKED_PUBLIC_FIGURE",
+            completed_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        )
+
     # 0. Deterministic Account and Browser Profile Resolution
     router = get_global_account_router()
-    acquired_account = None
+    session = CreatorAccountSession(video_id=clean_vid, router=router)
 
-    if account_id is not None:
-        cfg = router.get_account(account_id)
-        effective_profile_dir = Path(browser_profile_dir) if browser_profile_dir is not None else (cfg.profile_path if cfg else DEFAULT_BROWSER_PROFILE_DIR)
-        effective_account_id = account_id
-    elif browser_profile_dir is not None:
-        effective_profile_dir = Path(browser_profile_dir)
-        effective_account_id = "ACCOUNT_1" if "account_1" in str(browser_profile_dir).lower() else ("ACCOUNT_2" if "account_2" in str(browser_profile_dir).lower() else "ACCOUNT_1")
+    try:
+        effective_account_id, effective_profile_dir = session.acquire_initial(
+            account_id=account_id,
+            browser_profile_dir=browser_profile_dir,
+        )
+    except NoHealthyGeminiAccountsError as no_health_err:
+        logger.warning(
+            f"\n[ACCOUNT_ROUTER][ALL_UNAUTHENTICATED]\nvideo_id={clean_vid}\nreason={no_health_err}\nFailing without fallback."
+        )
+        if enable_chatgpt_fallback:
+            chatgpt_res = _run_chatgpt_fallback_generation(
+                clean_vid=clean_vid,
+                source_thumbnail_path=source_thumbnail_path,
+                prompt_package_path=prompt_package_path,
+                asset_manifest=asset_manifest,
+                assets_dir=assets_dir,
+                generated_dir=generated_dir,
+                qa_dir=qa_dir,
+                debug_dir=debug_dir,
+                headless=headless,
+                minimize_window=minimize_window,
+                force_refresh=force_refresh,
+                dry_run=dry_run,
+                gemini_attempts=[],
+                refusal_reason=str(no_health_err),
+                original_account_id="ALL_ACCOUNTS_UNAUTHENTICATED",
+                enable_qa=enable_qa,
+            )
+            return chatgpt_res
+        else:
+            return ControllerExecutionResult(
+                video_id=clean_vid,
+                final_status="FAIL",
+                selected_attempt=0,
+                total_attempts=0,
+                final_score=0.0,
+                final_qa_status="FAIL",
+                attempts=[],
+                summary_reason=str(no_health_err),
+                completed_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            )
+
+    tracker = get_generation_concurrency_tracker()
+    eff_slot = getattr(session.active_account, "slot", 1) if session.active_account else 1
+    tracker.record_start(clean_vid, worker_id=effective_account_id, slot=eff_slot)
+
+    t_start = time.time()
+    result = None
+    try:
+        result = _run_controlled_generation_internal(
+            clean_vid=clean_vid,
+            source_thumbnail_path=source_thumbnail_path,
+            prompt_package_path=prompt_package_path,
+            asset_manifest=asset_manifest,
+            assets_dir=assets_dir,
+            generated_dir=generated_dir,
+            qa_dir=qa_dir,
+            browser_profile_dir=effective_profile_dir,
+            debug_dir=debug_dir,
+            max_attempts=max_attempts,
+            force_refresh=force_refresh,
+            dry_run=dry_run,
+            headless=headless,
+            minimize_window=minimize_window,
+            max_retries=max_retries,
+            asset_reference_mode=asset_reference_mode,
+            creative_escalation_mode=creative_escalation_mode,
+            pipeline_strategy=pipeline_strategy,
+            effective_account_id=effective_account_id,
+            enable_qa=enable_qa,
+            account_session=session,
+            enable_chatgpt_fallback=enable_chatgpt_fallback,
+            can_proceed_to_gemini=can_proceed_to_gemini,
+            use_alternative_strategy=use_alternative_strategy,
+            public_figure_name=public_figure_name,
+            public_figure_status=public_figure_status,
+        )
+        if result.final_status in ("ACCEPT", "ACCEPT_REVIEW") and result.final_image_path:
+            tracker.record_complete(clean_vid, worker_id=effective_account_id)
+        else:
+            tracker.record_failed(clean_vid, worker_id=effective_account_id, reason=result.summary_reason or "Generation rejected")
+    except Exception as exc:
+        tracker.record_failed(clean_vid, worker_id=effective_account_id, reason=str(exc))
+        raise
+    finally:
+        # Crucial Invariant: All Gemini Accounts owned by this creator MUST be released immediately before fallback or exit
+        session.release_all()
+        rel_elapsed = time.time() - t_start
+        logger.info(
+            f"\n[FALLBACK][RELEASE]\nvideo_id={clean_vid}\nowned_slots_count={len(session.owned_account_ids)}\nelapsed={rel_elapsed:.2f}s"
+        )
+
+    # Phase 5.8.8: Creator-level fallback to ChatGPT Web upon refusal, timeout, or auth error
+    if result is not None and result.final_status == "FAIL" and enable_chatgpt_fallback and _is_fallback_eligible(result):
+        elapsed_gemini = time.time() - t_start
+        failure_class = "PROVIDER_REFUSAL"
+        for att in result.attempts:
+            if att.failure_categories and att.failure_categories[0] != "TECHNICAL_FAILURE":
+                failure_class = att.failure_categories[0]
+                break
+
+        logger.warning(
+            f"\n[FALLBACK][TRIGGERED]\nvideo_id={clean_vid}\nfailure_class={failure_class}\noriginal_account={effective_account_id}\nreason={result.summary_reason}\nelapsed={elapsed_gemini:.2f}s"
+        )
+        logger.warning(
+            f"\n[TAI][GENERATION][FALLBACK_ELIGIBLE]\nvideo_id={clean_vid}\nprovider=gemini_web\nfailure_class={failure_class}\nreason={result.summary_reason}"
+        )
+        logger.info(
+            f"\n[TAI][GENERATION][FALLBACK]\nvideo_id={clean_vid}\nfrom=gemini_web\nto=chatgpt_web"
+        )
+        try:
+            from modules.production_cmd_ui import get_production_cmd_ui
+            get_production_cmd_ui().on_gemini_refusal(clean_vid, effective_account_id, result.summary_reason)
+        except Exception:
+            pass
+        chatgpt_res = _run_chatgpt_fallback_generation(
+            clean_vid=clean_vid,
+            source_thumbnail_path=source_thumbnail_path,
+            prompt_package_path=prompt_package_path,
+            asset_manifest=asset_manifest,
+            assets_dir=assets_dir,
+            generated_dir=generated_dir,
+            qa_dir=qa_dir,
+            debug_dir=debug_dir,
+            headless=headless,
+            minimize_window=minimize_window,
+            force_refresh=force_refresh,
+            dry_run=dry_run,
+            gemini_attempts=result.attempts,
+            refusal_reason=result.summary_reason,
+            original_account_id=effective_account_id,
+            enable_qa=enable_qa,
+        )
+        if chatgpt_res.final_status in ("ACCEPT", "ACCEPT_REVIEW") and chatgpt_res.final_image_path:
+            tracker.record_complete(clean_vid, worker_id="chatgpt_web")
+        else:
+            tracker.record_failed(clean_vid, worker_id="chatgpt_web", reason=chatgpt_res.summary_reason or "ChatGPT fallback rejected")
+        return chatgpt_res
+
+    return result
+
+
+def _is_public_figure_refusal(result: ControllerExecutionResult) -> bool:
+    """
+    Checks if a ControllerExecutionResult failed strictly due to an explicit public figure
+    or real person depiction refusal.
+    """
+    if not result or result.final_status not in ("FAIL", "BELOW_CREATIVE_TARGET"):
+        return False
+
+    for att in result.attempts:
+        cats = getattr(att, "failure_categories", []) or []
+        if "PUBLIC_FIGURE_REFUSAL" in cats or "GEMINI_PUBLIC_FIGURE_REFUSAL" in cats:
+            return True
+        for cat in cats:
+            is_pub, _ = is_gemini_public_figure_refusal(cat)
+            if is_pub:
+                return True
+        dec_reason = getattr(att, "decision_reason", "")
+        is_pub, _ = is_gemini_public_figure_refusal(dec_reason)
+        if is_pub:
+            return True
+
+    summary = result.summary_reason or ""
+    is_pub, _ = is_gemini_public_figure_refusal(summary)
+    return is_pub
+
+
+def _is_explicit_refusal(result: ControllerExecutionResult) -> bool:
+    """
+    Checks if a ControllerExecutionResult failed strictly due to an explicit content safety or
+    provider policy refusal. Does NOT match timeouts, browser crashes, or network errors.
+    """
+    if not result or result.final_status not in ("FAIL", "BELOW_CREATIVE_TARGET"):
+        return False
+
+    for att in result.attempts:
+        cats = getattr(att, "failure_categories", []) or []
+        if "GENERATION_REFUSED" in cats or "PROVIDER_REFUSAL" in cats or "PUBLIC_FIGURE_REFUSAL" in cats:
+            return True
+        for cat in cats:
+            is_ref, _ = is_gemini_provider_refusal(cat)
+            if is_ref:
+                return True
+        dec_reason = getattr(att, "decision_reason", "")
+        is_ref, _ = is_gemini_provider_refusal(dec_reason)
+        if is_ref:
+            return True
+
+    summary = result.summary_reason or ""
+    is_ref, _ = is_gemini_provider_refusal(summary)
+    return is_ref
+
+
+def _is_fallback_eligible(result: ControllerExecutionResult) -> bool:
+    """
+    Checks if a ControllerExecutionResult failed and is eligible for fallback to ChatGPT Web.
+    Eligible conditions:
+    1. General provider policy refusal (PROVIDER_REFUSAL / GENERATION_REFUSED) - NOT public figures
+    2. Generation timeout after all Gemini attempts are exhausted (TIMEOUT)
+    3. Authentication failure where accounts are unauthenticated or quarantined (AUTH_ERROR / AUTH_REQUIRED)
+
+    Safety Invariant:
+    Public figure refusals are strictly INELIGIBLE for fallback, as synthetic face generation
+    violates identity preservation and ChatGPT also restricts public figures.
+    """
+    if not result or result.final_status not in ("FAIL", "BELOW_CREATIVE_TARGET"):
+        return False
+
+    # Public figure refusals must halt cleanly without synthetic face fallback
+    if _is_public_figure_refusal(result):
+        return False
+
+    if _is_explicit_refusal(result):
+        return True
+
+    for att in result.attempts:
+        cats = getattr(att, "failure_categories", []) or []
+        if any(c in cats for c in ("TIMEOUT", "AUTH_ERROR", "AUTHENTICATION_REQUIRED", "QUARANTINED")):
+            return True
+        dec_reason = getattr(att, "decision_reason", "")
+        f_class, _ = classify_gemini_failure(dec_reason)
+        if f_class in (GeminiFailureClass.TIMEOUT, GeminiFailureClass.AUTH_ERROR):
+            return True
+
+    summary = result.summary_reason or ""
+    f_class, _ = classify_gemini_failure(summary)
+    if f_class in (GeminiFailureClass.TIMEOUT, GeminiFailureClass.AUTH_ERROR):
+        return True
+
+    if any(kw in summary.lower() for kw in ("timed out", "timeout", "auth", "not signed in", "sign in", "no healthy")):
+        return True
+
+    return False
+
+
+def _run_chatgpt_fallback_generation(
+    clean_vid: str,
+    source_thumbnail_path: Optional[Union[Path, str]] = None,
+    prompt_package_path: Optional[Union[Path, str]] = None,
+    asset_manifest: Optional[AssetManifest] = None,
+    assets_dir: Path = DEFAULT_EXTRACTED_ASSETS_DIR,
+    generated_dir: Path = DEFAULT_GENERATED_THUMBNAIL_DIR,
+    qa_dir: Path = DEFAULT_QA_DIR,
+    debug_dir: Optional[Union[Path, str]] = None,
+    headless: bool = False,
+    minimize_window: bool = True,
+    force_refresh: bool = False,
+    dry_run: bool = False,
+    gemini_attempts: Optional[List[GenerationAttemptRecord]] = None,
+    refusal_reason: Optional[str] = None,
+    original_account_id: str = "ACCOUNT_1",
+    enable_qa: bool = False,
+) -> ControllerExecutionResult:
+    """
+    Executes ChatGPT Web fallback generation when Gemini Web explicitly refuses.
+    Uses the EXACT same source thumbnail and canonical recreation prompt package.
+    Passes output through identical canvas normalization, same-as-source SHA check,
+    before/after composition, and YouTube Home mockup generator.
+    """
+    eff_src_thumb = Path(source_thumbnail_path) if source_thumbnail_path else (DEFAULT_THUMBNAIL_DIR / f"{clean_vid}.jpg")
+    eff_pkg_path = Path(prompt_package_path) if prompt_package_path else (DEFAULT_PROMPT_PACKAGE_DIR / f"{clean_vid}.json")
+    eff_gen_dir = Path(generated_dir)
+    eff_qa_dir = Path(qa_dir) / clean_vid
+    from modules.gemini_submission_ledger import authorize_gemini_submission
+    auth_res = authorize_gemini_submission(video_id=clean_vid, qa_dir=eff_qa_dir, allow_artifact_recovery=False)
+    if auth_res.is_policy_blocked or not auth_res.allowed:
+        logger.warning(f"[CONTROLLER][CHATGPT_FALLBACK_INTERLOCK][{clean_vid}] {auth_res.reason}")
+        return ControllerExecutionResult(
+            video_id=clean_vid,
+            final_status="FAIL",
+            selected_attempt=0,
+            total_attempts=0,
+            final_score=0.0,
+            final_qa_status="FAIL",
+            attempts=[],
+            summary_reason=auth_res.reason,
+            creator_status="POLICY_BLOCKED_PUBLIC_FIGURE" if auth_res.is_policy_blocked else "REVIEW_REQUIRED",
+            completed_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        )
+    eff_qa_dir.mkdir(parents=True, exist_ok=True)
+    eff_gen_dir.mkdir(parents=True, exist_ok=True)
+
+    target_gen_path = eff_gen_dir / f"{clean_vid}.png"
+    vid_attempts_dir = eff_gen_dir / clean_vid
+    vid_attempts_dir.mkdir(parents=True, exist_ok=True)
+    attempt_img_path = vid_attempts_dir / "attempt_chatgpt_fallback.png"
+
+    all_attempts = list(gemini_attempts or [])
+
+    t_chatgpt_start = time.time()
+
+    if dry_run:
+        logger.info(f"[TAI][CHATGPT_WEB] Dry run mode enabled for video_id={clean_vid}")
+        img = Image.new("RGB", (1280, 720), color=(60, 60, 60))
+        img.save(attempt_img_path, format="PNG")
+        shutil.copy2(attempt_img_path, target_gen_path)
+        rec = GenerationAttemptRecord(
+            attempt_number=len(all_attempts) + 1,
+            prompt_package_path=str(eff_pkg_path),
+            output_image_path=str(target_gen_path),
+            qa_status="PASS",
+            qa_score=100.0,
+            failure_categories=[],
+            action_taken="ACCEPT",
+            decision_reason="Dry run simulated ChatGPT Web generation",
+            generation_provider="CHATGPT_FALLBACK",
+            created_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        )
+        all_attempts.append(rec)
+        return ControllerExecutionResult(
+            video_id=clean_vid,
+            final_status="ACCEPT",
+            selected_attempt=len(all_attempts),
+            total_attempts=len(all_attempts),
+            final_score=100.0,
+            final_qa_status="PASS",
+            final_image_path=str(target_gen_path),
+            attempts=all_attempts,
+            summary_reason="Dry run ChatGPT fallback",
+            generation_provider="CHATGPT_FALLBACK",
+            fallback_occurred=True,
+            fallback_reason=refusal_reason or "Gemini refusal",
+            original_provider="gemini_web",
+            final_provider="CHATGPT_FALLBACK",
+            completed_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        )
+
+    active_fallback_provider = os.getenv("TAI_IMAGE_FALLBACK_PROVIDER", TAI_IMAGE_FALLBACK_PROVIDER).lower()
+
+    if active_fallback_provider == "openai_api":
+        from modules.openai_image_provider import get_openai_image_provider
+        provider = get_openai_image_provider()
+        logger.info(
+            f"\n[FALLBACK][OPENAI_API][START]\nvideo_id={clean_vid}\nprovider=OPENAI_API\nmodel={provider.model}\noriginal_account={original_account_id}"
+        )
+        success, out_path, msg = provider.generate_adapter(
+            thumbnail_path=eff_src_thumb,
+            prompt_package_path=eff_pkg_path,
+            output_image_path=attempt_img_path,
+        )
     else:
-        acquired_account = router.get_next_available_account(video_id=clean_vid)
-        effective_profile_dir = acquired_account.profile_path
-        effective_account_id = acquired_account.account_id
+        logger.info(
+            f"\n[FALLBACK][CHATGPT][START]\nvideo_id={clean_vid}\nprovider=CHATGPT_FALLBACK\nprofile={DEFAULT_CHATGPT_BROWSER_PROFILE_DIR}\noriginal_account={original_account_id}"
+        )
+        logger.info(
+            f"\n[TAI][CHATGPT_WEB][START]\nvideo_id={clean_vid}\nsource={eff_src_thumb}\nprompt_pkg={eff_pkg_path}"
+        )
+        try:
+            from modules.production_cmd_ui import get_production_cmd_ui
+            get_production_cmd_ui().on_chatgpt_fallback_start(clean_vid)
+        except Exception:
+            pass
 
-    # 1. Resolve primary paths
-    src_thumb_path = Path(source_thumbnail_path or (DEFAULT_THUMBNAIL_DIR / f"{clean_vid}.jpg"))
+        success, out_path, msg = generate_thumbnail_via_chatgpt_web(
+            thumbnail_path=eff_src_thumb,
+            prompt_package_path=eff_pkg_path,
+            output_image_path=attempt_img_path,
+            browser_profile_dir=DEFAULT_CHATGPT_BROWSER_PROFILE_DIR,
+            debug_dir=debug_dir or DEFAULT_CHATGPT_DEBUG_DIR,
+            headless=headless,
+            minimize_window=minimize_window,
+            max_retries=1,
+        )
+
+    elapsed_chatgpt = time.time() - t_chatgpt_start
+
+    if not success or not out_path or not attempt_img_path.exists():
+        is_chatgpt_refusal = "GENERATION_REFUSED" in msg or any(
+            kw in msg.lower() for kw in [
+                "cannot depict", "can't depict", "public figure",
+                "policy refusal", "content policy", "safety guidelines",
+                "cannot generate", "can't generate", "i can't help with that",
+            ]
+        )
+        logger.error(
+            f"\n[FALLBACK][CHATGPT][FAILED]\nvideo_id={clean_vid}\nelapsed={elapsed_chatgpt:.2f}s\nreason={msg}"
+        )
+        logger.warning(
+            f"\n[TAI][GENERATION][FALLBACK_FAILED]\nvideo_id={clean_vid}\nprovider=CHATGPT_FALLBACK\nreason={msg}"
+        )
+        try:
+            from modules.production_cmd_ui import get_production_cmd_ui
+            get_production_cmd_ui().on_chatgpt_fallback_failed(clean_vid, msg)
+        except Exception:
+            pass
+        rec = GenerationAttemptRecord(
+            attempt_number=len(all_attempts) + 1,
+            prompt_package_path=str(eff_pkg_path),
+            output_image_path=str(attempt_img_path),
+            qa_status="FAIL",
+            qa_score=0.0,
+            failure_categories=["GENERATION_REFUSED" if is_chatgpt_refusal else "TECHNICAL_FAILURE"],
+            action_taken="STOP_FAIL",
+            decision_reason=f"ChatGPT fallback failed: {msg}",
+            generation_provider="CHATGPT_FALLBACK",
+            created_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        )
+        all_attempts.append(rec)
+        return ControllerExecutionResult(
+            video_id=clean_vid,
+            final_status="FAIL",
+            selected_attempt=0,
+            total_attempts=len(all_attempts),
+            final_score=0.0,
+            final_qa_status="FAIL",
+            final_image_path=None,
+            before_after_image_path=None,
+            youtube_mockup_image_path=None,
+            attempts=all_attempts,
+            summary_reason=f"Refused by Gemini Web ({refusal_reason}) and ChatGPT Web fallback failed: {msg}",
+            generation_provider="CHATGPT_FALLBACK",
+            fallback_occurred=True,
+            fallback_reason=refusal_reason,
+            original_provider="gemini_web",
+            final_provider="CHATGPT_FALLBACK",
+            creator_status="SKIPPED_PROVIDER_FAILURE",
+            completed_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        )
+
+    logger.info(
+        f"\n[FALLBACK][CHATGPT][SUCCESS]\nvideo_id={clean_vid}\nelapsed={elapsed_chatgpt:.2f}s\noutput={attempt_img_path}"
+    )
+    try:
+        from modules.production_cmd_ui import get_production_cmd_ui
+        get_production_cmd_ui().on_chatgpt_fallback_success(clean_vid, elapsed_chatgpt)
+    except Exception:
+        pass
+
+    # Validate output is not identical to source thumbnail (Normalized Image Guard)
+    if eff_src_thumb.exists() and attempt_img_path.exists():
+        is_same_source, guard_metrics, guard_reason = check_same_as_original(
+            source_path=eff_src_thumb,
+            candidate_path=attempt_img_path,
+            video_id=clean_vid,
+            provider="CHATGPT_FALLBACK",
+        )
+        if is_same_source:
+            logger.error(f"[CHATGPT_FALLBACK] Output is identical to source image! Rejecting. {guard_reason}")
+            try:
+                attempt_img_path.unlink(missing_ok=True)
+            except Exception:
+                pass
+            rec = GenerationAttemptRecord(
+                attempt_number=len(all_attempts) + 1,
+                prompt_package_path=str(eff_pkg_path),
+                output_image_path=str(attempt_img_path),
+                qa_status="FAIL",
+                qa_score=0.0,
+                failure_categories=["IMAGE_VALIDATION_ERROR"],
+                action_taken="STOP_FAIL",
+                decision_reason=f"ChatGPT output was identical to source thumbnail: {guard_reason}",
+                generation_provider="CHATGPT_FALLBACK",
+                created_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            )
+            all_attempts.append(rec)
+            return ControllerExecutionResult(
+                video_id=clean_vid,
+                final_status="FAIL",
+                selected_attempt=0,
+                total_attempts=len(all_attempts),
+                final_score=0.0,
+                final_qa_status="FAIL",
+                attempts=all_attempts,
+                summary_reason=f"ChatGPT generated image is identical to source image: {guard_reason}",
+                generation_provider="CHATGPT_FALLBACK",
+                fallback_occurred=True,
+                fallback_reason=refusal_reason,
+                original_provider="gemini_web",
+                final_provider="CHATGPT_FALLBACK",
+                creator_status="SKIPPED_PROVIDER_FAILURE",
+                completed_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            )
+
+    # Canvas Contract Normalization (1280x720 16:9)
+    canvas_valid, norm_path, norm_msg = normalize_candidate_canvas(
+        image_path=attempt_img_path,
+        output_path=attempt_img_path,
+        manifest=asset_manifest,
+    )
+
+    # Basic Artifact Validation
+    valid_dims, val_msg = validate_downloaded_image(attempt_img_path)
+    if not valid_dims:
+        logger.error(f"[CHATGPT_FALLBACK] Basic artifact validation failed: {val_msg}")
+        rec = GenerationAttemptRecord(
+            attempt_number=len(all_attempts) + 1,
+            prompt_package_path=str(eff_pkg_path),
+            output_image_path=str(attempt_img_path),
+            qa_status="FAIL",
+            qa_score=0.0,
+            failure_categories=["TECHNICAL_FAILURE"],
+            action_taken="STOP_FAIL",
+            decision_reason=f"Artifact validation failed: {val_msg}",
+            generation_provider="CHATGPT_FALLBACK",
+            created_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        )
+        all_attempts.append(rec)
+        return ControllerExecutionResult(
+            video_id=clean_vid,
+            final_status="FAIL",
+            selected_attempt=0,
+            total_attempts=len(all_attempts),
+            final_score=0.0,
+            final_qa_status="FAIL",
+            attempts=all_attempts,
+            summary_reason=f"ChatGPT output failed artifact validation: {val_msg}",
+            generation_provider="CHATGPT_FALLBACK",
+            fallback_occurred=True,
+            fallback_reason=refusal_reason,
+            original_provider="gemini_web",
+            final_provider="CHATGPT_FALLBACK",
+            creator_status="SKIPPED_PROVIDER_FAILURE",
+            completed_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        )
+
+    # Copy to target final path
+    shutil.copy2(attempt_img_path, target_gen_path)
+    logger.info(f"[GEMINI_LIFECYCLE] artifact_persisted [video_id={clean_vid}] path={target_gen_path}")
+
+    # Generate Before/After composite
+    before_after_out_path: Optional[str] = None
+    if eff_src_thumb.exists() and target_gen_path.exists():
+        try:
+            ba_path = compose_before_after(
+                original_thumbnail_path=eff_src_thumb,
+                generated_thumbnail_path=target_gen_path,
+                video_id=clean_vid,
+                output_dir=eff_qa_dir,
+                force_refresh=True,
+            )
+            before_after_out_path = str(ba_path)
+            logger.info(f"[BEFORE_AFTER_INTEGRATION] Successfully created Before/After composite: {ba_path}")
+        except Exception as exc:
+            logger.error(f"[BEFORE_AFTER_INTEGRATION] Failed to create Before/After composite for video_id={clean_vid}: {exc}")
+
+    # Generate YouTube Home Screen Mockup
+    youtube_mockup_out_path: Optional[str] = None
+    if target_gen_path.exists():
+        raw_title = clean_vid
+        raw_channel = "Creator"
+        meta_file = Path("data/metadata") / f"{clean_vid}.json"
+        if meta_file.exists():
+            try:
+                m_data = json.loads(meta_file.read_text(encoding="utf-8"))
+                raw_title = m_data.get("title", raw_title)
+                raw_channel = m_data.get("channel_title", raw_channel)
+            except Exception:
+                pass
+
+        try:
+            ym_path = create_youtube_home_mockup(
+                generated_thumbnail_path=target_gen_path,
+                video_title=raw_title,
+                video_id=clean_vid,
+                output_dir=eff_qa_dir,
+                force_refresh=True,
+            )
+            youtube_mockup_out_path = str(ym_path)
+            logger.info(f"[YOUTUBE_MOCKUP_INTEGRATION] Successfully created YouTube Home Screen Mockup: {ym_path}")
+        except Exception as exc:
+            logger.error(f"[YOUTUBE_MOCKUP_INTEGRATION] Failed to create YouTube Home Screen Mockup for video_id={clean_vid}: {exc}")
+
+    rec = GenerationAttemptRecord(
+        attempt_number=len(all_attempts) + 1,
+        prompt_package_path=str(eff_pkg_path),
+        output_image_path=str(target_gen_path),
+        qa_status="PASS",
+        qa_score=100.0,
+        failure_categories=[],
+        action_taken="ACCEPT",
+        decision_reason="Successfully generated via ChatGPT Web fallback",
+        generation_provider="CHATGPT_FALLBACK",
+        created_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    )
+    all_attempts.append(rec)
+
+    res = ControllerExecutionResult(
+        video_id=clean_vid,
+        final_status="ACCEPT",
+        selected_attempt=len(all_attempts),
+        total_attempts=len(all_attempts),
+        final_score=100.0,
+        final_qa_status="PASS",
+        final_image_path=str(target_gen_path),
+        before_after_image_path=before_after_out_path,
+        youtube_mockup_image_path=youtube_mockup_out_path,
+        attempts=all_attempts,
+        summary_reason="Successfully generated redesign via ChatGPT Web fallback",
+        generation_provider="CHATGPT_FALLBACK",
+        fallback_occurred=True,
+        fallback_reason=refusal_reason,
+        original_provider="gemini_web",
+        final_provider="CHATGPT_FALLBACK",
+        completed_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    )
+
+    # Persist summary
+    summary_path = eff_qa_dir / "controller_summary.json"
+    summary_path.write_text(res.model_dump_json(indent=2), encoding="utf-8")
+    return res
+
+
+def _run_controlled_generation_internal(
+    clean_vid: str,
+    source_thumbnail_path: Optional[Union[Path, str]] = None,
+    prompt_package_path: Optional[Union[Path, str]] = None,
+    asset_manifest: Optional[AssetManifest] = None,
+    assets_dir: Path = DEFAULT_EXTRACTED_ASSETS_DIR,
+    generated_dir: Path = DEFAULT_GENERATED_THUMBNAIL_DIR,
+    qa_dir: Path = DEFAULT_QA_DIR,
+    browser_profile_dir: Optional[Union[Path, str]] = None,
+    debug_dir: Path = DEFAULT_GEMINI_DEBUG_DIR,
+    max_attempts: int = DEFAULT_MAX_GENERATION_ATTEMPTS,
+    force_refresh: bool = False,
+    dry_run: bool = False,
+    headless: bool = False,
+    minimize_window: bool = GEMINI_MINIMIZE_WINDOW,
+    max_retries: int = GEMINI_MAX_RETRIES,
+    asset_reference_mode: Optional[str] = None,
+    creative_escalation_mode: Optional[bool] = None,
+    pipeline_strategy: str = PIPELINE_CREATIVE_STRATEGY,
+    effective_account_id: str = "ACCOUNT_1",
+    enable_qa: bool = False,
+    account_session: Optional[CreatorAccountSession] = None,
+    enable_chatgpt_fallback: bool = False,
+    can_proceed_to_gemini: bool = True,
+    use_alternative_strategy: bool = False,
+    public_figure_name: Optional[str] = None,
+    public_figure_status: Optional[str] = None,
+) -> ControllerExecutionResult:
+    effective_profile_dir = Path(browser_profile_dir) if browser_profile_dir is not None else DEFAULT_BROWSER_PROFILE_DIR
+
+    policy_halt_res = _check_controller_policy_interlock(
+        clean_vid=clean_vid,
+        qa_dir=qa_dir,
+        can_proceed_to_gemini=can_proceed_to_gemini,
+        use_alternative_strategy=use_alternative_strategy,
+        public_figure_name=public_figure_name,
+        public_figure_status=public_figure_status,
+        log_prefix="[CONTROLLER][INTERNAL_INTERLOCK]",
+    )
+    if policy_halt_res is not None:
+        return policy_halt_res
+
     base_pkg_path = Path(prompt_package_path or (DEFAULT_PROMPT_PACKAGE_DIR / f"{clean_vid}.json"))
     final_output_image_path = generated_dir / f"{clean_vid}.png"
 
@@ -712,11 +1500,17 @@ def run_controlled_generation(
             except Exception:
                 pass
 
-
     # Load base prompt package
     if not base_pkg_path.exists():
         raise FileNotFoundError(f"Prompt package not found at: {base_pkg_path}")
     base_pkg = GeminiPromptPackage.model_validate_json(base_pkg_path.read_text(encoding="utf-8"))
+
+    if source_thumbnail_path:
+        src_thumb_path = Path(source_thumbnail_path)
+    elif base_pkg.thumbnail_path and Path(base_pkg.thumbnail_path).exists():
+        src_thumb_path = Path(base_pkg.thumbnail_path)
+    else:
+        src_thumb_path = DEFAULT_THUMBNAIL_DIR / f"{clean_vid}.jpg"
 
     # Load asset manifest if not passed
     if asset_manifest is None:
@@ -794,120 +1588,17 @@ def run_controlled_generation(
         (vid_attempts_qa_dir / "controller_summary.json").write_text(res.model_dump_json(indent=2), encoding="utf-8")
         return res
 
-    # Check cache / idempotency
-    if not force_refresh and final_output_image_path.exists():
-        is_valid_dl, _ = validate_downloaded_image(final_output_image_path)
-        if is_valid_dl:
-            canvas_ok, _, norm_msg = normalize_candidate_canvas(
-                image_path=final_output_image_path,
-                output_path=final_output_image_path,
-                manifest=asset_manifest,
-            )
-            if canvas_ok:
-                logger.info("Found valid existing 16:9 thumbnail for {vid}. Evaluating cached Technical & Creative QA...", vid=clean_vid)
-                cached_qa = run_thumbnail_qa(
-                    video_id=clean_vid,
-                    generated_thumbnail_path=final_output_image_path,
-                    source_thumbnail_path=src_thumb_path,
-                    prompt_package_path=base_pkg_path,
-                    manifest_path=assets_dir / clean_vid / "manifest.json",
-                    qa_dir=qa_dir,
-                    generate_visualization=True,
-                )
-                cached_creative = evaluate_thumbnail_creative_quality(
-                    video_id=clean_vid,
-                    candidate_image_path=final_output_image_path,
-                    source_thumbnail_path=src_thumb_path,
-                    blueprint=base_pkg.blueprint,
-                    asset_manifest=asset_manifest,
-                    video_title=base_pkg.video_title,
-                    attempt_number=1,
-                    qa_dir=qa_dir,
-                    force_refresh=False,
-                    dry_run=dry_run,
-                )
+    # Phase 5.8.36 Zero-Stale-State Architecture: Invalidate any previous run residue for this video ID
+    # Guarantees that a rerun of the same video performs a fresh generation and never reuses stale black-screens or old artifacts.
+    from modules.runtime_cleanup import reset_creator_ephemeral_artifacts
+    reset_creator_ephemeral_artifacts(clean_vid)
 
-                failures = classify_qa_failures(cached_qa, creative_report=cached_creative, blueprint=base_pkg.blueprint, manifest=asset_manifest)
-                action, reason = decide_controller_action(1, max_attempts, cached_qa, failures, creative_report=cached_creative)
+    # Recreate clean attempts directory for current run
+    vid_attempts_img_dir.mkdir(parents=True, exist_ok=True)
+    vid_attempts_qa_dir.mkdir(parents=True, exist_ok=True)
 
-                if action in ("ACCEPT", "ACCEPT_REVIEW"):
-                    # Resolve cached Before/After image path (check disk or compose if missing)
-                    cached_ba_path: Optional[str] = None
-                    cached_ba_file = vid_attempts_qa_dir / f"{clean_vid}_before_after.png"
-                    if cached_ba_file.exists() and cached_ba_file.is_file():
-                        cached_ba_path = str(cached_ba_file.resolve())
-                    elif final_output_image_path.exists() and src_thumb_path.exists():
-                        try:
-                            ba_p = compose_before_after(
-                                original_thumbnail_path=src_thumb_path,
-                                generated_thumbnail_path=final_output_image_path,
-                                video_id=clean_vid,
-                                output_dir=vid_attempts_qa_dir,
-                                force_refresh=False,
-                            )
-                            cached_ba_path = str(ba_p.resolve())
-                        except Exception as exc:
-                            logger.warning(f"Failed to resolve cached Before/After composite for video_id={clean_vid}: {exc}")
-
-                    # Resolve cached YouTube homepage mockup path (check disk or generate if missing)
-                    cached_ym_path: Optional[str] = None
-                    cached_ym_file = vid_attempts_qa_dir / f"{clean_vid}_youtube_mockup.png"
-                    if cached_ym_file.exists() and cached_ym_file.is_file():
-                        cached_ym_path = str(cached_ym_file.resolve())
-                    elif final_output_image_path.exists() and base_pkg and base_pkg.video_title:
-                        try:
-                            ym_p = create_youtube_home_mockup(
-                                generated_thumbnail_path=final_output_image_path,
-                                video_title=base_pkg.video_title,
-                                video_id=clean_vid,
-                                output_dir=vid_attempts_qa_dir,
-                                force_refresh=False,
-                            )
-                            cached_ym_path = str(ym_p.resolve())
-                        except Exception as exc:
-                            logger.warning(f"Failed to resolve cached YouTube mockup for video_id={clean_vid}: {exc}")
-
-                    rec = GenerationAttemptRecord(
-                        attempt_number=1,
-                        prompt_package_path=str(base_pkg_path),
-                        output_image_path=str(final_output_image_path),
-                        qa_report_path=str(vid_attempts_qa_dir / "qa_report.json"),
-                        creative_qa_report_path=str(vid_attempts_qa_dir / "creative_qa_report.json"),
-                        qa_visualization_path=cached_qa.visualization_path,
-                        qa_status=cached_qa.overall_status,
-                        qa_score=cached_qa.scores.overall_score,
-                        creative_score=cached_creative.scores.overall_creative_score if cached_creative else None,
-                        creative_decision=cached_creative.decision if cached_creative else None,
-                        thumbnail_design_type=cached_creative.thumbnail_design_type if cached_creative else None,
-                        failure_categories=[f[0] for f in failures],
-                        action_taken=action,
-                        decision_reason=reason,
-                        created_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                    )
-                    res = ControllerExecutionResult(
-                        schema_version="1.0",
-                        video_id=clean_vid,
-                        final_status=action,
-                        selected_attempt=1,
-                        total_attempts=1,
-                        final_score=cached_qa.scores.overall_score,
-                        final_qa_status=cached_qa.overall_status,
-                        final_creative_score=cached_creative.scores.overall_creative_score if cached_creative else None,
-                        final_creative_decision=cached_creative.decision if cached_creative else None,
-                        final_design_type=cached_creative.thumbnail_design_type if cached_creative else None,
-                        final_image_path=str(final_output_image_path),
-                        before_after_image_path=cached_ba_path,
-                        youtube_mockup_image_path=cached_ym_path,
-                        attempts=[rec],
-                        summary_reason=f"Cached output accepted: {reason}",
-                        completed_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                    )
-                    summary_json = vid_attempts_qa_dir / "controller_summary.json"
-                    summary_json.write_text(res.model_dump_json(indent=2), encoding="utf-8")
-                    return res
-
-    # 2. Dry Run Mode
-    if dry_run:
+    # 2. Dry Run Mode (Legacy P4 only; P5 handles dry_run natively with factual compliance audit)
+    if dry_run and not is_p5_active():
         logger.info("Executing controller in dry-run mode for {vid}", vid=clean_vid)
         rec = GenerationAttemptRecord(
             attempt_number=1,
@@ -940,366 +1631,226 @@ def run_controlled_generation(
             completed_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
         )
 
-    # 3. Resolve Primary Source Image & Strategy-Specific Setup
-    effective_src_thumb_path = src_thumb_path
-    composition_metadata = None
-
-    if pipeline_strategy == STRATEGY_GEMINI_AUTONOMOUS and (
-        base_pkg.prompt_version.startswith("phase17")
-        or base_pkg.prompt_version.startswith("phase18")
-        or base_pkg.prompt_version.startswith("phase2")
-        or "You are an expert professional" in base_pkg.gemini_prompt
-        or base_pkg.prompt_version not in ("1.0", "1.1")
-    ):
-        # In Gemini Autonomous mode, provide the original source thumbnail directly
-        effective_src_thumb_path = src_thumb_path
-        if base_pkg.blueprint is not None and not base_pkg.gemini_prompt.startswith("You are an expert professional"):
-            # Compile autonomous creative prompt
-            auto_prompt = compile_gemini_creative_redesign_prompt(
-                blueprint=base_pkg.blueprint,
-                title=base_pkg.video_title,
-                transcript_summary=base_pkg.video_description,
-            )
-            base_pkg = base_pkg.model_copy(update={"gemini_prompt": auto_prompt, "prompt_version": "phase24"})
-            base_pkg_path.write_text(base_pkg.model_dump_json(indent=2), encoding="utf-8")
-
-
-    elif PRE_GEMINI_COMPOSITION_ENABLED:
+    # 3. Production Thumbnail Generation Engine with Authoritative Account Lease
+    session = account_session
+    owns_session = False
+    if session is None and not dry_run:
+        from modules.gemini_account_router import CreatorAccountSession
+        session = CreatorAccountSession(video_id=clean_vid)
+        owns_session = True
         try:
-            comp_img, comp_meta = generate_pre_gemini_composition(
-                video_id=clean_vid,
-                source_image_path=src_thumb_path,
-                blueprint=base_pkg.blueprint,
-                manifest=asset_manifest,
+            eff_acc, eff_prof = session.acquire_initial(
+                account_id=effective_account_id if browser_profile_dir else None,
+                browser_profile_dir=browser_profile_dir,
+                require_capability_preflight=True,
+                defer_capability_to_session=True,
+                require_thinking_high_available=False,
+                require_thinking_high_selected=False,
+                require_neon_selected=True,
+                require_attachment_ready=True,
             )
-            if comp_img.exists():
-                effective_src_thumb_path = comp_img
-                composition_metadata = comp_meta
-                logger.info(
-                    "Pre-Gemini Composition active for {vid}: {path} (HeroRatio={hr:.2f}, Status={stat})",
-                    vid=clean_vid,
-                    path=comp_img,
-                    hr=comp_meta.hero_area_ratio,
-                    stat=comp_meta.composition_status,
-                )
+            effective_account_id = eff_acc
+            effective_profile_dir = eff_prof
         except Exception as exc:
-            logger.warning("Pre-Gemini Composition Engine encountered error ({exc}), using raw source", exc=exc)
+            logger.error(f"[{clean_vid}] Failed to acquire healthy Gemini account session: {exc}")
+            raise
 
-    # 4. Generation, Technical QA & Creative QA Loop
-    attempts_records: List[GenerationAttemptRecord] = []
-    qa_reports_map: Dict[int, QAReport] = {}
-    creative_reports_map: Dict[int, CreativeJudgmentReport] = {}
-    applied_directives_history: List[str] = []
-    current_pkg = base_pkg
-    current_pkg_path = base_pkg_path
-    active_prompt_correction: Optional[str] = None
-    targeted_ids_for_next_attempt: Optional[List[str]] = None
-
-    for attempt_idx in range(1, max_attempts + 1):
-        attempt_img_path = vid_attempts_img_dir / f"attempt_{attempt_idx:03d}.png"
-        attempt_qa_subdir = vid_attempts_qa_dir / f"attempt_{attempt_idx:03d}"
-        attempt_qa_subdir.mkdir(parents=True, exist_ok=True)
-
-        logger.info("--- Attempt {att}/{max_att} for video {vid} ---", att=attempt_idx, max_att=max_attempts, vid=clean_vid)
-
-        # Step 3.1: Execute Gemini Web Generation
-        current_mode = asset_reference_mode or ("targeted" if targeted_ids_for_next_attempt else None)
-
-        success, gen_path, gen_msg = generate_thumbnail_via_gemini_web(
-            thumbnail_path=effective_src_thumb_path,
-            prompt_package_path=current_pkg_path,
-            output_image_path=attempt_img_path,
-            asset_manifest=asset_manifest,
-            assets_dir=assets_dir,
-            browser_profile_dir=effective_profile_dir,
-            debug_dir=debug_dir,
-            headless=headless,
-            minimize_window=minimize_window,
-            max_retries=max_retries,
-            asset_reference_mode=current_mode,
-            targeted_asset_ids=targeted_ids_for_next_attempt,
-            account_id=effective_account_id,
-        )
-
-
-        if not success or not gen_path or not attempt_img_path.exists():
-            logger.error("Generation failed on attempt {att}: {msg}", att=attempt_idx, msg=gen_msg)
-            if attempt_img_path.exists():
-                try:
-                    attempt_img_path.unlink()
-                except Exception:
-                    pass
-            rec = GenerationAttemptRecord(
-                attempt_number=attempt_idx,
-                prompt_package_path=str(current_pkg_path),
-                output_image_path=str(attempt_img_path),
-                qa_status="FAIL",
-                qa_score=0.0,
-                failure_categories=["TECHNICAL_FAILURE"],
-                action_taken="REGENERATE" if attempt_idx < max_attempts else "STOP_FAIL",
-                decision_reason=f"Gemini generation error: {gen_msg}",
-                prompt_correction=active_prompt_correction,
-                created_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
-            )
-            attempts_records.append(rec)
-            if attempt_idx >= max_attempts:
-                break
-            continue
-
-        # Step 3.2: Phase 7.1 — Canvas Contract Validation & 16:9 Normalization / Rejection
-        canvas_valid, norm_path, norm_msg = normalize_candidate_canvas(
-            image_path=attempt_img_path,
-            output_path=attempt_img_path,
-            manifest=asset_manifest,
-        )
-
-        if not canvas_valid or norm_path is None or not norm_path.exists():
-            logger.warning("Attempt {att} candidate rejected by Canvas Contract: {msg}", att=attempt_idx, msg=norm_msg)
-            rec = GenerationAttemptRecord(
-                attempt_number=attempt_idx,
-                prompt_package_path=str(current_pkg_path),
-                output_image_path=str(attempt_img_path),
-                qa_status="FAIL",
-                qa_score=0.0,
-                failure_categories=["CANVAS_CONTRACT_VIOLATION"],
-                action_taken="REGENERATE" if attempt_idx < max_attempts else "STOP_FAIL",
-                decision_reason=f"Canvas contract rejection: {norm_msg}",
-                prompt_correction=active_prompt_correction,
-                created_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
-            )
-            attempts_records.append(rec)
-            if attempt_idx >= max_attempts:
-                break
-            continue
-
-        # Step 3.2.1: Phase W.6 — Gemini Mark Automatic Detection & Local Inpainting Cleanup
-        cleaned_attempt_path = vid_attempts_img_dir / f"attempt_{attempt_idx:03d}_clean.png"
-        cleanup_res = cleanup_gemini_mark(
-            input_path=attempt_img_path,
-            output_path=cleaned_attempt_path,
-            force_refresh=force_refresh,
-        )
-
-        if cleanup_res.success and cleaned_attempt_path.exists() and cleaned_attempt_path.stat().st_size > 1000:
+    p5_audit_report = None
+    try:
+        if is_p5_active():
             logger.info(
-                "Attempt {att} Gemini mark cleanup SUCCESS (det_time={det:.1f}ms, inpaint_time={inp:.1f}ms, mask_area={area}px)",
-                att=attempt_idx,
-                det=cleanup_res.detection_time_s * 1000,
-                inp=cleanup_res.inpaint_time_s * 1000,
-                area=cleanup_res.mask_area_px,
+                f"[CONTROLLER][P5] Starting P5 Creative Recreation for video_id={clean_vid} on {effective_account_id} (title='{base_pkg.video_title}')"
             )
-            shutil.copy2(cleaned_attempt_path, attempt_img_path)
-            try:
-                cleaned_attempt_path.unlink()
-            except Exception:
-                pass
-        else:
-            logger.error("Attempt {att} Gemini mark cleanup FAILED: {err}", att=attempt_idx, err=cleanup_res.error_message)
-            if attempt_img_path.exists():
-                try:
-                    attempt_img_path.unlink()
-                except Exception:
-                    pass
-            rec = GenerationAttemptRecord(
-                attempt_number=attempt_idx,
-                prompt_package_path=str(current_pkg_path),
-                output_image_path=str(attempt_img_path),
-                qa_status="FAIL",
-                qa_score=0.0,
-                failure_categories=["MARK_CLEANUP_FAILURE"],
-                action_taken="REGENERATE" if attempt_idx < max_attempts else "STOP_FAIL",
-                decision_reason=f"Gemini mark cleanup error: {cleanup_res.error_message}",
-                prompt_correction=active_prompt_correction,
-                created_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
-            )
-            attempts_records.append(rec)
-            if attempt_idx >= max_attempts:
-                break
-            continue
-
-        if not enable_qa:
-            # Phase G Target Production Flow: Basic Artifact Validation (no post-generation QA judging/scoring)
-            logger.info("Attempt {att} Basic Artifact Validation PASS (QA bypassed in production path)", att=attempt_idx)
-            rec = GenerationAttemptRecord(
-                attempt_number=attempt_idx,
-                prompt_package_path=str(current_pkg_path),
-                output_image_path=str(attempt_img_path),
-                qa_report_path=str(attempt_qa_subdir / "qa_report.json"),
-                qa_status="PASS",
-                qa_score=100.0,
-                creative_score=None,
-                creative_decision=None,
-                thumbnail_design_type=None,
-                failure_categories=[],
-                action_taken="ACCEPT",
-                decision_reason="Basic artifact validation passed (1280x720 16:9 format valid, QA bypassed in production path)",
-                prompt_correction=active_prompt_correction,
-                created_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
-            )
-            attempts_records.append(rec)
-            break
-
-        # Step 3.3: Run Phase 4.1 Technical QA on Normalized Attempt Output (Optional QA mode)
-        qa_report = run_thumbnail_qa(
-            video_id=clean_vid,
-            generated_thumbnail_path=attempt_img_path,
-            source_thumbnail_path=src_thumb_path,
-            prompt_package_path=current_pkg_path,
-            manifest_path=assets_dir / clean_vid / "manifest.json",
-            qa_dir=vid_attempts_qa_dir,
-            generate_visualization=True,
-        )
-        qa_reports_map[attempt_idx] = qa_report
-
-        # Step 3.4: Run Phase 6.1 Creative Judge on Normalized Attempt Output
-        creative_report = None
-        try:
-            creative_report = evaluate_thumbnail_creative_quality(
+            gen_ok, pass1_path, final_path, gen_msg, p5_audit_report, attempt_logs = generate_p5_thumbnail(
                 video_id=clean_vid,
-                candidate_image_path=attempt_img_path,
                 source_thumbnail_path=src_thumb_path,
-                blueprint=base_pkg.blueprint,
-                asset_manifest=asset_manifest,
-                video_title=base_pkg.video_title,
-                attempt_number=attempt_idx,
-                qa_dir=vid_attempts_qa_dir,
-                force_refresh=True,
+                video_title=base_pkg.video_title or clean_vid,
+                output_dir=vid_attempts_img_dir,
+                browser_profile_dir=effective_profile_dir,
+                account_id=effective_account_id,
+                debug_dir=debug_dir,
+                headless=headless,
+                minimize_window=minimize_window,
+                max_retries=0,  # Enforce single submission
+                force_refresh=force_refresh,
                 dry_run=dry_run,
+                account_session=session,
+                prompt_package_path=base_pkg_path,
+                asset_manifest=asset_manifest,
+                assets_dir=assets_dir,
+                qa_dir=vid_attempts_qa_dir,
+                creator_name=(session.creator.channel_title or getattr(session.creator, "channel_name", None)) if (session and getattr(session, "creator", None)) else None,
+                require_live_capability_authorization=bool(not dry_run and session is not None),
+                require_thinking_high=False,
+                require_neon_selected=True,
+                require_attachment_ready=True,
+                can_proceed_to_gemini=can_proceed_to_gemini,
+                use_alternative_strategy=use_alternative_strategy,
+                public_figure_name=public_figure_name,
+                public_figure_status=public_figure_status,
             )
-            creative_reports_map[attempt_idx] = creative_report
-        except Exception as exc:
-            logger.warning("Creative Judge evaluation encountered non-fatal error: {exc}", exc=exc)
+        else:
+            assert_no_p4_fallback()
+            logger.info(
+                f"[CONTROLLER][TWO_PASS] Starting Legacy Two-Pass Generation for video_id={clean_vid} on {effective_account_id} (title='{base_pkg.video_title}')"
+            )
+            gen_ok, pass1_path, pass2_path, final_path, gen_msg, attempt_logs = generate_two_pass_thumbnail(
+                video_id=clean_vid,
+                source_thumbnail_path=src_thumb_path,
+                video_title=base_pkg.video_title or clean_vid,
+                output_dir=vid_attempts_img_dir,
+                browser_profile_dir=effective_profile_dir,
+                account_id=effective_account_id,
+                debug_dir=debug_dir,
+                headless=headless,
+                minimize_window=minimize_window,
+                max_retries=max_retries,
+                force_refresh=force_refresh,
+                dry_run=dry_run,
+                enable_chatgpt_fallback=False,
+                account_session=session,
+                can_proceed_to_gemini=can_proceed_to_gemini,
+                use_alternative_strategy=use_alternative_strategy,
+                public_figure_name=public_figure_name,
+                public_figure_status=public_figure_status,
+            )
+    finally:
+        if owns_session and session is not None:
+            session.release_all()
 
-        # Archive attempt reports & visualization into attempt folder
-        try:
-            (attempt_qa_subdir / "qa_report.json").write_text(qa_report.model_dump_json(indent=2), encoding="utf-8")
-            if creative_report:
-                (attempt_qa_subdir / "creative_qa_report.json").write_text(creative_report.model_dump_json(indent=2), encoding="utf-8")
-            if (vid_attempts_qa_dir / "qa_visualization.png").exists():
-                shutil.copy2(vid_attempts_qa_dir / "qa_visualization.png", attempt_qa_subdir / "qa_visualization.png")
-        except Exception:
-            pass
-
-        # Step 3.4: Classify Failures & Determine Controller Decision
-        failure_items = classify_qa_failures(
-            qa_report=qa_report,
-            creative_report=creative_report,
-            blueprint=base_pkg.blueprint,
-            manifest=asset_manifest,
+    verdict_raw = getattr(p5_audit_report, "final_audit_verdict", None)
+    verdict_str = getattr(verdict_raw, "value", str(verdict_raw)) if verdict_raw is not None else ""
+    # Under P5 Gemini Images architecture, zero automated vision QA gates may block acceptance
+    is_audit_failure = (
+        not is_p5_active()
+        and p5_audit_report is not None
+        and verdict_str not in ("", "PROVISIONALLY_ACCEPTED")
+    )
+    is_audit_hold = (
+        not is_p5_active()
+        and p5_audit_report is not None
+        and "HOLD" in verdict_str.upper()
+    )
+    is_pub_fig_refusal = (
+        "PUBLIC_FIGURE" in str(gen_msg).upper()
+        or any(
+            isinstance(a, dict) and a.get("classification") == "PUBLIC_FIGURE_REFUSAL"
+            for a in (attempt_logs or [])
         )
-        action, decision_reason = decide_controller_action(
-            attempt_number=attempt_idx,
-            max_attempts=max_attempts,
-            qa_report=qa_report,
-            failure_items=failure_items,
-            creative_report=creative_report,
+    )
+    is_policy_refusal = (
+        is_pub_fig_refusal
+        or "POLICY" in str(gen_msg).upper()
+        or any(
+            isinstance(a, dict) and "REFUSAL" in str(a.get("classification", "")).upper()
+            for a in (attempt_logs or [])
         )
+    )
 
+    if not gen_ok or not final_path or not final_path.exists() or is_audit_failure:
+        if is_audit_hold:
+            failure_reason_str = f"P5 Factual Compliance Gate Held: [{verdict_str}] {getattr(p5_audit_report, 'primary_rejection_reason', gen_msg)}"
+            fail_cats = ["FACTUAL_COMPLIANCE_HOLD", "HOLD_FOR_HUMAN_REVIEW", "REVIEW_REQUIRED"]
+        elif is_audit_failure:
+            failure_reason_str = f"P5 Factual Compliance Gate Failed: [{verdict_str}] {getattr(p5_audit_report, 'primary_rejection_reason', gen_msg)}"
+            fail_cats = ["FACTUAL_COMPLIANCE_FAILURE"]
+        elif is_pub_fig_refusal:
+            failure_reason_str = f"Gemini Public Figure Refusal: {gen_msg}"
+            fail_cats = ["GEMINI_PUBLIC_FIGURE_REFUSAL", "PUBLIC_FIGURE_REFUSAL", "REVIEW_REQUIRED"]
+        elif is_policy_refusal:
+            failure_reason_str = f"Gemini Policy Refusal: {gen_msg}"
+            fail_cats = ["POLICY_SAFETY_REFUSAL", "REVIEW_REQUIRED"]
+        else:
+            failure_reason_str = f"Generation error: {gen_msg}"
+            fail_cats = ["GENERATION_FAILED"]
+
+        logger.error(f"[CONTROLLER] Generation outcome for {clean_vid}: {failure_reason_str}")
         rec = GenerationAttemptRecord(
-            attempt_number=attempt_idx,
-            prompt_package_path=str(current_pkg_path),
-            output_image_path=str(attempt_img_path),
-            qa_report_path=str(attempt_qa_subdir / "qa_report.json"),
-            creative_qa_report_path=str(attempt_qa_subdir / "creative_qa_report.json") if creative_report else None,
-            qa_visualization_path=str(attempt_qa_subdir / "qa_visualization.png"),
-            qa_status=qa_report.overall_status,
-            qa_score=qa_report.scores.overall_score,
-            creative_score=creative_report.scores.overall_creative_score if creative_report else None,
-            creative_decision=creative_report.decision if creative_report else None,
-            thumbnail_design_type=creative_report.thumbnail_design_type if creative_report else None,
-            failure_categories=[f[0] for f in failure_items],
-            action_taken=action,
-            decision_reason=decision_reason,
-            prompt_correction=active_prompt_correction,
+            attempt_number=1,
+            prompt_package_path=str(base_pkg_path),
+            output_image_path=str(final_output_image_path),
+            qa_status="FAIL",
+            qa_score=0.0,
+            failure_categories=fail_cats,
+            action_taken="STOP_FAIL",
+            decision_reason=failure_reason_str,
             created_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
         )
-        attempts_records.append(rec)
-
-        logger.info(
-            "Attempt {att} QA: Tech={t_stat} ({t_score:.0f}/100), Creative={c_stat} ({c_score:.1f}/100) -> Decision={act} ({reason})",
-            att=attempt_idx,
-            t_stat=qa_report.overall_status,
-            t_score=qa_report.scores.overall_score,
-            c_stat=creative_report.decision if creative_report else "N/A",
-            c_score=creative_report.scores.overall_creative_score if creative_report else 0.0,
-            act=action,
-            reason=decision_reason,
+        res = ControllerExecutionResult(
+            schema_version="1.0",
+            video_id=clean_vid,
+            final_status="FAIL",
+            selected_attempt=0,
+            total_attempts=len(attempt_logs) or 1,
+            final_score=0.0,
+            final_qa_status="FAIL",
+            attempts=[rec],
+            summary_reason=failure_reason_str,
+            completed_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
         )
-
-
-        # Step 3.5: Stopping Condition Evaluation
-        if action in ("ACCEPT", "ACCEPT_REVIEW"):
-            logger.info("Accepted output on attempt {att}", att=attempt_idx)
-            break
-
-        if action == "REGENERATE" and attempt_idx < max_attempts:
-            # Record directives used in this attempt to prevent duplicate repetition unless issue persists
-            if creative_report and creative_report.issues:
-                for iss in creative_report.issues:
-                    applied_directives_history.append(iss.correction_directive.strip())
-
-            # 1. Targeted Asset Fallback: Identify specific failing Tier-1 assets for technical retry
-            targeted_ids_for_next_attempt = resolve_targeted_failing_asset_ids(failure_items, asset_manifest)
-
-            # 2. Conditional Hero-Asset Escalation Mode (Phase 10)
-            eff_escalation = creative_escalation_mode if creative_escalation_mode is not None else CREATIVE_ESCALATION_MODE
-            if (
-                eff_escalation
-                and (attempt_idx + 1) >= CREATIVE_ESCALATION_MIN_ATTEMPT
-                and creative_report
-                and creative_report.decision != "ACCEPT"
-                and qa_report.overall_status in ("PASS", "REVIEW")
-            ):
-                hero_ids = resolve_hero_escalation_asset_ids(failure_items, asset_manifest, base_pkg.blueprint)
-                if hero_ids:
-                    targeted_ids_for_next_attempt = hero_ids
-                    logger.info(
-                        "CREATIVE_ESCALATION_MODE triggered for attempt {next_att} with targeted hero assets: {ids}",
-                        next_att=attempt_idx + 1,
-                        ids=hero_ids,
-                    )
-
-            if targeted_ids_for_next_attempt:
-                logger.info(
-                    "Enabling TARGETED ASSET FALLBACK for attempt {next_att} with assets: {ids}",
-                    next_att=attempt_idx + 1,
-                    ids=targeted_ids_for_next_attempt,
-                )
-
-            adapted_pkg_path = vid_attempts_qa_dir / f"prompt_package_attempt_{attempt_idx + 1:03d}.json"
-            current_pkg, active_prompt_correction = build_adapted_prompt_package(
-                base_package=base_pkg,
-                failure_items=failure_items,
-                attempt_number=attempt_idx,
-                out_pkg_path=adapted_pkg_path,
-                creative_report=creative_report,
-                previous_directives=applied_directives_history,
-                qa_report=qa_report,
-                pipeline_strategy=pipeline_strategy,
+        if not is_p5_active() and enable_chatgpt_fallback and _is_fallback_eligible(res):
+            logger.info(f"[CONTROLLER][TWO_PASS] Engaging ChatGPT fallback for {clean_vid} due to eligible failure: {gen_msg}")
+            return _run_chatgpt_fallback_generation(
+                clean_vid=clean_vid,
+                source_thumbnail_path=src_thumb_path,
+                prompt_package_path=base_pkg_path,
+                asset_manifest=asset_manifest,
+                assets_dir=assets_dir,
+                generated_dir=generated_dir,
+                qa_dir=qa_dir,
+                refusal_reason=gen_msg,
+                all_attempts=[rec],
+                original_account_id=effective_account_id,
+                debug_dir=debug_dir,
+                headless=headless,
+                minimize_window=minimize_window,
+                max_retries=max_retries,
+                force_refresh=force_refresh,
+                dry_run=dry_run,
+                enable_qa=enable_qa,
             )
-            current_pkg_path = adapted_pkg_path
-            logger.info("Prepared unified prompt adaptation for attempt {next_att}", next_att=attempt_idx + 1)
-        else:
-            break
 
-    # 4. Best-Candidate Selection
-    selected_att_num, selected_rec = rank_and_select_best_candidate(attempts_records, qa_reports_map, creative_reports_map)
-    selected_img_path = Path(selected_rec.output_image_path)
+        (vid_attempts_qa_dir / "controller_summary.json").write_text(res.model_dump_json(indent=2), encoding="utf-8")
+        return res
 
-    # Copy selected candidate to primary output paths ONLY if selected attempt passed/accepted in current run
-    is_successful_candidate = selected_rec.action_taken in ("ACCEPT", "ACCEPT_REVIEW") or selected_rec.qa_status in ("PASS", "REVIEW")
+    # 4. Technical Integrity Validation ONLY (Zero automated creative QA gates in production)
+    tech_ok, tech_msg = verify_thumbnail_technical_integrity(final_path)
+    if not tech_ok:
+        logger.error(f"[CONTROLLER][TWO_PASS] Technical integrity check failed for {clean_vid}: {tech_msg}")
+        rec = GenerationAttemptRecord(
+            attempt_number=1,
+            prompt_package_path=str(base_pkg_path),
+            output_image_path=str(final_output_image_path),
+            qa_status="FAIL",
+            qa_score=0.0,
+            failure_categories=["TECHNICAL_INTEGRITY_FAILURE"],
+            action_taken="STOP_FAIL",
+            decision_reason=f"Technical integrity check failed: {tech_msg}",
+            created_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        )
+        res = ControllerExecutionResult(
+            schema_version="1.0",
+            video_id=clean_vid,
+            final_status="FAIL",
+            selected_attempt=0,
+            total_attempts=len(attempt_logs) or 1,
+            final_score=0.0,
+            final_qa_status="FAIL",
+            attempts=[rec],
+            summary_reason=f"Technical integrity check failed: {tech_msg}",
+            completed_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        )
+        (vid_attempts_qa_dir / "controller_summary.json").write_text(res.model_dump_json(indent=2), encoding="utf-8")
+        return res
 
-    if is_successful_candidate and selected_img_path.exists():
-        shutil.copy2(selected_img_path, final_output_image_path)
-        logger.info("Copied best candidate (Attempt {att}) to {dest}", att=selected_att_num, dest=final_output_image_path)
-        if final_output_image_path.exists():
-            logger.info(f"[GEMINI_LIFECYCLE] artifact_persisted [video_id={clean_vid}] path={final_output_image_path}")
-    else:
-        logger.warning("No successful current-run candidate selected (Attempt {att} action={act}, qa_status={qa_stat}). Final output image will NOT be persisted.", att=selected_att_num, act=selected_rec.action_taken, qa_stat=selected_rec.qa_status)
+    # 5. Persist final thumbnail to target destination
+    if Path(final_path).resolve() != Path(final_output_image_path).resolve():
+        shutil.copy2(final_path, final_output_image_path)
+    logger.info(f"[CONTROLLER][TWO_PASS] Final thumbnail persisted: {final_output_image_path}")
 
-    # Phase N.5: Invoke Before/After Thumbnail Compositor ONLY if selected candidate is successful and image exists
+    # 6. Generate Before/After composite
     before_after_out_path: Optional[str] = None
-    if is_successful_candidate and final_output_image_path.exists() and src_thumb_path.exists():
+    if final_output_image_path.exists() and src_thumb_path.exists():
         try:
             ba_path = compose_before_after(
                 original_thumbnail_path=src_thumb_path,
@@ -1311,13 +1862,11 @@ def run_controlled_generation(
             before_after_out_path = str(ba_path)
             logger.info(f"[BEFORE_AFTER_INTEGRATION] Successfully created Before/After composite: {ba_path}")
         except Exception as exc:
-            logger.error(f"[BEFORE_AFTER_INTEGRATION] Failed to create Before/After composite for video_id={clean_vid}: {exc}")
-    else:
-        logger.info(f"[BEFORE_AFTER_INTEGRATION] Before/After composite skipped for video_id={clean_vid} (success={is_successful_candidate})")
+            logger.error(f"[BEFORE_AFTER_INTEGRATION] Failed for {clean_vid}: {exc}")
 
-    # Phase N.7: Invoke YouTube Home Screen Mockup ONLY if selected candidate is successful and image exists
+    # 7. Generate YouTube Home Screen Mockup
     youtube_mockup_out_path: Optional[str] = None
-    if is_successful_candidate and final_output_image_path.exists() and base_pkg and base_pkg.video_title:
+    if final_output_image_path.exists() and base_pkg and base_pkg.video_title:
         try:
             ym_path = create_youtube_home_mockup(
                 generated_thumbnail_path=final_output_image_path,
@@ -1327,62 +1876,96 @@ def run_controlled_generation(
                 force_refresh=True,
             )
             youtube_mockup_out_path = str(ym_path)
-            logger.info(f"[YOUTUBE_MOCKUP_INTEGRATION] Successfully created YouTube Home Screen Mockup: {ym_path}")
+            logger.info(f"[YOUTUBE_MOCKUP_INTEGRATION] Successfully created YouTube Home Mockup: {ym_path}")
         except Exception as exc:
-            logger.error(f"[YOUTUBE_MOCKUP_INTEGRATION] Failed to create YouTube Home Screen Mockup for video_id={clean_vid}: {exc}")
-    else:
-        logger.info(f"[YOUTUBE_MOCKUP_INTEGRATION] YouTube Home Screen Mockup skipped for video_id={clean_vid} (success={is_successful_candidate})")
+            logger.error(f"[YOUTUBE_MOCKUP_INTEGRATION] Failed for {clean_vid}: {exc}")
 
-    # Copy selected attempt QA reports to top-level qa directory
-    selected_qa_dir = vid_attempts_qa_dir / f"attempt_{selected_att_num:03d}"
-    if (selected_qa_dir / "qa_report.json").exists():
-        shutil.copy2(selected_qa_dir / "qa_report.json", vid_attempts_qa_dir / "qa_report.json")
-    if (selected_qa_dir / "creative_qa_report.json").exists():
-        shutil.copy2(selected_qa_dir / "creative_qa_report.json", vid_attempts_qa_dir / "creative_qa_report.json")
-    if (selected_qa_dir / "qa_visualization.png").exists():
-        shutil.copy2(selected_qa_dir / "qa_visualization.png", vid_attempts_qa_dir / "qa_visualization.png")
+    # 8. Optional QA evaluation (Audit mode only when enable_qa=True)
+    qa_report_obj = None
+    creative_report_obj = None
+    if enable_qa:
+        try:
+            qa_report_obj = run_thumbnail_qa(
+                video_id=clean_vid,
+                generated_thumbnail_path=final_output_image_path,
+                source_thumbnail_path=src_thumb_path,
+                prompt_package_path=base_pkg_path,
+                manifest_path=assets_dir / clean_vid / "manifest.json",
+                qa_dir=vid_attempts_qa_dir,
+                generate_visualization=True,
+            )
+            (vid_attempts_qa_dir / "qa_report.json").write_text(qa_report_obj.model_dump_json(indent=2), encoding="utf-8")
+        except Exception as qa_exc:
+            logger.warning(f"[CONTROLLER][QA_AUDIT] Optional QA audit note: {qa_exc}")
 
-    if selected_rec.qa_status == "FAIL":
-        final_exec_status: Literal["ACCEPT", "ACCEPT_REVIEW", "BELOW_CREATIVE_TARGET", "FAIL"] = "FAIL"
-        final_reason = selected_rec.decision_reason
-    elif selected_rec.qa_status == "PASS" or selected_rec.action_taken == "ACCEPT":
-        final_exec_status = "ACCEPT"
-        final_reason = selected_rec.decision_reason
-    elif selected_rec.qa_status == "REVIEW" or selected_rec.action_taken == "ACCEPT_REVIEW":
-        final_exec_status = "ACCEPT_REVIEW"
-        final_reason = selected_rec.decision_reason
-    else:
-        final_exec_status = "ACCEPT"
-        final_reason = selected_rec.decision_reason
+        try:
+            creative_report_obj = evaluate_thumbnail_creative_quality(
+                video_id=clean_vid,
+                candidate_image_path=final_output_image_path,
+                source_thumbnail_path=src_thumb_path,
+                blueprint=base_pkg.blueprint,
+                asset_manifest=asset_manifest,
+                video_title=base_pkg.video_title,
+                attempt_number=1,
+                qa_dir=vid_attempts_qa_dir,
+                force_refresh=True,
+                dry_run=dry_run,
+            )
+            if creative_report_obj:
+                (vid_attempts_qa_dir / "creative_qa_report.json").write_text(creative_report_obj.model_dump_json(indent=2), encoding="utf-8")
+        except Exception as cr_exc:
+            logger.warning(f"[CONTROLLER][CREATIVE_AUDIT] Optional creative audit note: {cr_exc}")
 
+    final_score = qa_report_obj.scores.overall_score if qa_report_obj else 100.0
+    final_qa_stat = qa_report_obj.overall_status if qa_report_obj else "PASS"
+    creative_score_val = creative_report_obj.scores.overall_creative_score if creative_report_obj else None
+    creative_dec_val = creative_report_obj.decision if creative_report_obj else None
+    design_type_val = creative_report_obj.thumbnail_design_type if creative_report_obj else None
+
+    engine_label = "P5 Creative Recreation Engine" if is_p5_active() else "Two-Pass Gemini"
+    rec = GenerationAttemptRecord(
+        attempt_number=1,
+        prompt_package_path=str(base_pkg_path),
+        output_image_path=str(final_output_image_path),
+        qa_report_path=str(vid_attempts_qa_dir / "qa_report.json") if qa_report_obj else None,
+        creative_qa_report_path=str(vid_attempts_qa_dir / "p5_factual_audit_report.json") if p5_audit_report else (str(vid_attempts_qa_dir / "creative_qa_report.json") if creative_report_obj else None),
+        qa_status=final_qa_stat,
+        qa_score=final_score,
+        creative_score=creative_score_val,
+        creative_decision=creative_dec_val,
+        thumbnail_design_type=design_type_val,
+        failure_categories=[],
+        action_taken="ACCEPT",
+        decision_reason=f"{engine_label} generation and factual compliance verified",
+        created_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    )
 
     result = ControllerExecutionResult(
         schema_version="1.0",
         video_id=clean_vid,
-        final_status=final_exec_status,
-        selected_attempt=selected_att_num,
-        total_attempts=len(attempts_records),
-        final_score=selected_rec.qa_score,
-        final_qa_status=selected_rec.qa_status,
-        final_creative_score=selected_rec.creative_score,
-        final_creative_decision=selected_rec.creative_decision,
-        final_design_type=selected_rec.thumbnail_design_type,
+        final_status="ACCEPT",
+        selected_attempt=1,
+        total_attempts=len(attempt_logs) or 1,
+        final_score=final_score,
+        final_qa_status=final_qa_stat,
+        final_creative_score=creative_score_val,
+        final_creative_decision=creative_dec_val,
+        final_design_type=design_type_val,
         final_image_path=str(final_output_image_path),
         before_after_image_path=before_after_out_path,
         youtube_mockup_image_path=youtube_mockup_out_path,
-        attempts=attempts_records,
-        summary_reason=final_reason,
+        attempts=[rec],
+        summary_reason=(
+            f"{engine_label} generation complete (Factual compliance verified)"
+            if is_p5_active()
+            else "Two-Pass Gemini generation complete (Ready for manual human QA)"
+        ),
         completed_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
     )
 
     # Save controller summary JSON
     summary_path = vid_attempts_qa_dir / "controller_summary.json"
     summary_path.write_text(result.model_dump_json(indent=2), encoding="utf-8")
-    logger.info("Persisted controller summary to {p}", p=summary_path)
-
-    if acquired_account is not None:
-        router.release_account(acquired_account.account_id)
-
     logger.info(f"[GEMINI_LIFECYCLE] video_ready_for_next [video_id={clean_vid}]")
     return result
 

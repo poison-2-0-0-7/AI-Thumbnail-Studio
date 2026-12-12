@@ -37,7 +37,50 @@ from typing import List, Optional, Tuple, Union
 from loguru import logger
 from PIL import Image, ImageDraw, ImageFont
 
-from modules.config import DEFAULT_QA_DIR, DEFAULT_REFERENCE_MOCKUP_PATH
+from modules.config import DEFAULT_FONTS_DIR, DEFAULT_QA_DIR, DEFAULT_REFERENCE_MOCKUP_PATH
+
+
+def _resolve_mockup_font(size: int) -> ImageFont.ImageFont:
+    """
+    Resolve typography font for YouTube home mockup following strict priority:
+    1. Bundled repository fonts (assets/fonts/)
+    2. Existing supported OS fonts
+    3. Safe default fallback
+    """
+    # 1. Bundled repository fonts
+    bundled_candidates = [
+        DEFAULT_FONTS_DIR / "Roboto-Bold.ttf",
+        DEFAULT_FONTS_DIR / "DejaVuSans-Bold.ttf",
+        DEFAULT_FONTS_DIR / "DejaVuSans.ttf",
+        DEFAULT_FONTS_DIR / "arialbd.ttf",
+    ]
+    for p in bundled_candidates:
+        if p.exists():
+            try:
+                return ImageFont.truetype(str(p), size)
+            except Exception:
+                continue
+
+    # 2. Existing supported OS fonts
+    os_candidates = [
+        "arialbd.ttf",
+        "arial.ttf",
+        "calibrib.ttf",
+        "segoeuib.ttf",
+        "DejaVuSans-Bold.ttf",
+        "C:/Windows/Fonts/arialbd.ttf",
+        "C:/Windows/Fonts/arial.ttf",
+        "C:/Windows/Fonts/seguibl.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    ]
+    for fname in os_candidates:
+        try:
+            return ImageFont.truetype(fname, size)
+        except Exception:
+            continue
+
+    # 3. Safe fallback
+    return ImageFont.load_default()
 
 
 def _crop_to_fit(image: Image.Image, target_size: Tuple[int, int]) -> Image.Image:
@@ -118,17 +161,7 @@ def fit_title_to_box(
         return font, [], 14, preferred_size
 
     for size in range(preferred_size, min_size - 1, -1):
-        font = None
-        for fname in ["arialbd.ttf", "arial.ttf", "calibrib.ttf", "segoeuib.ttf", "DejaVuSans-Bold.ttf"]:
-            try:
-                font = ImageFont.truetype(fname, size)
-                break
-            except Exception:
-                continue
-
-        if font is None:
-            font = ImageFont.load_default()
-
+        font = _resolve_mockup_font(size)
         line_height = int(size * 1.25)
 
         # For longer titles (>25 chars), prefer balanced 2-line layout
@@ -169,11 +202,7 @@ def fit_title_to_box(
                 return font, lines, line_height, size
 
     # Fallback
-    try:
-        fallback_font = ImageFont.truetype("arialbd.ttf", min_size)
-    except Exception:
-        fallback_font = ImageFont.load_default()
-
+    fallback_font = _resolve_mockup_font(min_size)
     return fallback_font, [clean_text], int(min_size * 1.25), min_size
 
 

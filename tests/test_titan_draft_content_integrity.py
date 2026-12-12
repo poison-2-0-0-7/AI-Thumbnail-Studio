@@ -6,11 +6,13 @@ MIME structure standards compliance, candidate state isolation, serialized MIME 
 and post-append verification safeguards.
 """
 
+import json
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+from PIL import Image
 
 from modules.models import EmailDraftResult, PersonalizedMessageResult
 from modules.email_drafter import (
@@ -138,57 +140,93 @@ class TestTitanDraftContentIntegrity:
 
         subj, plain, html, att_count = parse_mime_body_and_attachments(raw_bytes)
         assert subj == sample_msg_a.subject_line
-        assert len(plain) >= len(sample_msg_a.message_body)
+        assert "I redesigned your thumbnail for Video Alpha." in plain
+        assert "drive.google.com" not in plain
         assert len(html) > 0
 
-    def test_07_titan_append_round_trip_preserves_body(self, sample_msg_a):
-        """7. verify_titan_draft_post_append successfully parses fetched RFC822 bytes."""
+    @pytest.mark.parametrize("defect", [None, "To", "From", "Message-ID", "Subject", "flags"])
+    def test_07_titan_append_round_trip_preserves_body(self, sample_msg_a, defect):
+        """Verify the actual fetched draft, including its mailbox flag and exact headers."""
         mock_mail = MagicMock()
         mock_mail.select.return_value = ("OK", [b"1"])
-
-        # Build real bytes for fetch return
-        real_mime, _, _, _ = build_mime_message(sample_msg_a)
-        raw_bytes = real_mime.as_bytes()
-
-        mock_mail.search.return_value = ("OK", [b"1"])
-        mock_mail.fetch.return_value = ("OK", [(b"1 (RFC822 {1234}", raw_bytes), b")"])
+        mime, _, _, _ = build_mime_message(sample_msg_a)
+        sender = "sender@example.com"
+        message_id = "<verified-draft@example.com>"
+        for name, value in {"From": sender, "To": sample_msg_a.email, "Message-ID": message_id}.items():
+            if name in mime:
+                mime.replace_header(name, value)
+            else:
+                mime[name] = value
+        if defect and defect != "flags":
+            del mime[defect]
+        flags = rb'1 (UID 1 FLAGS (\Draft)' if defect != "flags" else b"1 (UID 1 FLAGS ()"
+        mock_mail.uid.return_value = ("OK", [(flags, mime.as_bytes()), b")"])
 
         ok, reason, metrics = verify_titan_draft_post_append(
             mail=mock_mail,
             drafts_folder="Drafts",
             subject=sample_msg_a.subject_line,
             video_id=sample_msg_a.video_id,
+            recipient=sample_msg_a.email,
+            from_email=sender,
+            message_id=message_id,
+            expected_uid="1",
         )
 
-        assert ok is True
-        assert reason == "PASS"
+        assert ok is (defect is None), reason
         assert metrics["fetched_plain_length"] > 0
         assert metrics["fetched_html_length"] > 0
 
-    def test_08_failed_post_append_verification_does_not_return_success(self, sample_msg_a):
-        """8. If IMAP post-append fetch verification fails (e.g. empty body fetched), create_draft returns FAILURE."""
+    @pytest.mark.parametrize("corrupt", [False, True])
+    def test_08_verify_mocked_imap_append(self, sample_msg_a, tmp_path, corrupt):
+        """Verify one mocked append with real attachments and a mailbox read-back."""
+        vid = sample_msg_a.video_id
+        (tmp_path / f"{vid}.json").write_text(json.dumps({
+            "video_id": vid, "uploader": sample_msg_a.uploader, "title": sample_msg_a.video_title,
+        }), encoding="utf-8")
+        attachments = {}
+        for field, color in (
+            ("generated_thumbnail_image_path", "red"),
+            ("before_after_image_path", "blue"),
+            ("youtube_mockup_image_path", "green"),
+        ):
+            path = tmp_path / f"{vid}_{field}.png"
+            Image.new("RGB", (1280, 720), color).save(path)
+            attachments[field] = str(path)
+        sample_msg_a = sample_msg_a.model_copy(update=attachments)
+
         mock_mail = MagicMock()
         mock_mail.select.return_value = ("OK", [b"1"])
-        mock_mail.append.return_value = ("OK", [b"APPEND completed"])
+        mock_mail.login.return_value = ("OK", [b"Logged in"])
+        mock_mail.list.return_value = ("OK", [rb'(\Drafts) "/" "Drafts"'])
+        mock_mail.append.return_value = ("OK", [b"[APPENDUID 1 1]"])
+        def read_back(command, uid, query):
+            assert (command, uid, query) == ("FETCH", "1", "(FLAGS RFC822)")
+            payload = b"Subject: Bad\r\n\r\n" if corrupt else mock_mail.append.call_args.args[3]
+            return "OK", [(rb'1 (UID 1 FLAGS (\Draft)', payload), b")"]
 
-        # Return empty MIME message on fetch
-        empty_mime = b"Subject: Bad\r\n\r\n"
-        mock_mail.search.return_value = ("OK", [b"1"])
-        mock_mail.fetch.return_value = ("OK", [(b"1 (RFC822 {20}", empty_mime), b")"])
-
-        provider = TitanImapDraftProvider()
-
-        # Patch IMAP4_SSL login to return mock_mail
+        mock_mail.uid.side_effect = read_back
+        provider = TitanImapDraftProvider(titan_password="offline-password", max_retries=1)
         with pytest.MonkeyPatch.context() as mp:
-            mp.setenv("TITAN_PASSWORD", "mock_password_123")
-            mp.setattr("imaplib.IMAP4_SSL", lambda host, port: mock_mail)
-            mock_mail.login.return_value = ("OK", [b"Logged in"])
+            mp.setattr("imaplib.IMAP4_SSL", lambda *args, **kwargs: mock_mail)
+            result = provider.create_draft(
+                input_data=sample_msg_a, force_refresh=True, qa_dir=tmp_path / "qa",
+                metadata_dir=tmp_path,
+            )
 
-            res = provider.create_draft(input_data=sample_msg_a, force_refresh=True)
-
-        assert res.status == "FAILURE"
-        assert res.draft_id is None
-        assert "verification failed" in res.error_message.lower()
+        mock_mail.append.assert_called_once()
+        if corrupt:
+            assert result.status == "FAILURE"
+            assert result.draft_id is None
+            assert result.verified_in_mailbox is False
+            assert "verification failed" in result.error_message.lower()
+        else:
+            assert result.status == "SUCCESS"
+            assert result.draft_uid == "1"
+            assert result.verified_in_mailbox is True
+            assert result.generated_thumbnail_attached
+            assert result.before_after_attached
+            assert result.youtube_mockup_attached
 
     def test_09_failed_body_verification_does_not_remove_csv_row(self, tmp_path):
         """9. Orchestrator logic blocks creators.csv removal when draft status is FAILURE."""

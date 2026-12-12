@@ -20,12 +20,15 @@ Key Guarantees:
 
 from __future__ import annotations
 
+import datetime
 import os
 import sys
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional, Set, Union
 
 from loguru import logger
+
+from modules.config import PROJECT_ROOT
 
 # Store main process PID recorded at initial module load time
 MAIN_PROCESS_PID: int = os.getpid()
@@ -54,11 +57,47 @@ def get_process_safe_log_path(base_log_path: Union[str, Path], worker_id: Option
     return base_path.parent / new_filename
 
 
+def prune_old_process_logs(log_dir: Optional[Path] = None, max_age_days: int = 3, max_files: int = 100) -> None:
+    """
+    Safely prunes old process-scoped log files to prevent unbounded disk growth.
+    Strictly protects log files of currently active OS processes.
+    """
+    target_dir = log_dir or (PROJECT_ROOT / "logs" if "PROJECT_ROOT" in globals() else Path("logs"))
+    if not target_dir.exists():
+        return
+    try:
+        import psutil
+        alive_pids = set(psutil.pids())
+    except Exception:
+        alive_pids = set()
+
+    try:
+        cutoff = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=max_age_days)).timestamp()
+        log_files = sorted(target_dir.glob("*.log"), key=lambda f: f.stat().st_mtime if f.exists() else 0, reverse=True)
+        for idx, lf in enumerate(log_files):
+            try:
+                # Never delete active PID logs
+                if "_pid" in lf.name:
+                    try:
+                        pid_str = lf.name.split("_pid")[1].split(".")[0].split("_")[0]
+                        if int(pid_str) in alive_pids:
+                            continue
+                    except Exception:
+                        pass
+                # If beyond max_files count or older than cutoff and not currently active
+                if idx >= max_files or lf.stat().st_mtime < cutoff:
+                    lf.unlink()
+            except Exception:
+                pass
+    except Exception:
+        pass
+
+
 def setup_process_safe_logger(
     log_path: Union[str, Path],
     sink_key: Optional[str] = None,
     rotation: str = "10 MB",
-    retention: str = "30 days",
+    retention: str = "7 days",
     level: str = "DEBUG",
     filter_fn: Optional[Callable[[Dict[str, Any]], bool]] = None,
     format_str: Optional[str] = None,
@@ -95,6 +134,23 @@ def setup_process_safe_logger(
     except Exception as exc:
         sys.stderr.write(f"[LOGGING_CONFIG][WARN] Failed to configure process-safe logger for {target_path}: {exc}\n")
         return None
+
+
+def configure_console_logging(enable_clean_ui: bool = True) -> None:
+    """
+    Configures console/terminal output vs file sink separation.
+    
+    When `enable_clean_ui` is True:
+    - Removes the default noisy stderr Loguru handler (sink ID 0) so low-level debug messages
+      (DOM selectors, browser polling, Playwright internals, SSIM calculations, stack traces)
+      do not flood the CMD interface.
+    - All process-safe file loggers continue recording complete forensic DEBUG telemetry without disruption.
+    """
+    if enable_clean_ui:
+        try:
+            logger.remove(0)
+        except ValueError:
+            pass  # Already removed
 
 
 def reset_registered_sinks_for_testing() -> None:

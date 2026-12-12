@@ -36,6 +36,7 @@ import math
 import os
 import re
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Union
@@ -47,6 +48,7 @@ from PIL import Image
 
 from modules.canvas_contract import is_16_9_landscape, validate_canvas_contract
 from modules.config import (
+    DEFAULT_EASYOCR_MODEL_DIR,
     DEFAULT_EXTRACTED_ASSETS_DIR,
     DEFAULT_GENERATED_THUMBNAIL_DIR,
     DEFAULT_PROMPT_PACKAGE_DIR,
@@ -86,25 +88,40 @@ setup_process_safe_logger(
     level="DEBUG",
 )
 
-# EasyOCR singleton cache
+# EasyOCR singleton cache & lock
 _EASYOCR_READER_CACHE: Optional[Any] = None
+_EASYOCR_READER_LOCK = threading.Lock()
 
 
-def get_easyocr_reader() -> Optional[Any]:
-    """Get or initialize local EasyOCR reader singleton."""
+def get_easyocr_reader(model_dir: Optional[Path] = None) -> Optional[Any]:
+    """Get or initialize local EasyOCR reader singleton thread-safely with zero network calls."""
     global _EASYOCR_READER_CACHE
     if _EASYOCR_READER_CACHE is not None:
         return _EASYOCR_READER_CACHE
 
-    try:
-        import easyocr
-        reader = easyocr.Reader(["en"], gpu=False)
-        _EASYOCR_READER_CACHE = reader
-        logger.debug("Loaded local EasyOCR reader")
-        return reader
-    except Exception as exc:
-        logger.debug("EasyOCR reader unavailable: {exc}", exc=exc)
-        return None
+    with _EASYOCR_READER_LOCK:
+        if _EASYOCR_READER_CACHE is not None:
+            return _EASYOCR_READER_CACHE
+        try:
+            import easyocr
+            effective_dir = model_dir or DEFAULT_EASYOCR_MODEL_DIR
+            if not effective_dir.exists():
+                user_easyocr = Path.home() / ".EasyOCR" / "model"
+                if user_easyocr.exists():
+                    effective_dir = user_easyocr
+
+            reader = easyocr.Reader(
+                ["en"],
+                gpu=False,
+                model_storage_directory=str(effective_dir),
+                download_enabled=False,
+            )
+            _EASYOCR_READER_CACHE = reader
+            logger.debug("Loaded local EasyOCR reader from {path}", path=effective_dir)
+            return reader
+        except Exception as exc:
+            logger.debug("EasyOCR reader unavailable: {exc}", exc=exc)
+            return None
 
 
 # ---------------------------------------------------------------------------
@@ -798,36 +815,265 @@ def evaluate_composition_and_layout(
 # 6. Hallucination Risk Assessment
 # ---------------------------------------------------------------------------
 
+QA_VEHICLE_CLASSES = {"motorcycle", "car", "truck", "bus", "bicycle", "scooter", "boat", "airplane"}
+MULTI_VEHICLE_TITLE_KEYWORDS = (
+    "collection",
+    "garage",
+    "fleet",
+    "cars",
+    "lineup",
+    "showroom",
+    "dealership",
+    "hypercar",
+    "supercar",
+    "supercars",
+    "hypercars",
+    "vehicles",
+)
+
 
 def evaluate_hallucination_risk(
     manifest: Optional[AssetManifest],
     candidate_data: Dict[str, Any],
     blueprint: Optional[RedesignBlueprint] = None,
-) -> Tuple[Literal["low", "medium", "high"], str]:
+    source_img_path: Optional[Union[Path, str]] = None,
+    source_data: Optional[Dict[str, Any]] = None,
+    video_title: str = "",
+    return_details: bool = False,
+) -> Union[Tuple[Literal["low", "medium", "high"], str], Tuple[Literal["low", "medium", "high"], str, Dict[str, Any]]]:
     """
     Detect major unsupported changes, subject substitutions, or crowd hallucinations.
+    Uses source manifest when available, falling back dynamically to source YOLO detection,
+    with context-aware vehicle baseline handling for collection/garage/fleet contexts.
     """
     yolo_dets = candidate_data.get("yolo", [])
-    person_count = sum(1 for d in yolo_dets if d["name"] == "person")
-    vehicle_count = sum(1 for d in yolo_dets if d["name"] in ["motorcycle", "car", "truck", "bus", "bicycle"])
+    person_count = sum(1 for d in yolo_dets if d.get("name") == "person")
+    vehicle_count = sum(1 for d in yolo_dets if d.get("name") in QA_VEHICLE_CLASSES)
 
-    # Source manifest baseline
-    src_person_count = len([a for a in manifest.assets if a.type == "person"]) if manifest else 1
-    src_vehicle_count = len([a for a in manifest.assets if a.type == "vehicle"]) if manifest else 1
+    # 1. Determine Source Person Baseline
+    src_person_count = 1
+    person_baseline_source = "default"
+    if manifest and manifest.assets:
+        manifest_person_count = len([a for a in manifest.assets if a.type == "person"])
+        if manifest_person_count > 0:
+            src_person_count = manifest_person_count
+            person_baseline_source = "manifest"
+    elif source_data and "yolo" in source_data:
+        src_person_count = sum(1 for d in source_data["yolo"] if d.get("name") == "person")
+        person_baseline_source = "source_data"
+    elif source_img_path and Path(source_img_path).exists():
+        try:
+            src_yolo = run_yolo_detection(Path(source_img_path))
+            src_person_count = sum(1 for d in src_yolo if d.get("name") == "person")
+            person_baseline_source = "source_yolo"
+        except Exception as exc:
+            logger.debug("Source YOLO person detection failed: {exc}", exc=exc)
+            src_person_count = 1
+            person_baseline_source = "default"
 
+    # 2. Determine Source Vehicle Baseline
+    src_vehicle_count = 1
+    vehicle_baseline_source = "default"
+    if manifest and manifest.assets:
+        manifest_vehicle_count = len([a for a in manifest.assets if a.type == "vehicle"])
+        if manifest_vehicle_count > 0:
+            src_vehicle_count = manifest_vehicle_count
+            vehicle_baseline_source = "manifest"
+        else:
+            # Manifest exists but has 0 vehicles recorded; verify against source image if available
+            if source_img_path and Path(source_img_path).exists():
+                try:
+                    src_yolo = run_yolo_detection(Path(source_img_path))
+                    detected_v = sum(1 for d in src_yolo if d.get("name") in QA_VEHICLE_CLASSES)
+                    src_vehicle_count = detected_v
+                    vehicle_baseline_source = "source_yolo"
+                except Exception as exc:
+                    logger.debug("Source YOLO vehicle detection fallback failed: {exc}", exc=exc)
+                    src_vehicle_count = 0
+                    vehicle_baseline_source = "manifest"
+            elif source_data and "yolo" in source_data:
+                src_vehicle_count = sum(1 for d in source_data["yolo"] if d.get("name") in QA_VEHICLE_CLASSES)
+                vehicle_baseline_source = "source_data"
+            else:
+                src_vehicle_count = 0
+                vehicle_baseline_source = "manifest"
+    elif source_data and "yolo" in source_data:
+        src_vehicle_count = sum(1 for d in source_data["yolo"] if d.get("name") in QA_VEHICLE_CLASSES)
+        vehicle_baseline_source = "source_data"
+    elif source_img_path and Path(source_img_path).exists():
+        try:
+            src_yolo = run_yolo_detection(Path(source_img_path))
+            src_vehicle_count = sum(1 for d in src_yolo if d.get("name") in QA_VEHICLE_CLASSES)
+            vehicle_baseline_source = "source_yolo"
+        except Exception as exc:
+            logger.debug("Source YOLO vehicle detection failed: {exc}", exc=exc)
+            src_vehicle_count = 1
+            vehicle_baseline_source = "default"
+
+    # 3. Context-Aware Title Term Check
+    bp_title = ""
+    if blueprint:
+        if hasattr(blueprint, "source") and blueprint.source and hasattr(blueprint.source, "title"):
+            bp_title = blueprint.source.title or ""
+        else:
+            bp_title = getattr(blueprint, "video_title", "") or ""
+    title_str = (video_title or bp_title or "").lower()
+    is_multi_vehicle_context = any(term in title_str for term in MULTI_VEHICLE_TITLE_KEYWORDS)
+
+    details = {
+        "source_person_count": src_person_count,
+        "generated_person_count": person_count,
+        "person_baseline_source": person_baseline_source,
+        "source_vehicle_count": src_vehicle_count,
+        "generated_vehicle_count": vehicle_count,
+        "vehicle_baseline_source": vehicle_baseline_source,
+        "is_multi_vehicle_context": is_multi_vehicle_context,
+    }
+
+    # 4. Crowd Hallucination Check
     if person_count >= (src_person_count + 4):
-        return "high", f"Potential crowd hallucination: detected {person_count} persons (source had {src_person_count})"
+        risk = "high"
+        reason = f"Potential crowd hallucination: detected {person_count} persons (source had {src_person_count})"
+        return (risk, reason, details) if return_details else (risk, reason)
 
-    if vehicle_count >= (src_vehicle_count + 2):
-        return "medium", f"Multiple extra vehicles detected ({vehicle_count} vs {src_vehicle_count} in source)"
+    # 5. Vehicle Hallucination / Multiplication Check
+    if src_vehicle_count == 0:
+        if vehicle_count >= 3:
+            risk = "medium"
+            reason = f"Multiple unsupported vehicles added ({vehicle_count} detected, none in source)"
+            return (risk, reason, details) if return_details else (risk, reason)
+    elif is_multi_vehicle_context or src_vehicle_count >= 2:
+        # Multi-vehicle / garage context: allow natural generative variation / scene framing
+        # Flag only if there's massive unexpected explosion in vehicle count
+        max_allowed = max(src_vehicle_count + 4, int(src_vehicle_count * 2.0) + 1)
+        if vehicle_count >= max_allowed:
+            risk = "medium"
+            reason = f"Extraneous vehicles detected ({vehicle_count} vs {src_vehicle_count} in source)"
+            return (risk, reason, details) if return_details else (risk, reason)
+    else:
+        # Single vehicle baseline in standard context
+        if vehicle_count >= (src_vehicle_count + 2):
+            risk = "medium"
+            reason = f"Multiple extra vehicles detected ({vehicle_count} vs {src_vehicle_count} in source)"
+            return (risk, reason, details) if return_details else (risk, reason)
 
+    # 6. Forbidden Transformations Check
     if blueprint and blueprint.forbidden_transformations:
         forbidden = [t.lower() for t in blueprint.forbidden_transformations]
         if any("different vehicle" in t or "different motorcycle" in t for t in forbidden):
             if vehicle_count > 0 and src_vehicle_count == 0:
-                return "high", "Unsupported vehicle added despite forbidden transformations"
+                risk = "high"
+                reason = "Unsupported vehicle added despite forbidden transformations"
+                return (risk, reason, details) if return_details else (risk, reason)
 
-    return "low", "No major entity hallucinations or unsupported scene substitutions detected."
+    risk = "low"
+    reason = "No major entity hallucinations or unsupported scene substitutions detected."
+    return (risk, reason, details) if return_details else (risk, reason)
+
+
+# ---------------------------------------------------------------------------
+# 6b. Visual Quality Gate Assessment (Section 15)
+# ---------------------------------------------------------------------------
+
+
+def evaluate_visual_quality_gate(
+    candidate_img_path: Union[Path, str],
+    candidate_data: Dict[str, Any],
+    source_img_path: Optional[Union[Path, str]] = None,
+    video_title: str = "",
+    manifest: Optional[AssetManifest] = None,
+) -> Tuple[QACheckDetail, float]:
+    """
+    Evaluates visual quality gate (Section 15):
+    1. Primary subject identifiable (clear hero subject or scene focal point).
+    2. Focal hierarchy and clutter control (no excessive random object scatter or edge chaos).
+    3. Mobile readiness (strong luminance contrast, stddev >= 15, mean between 20 and 240).
+    4. Text brevity discipline (if text detected via OCR, must be concise 2-4 words, no long paragraphs/subtitles).
+    5. Zero-human fidelity & crowd discipline (no unwanted human invention when source has 0 humans).
+    """
+    cand_p = Path(candidate_img_path)
+    score = 100.0
+    notes: List[str] = []
+    status: Literal["pass", "review", "fail"] = "pass"
+
+    # 1. Zero-Human & Crowd Discipline
+    src_p = Path(source_img_path) if source_img_path else None
+    if src_p and src_p.exists() and cand_p.exists():
+        try:
+            from modules.two_pass_thumbnail_engine import count_human_faces_in_image
+            src_faces, _ = count_human_faces_in_image(src_p)
+            cand_faces, _ = count_human_faces_in_image(cand_p)
+            if src_faces == 0 and cand_faces > 0:
+                score -= 40.0
+                notes.append(f"Zero-human violation: source had 0 humans, candidate contains {cand_faces} face(s)")
+                status = "fail"
+            elif src_faces > 0 and cand_faces > src_faces + 2:
+                score -= 20.0
+                notes.append(f"Excessive crowd additions ({cand_faces} detected vs {src_faces} source)")
+        except Exception:
+            pass
+
+    # 2. Text Brevity & Subtitle Clutter Check
+    ocr_dets = candidate_data.get("ocr", [])
+    if ocr_dets:
+        all_words = []
+        for det in ocr_dets:
+            all_words.extend(det.get("text", "").split())
+        word_count = len(all_words)
+        if word_count > 6:
+            score -= 15.0
+            notes.append(f"Text heavy ({word_count} words detected; target is 2-4 punchy words)")
+        elif word_count > 4:
+            score -= 5.0
+            notes.append(f"Slightly verbose text hook ({word_count} words)")
+        else:
+            notes.append(f"Concise text hook ({word_count} words)")
+    else:
+        notes.append("Clean textless or minimal designed typography")
+
+    # 3. Mobile Readiness & Contrast
+    if cand_p.exists():
+        try:
+            with Image.open(cand_p) as pil_im:
+                arr = np.array(pil_im.convert("RGB"), dtype=np.float32)
+                mean_lum = float(np.mean(arr))
+                std_dev = float(np.std(arr))
+                if std_dev < 15.0:
+                    score -= 20.0
+                    notes.append(f"Low visual contrast for mobile scale (stddev={std_dev:.1f})")
+                elif mean_lum < 15.0 or mean_lum > 245.0:
+                    score -= 20.0
+                    notes.append(f"Extreme luminance blowout/crush (mean={mean_lum:.1f})")
+                else:
+                    notes.append(f"Good mobile contrast (mean={mean_lum:.0f}, contrast_std={std_dev:.0f})")
+        except Exception:
+            pass
+
+    # 4. Focal Hierarchy / Primary Subject
+    yolo_dets = candidate_data.get("yolo", [])
+    faces = candidate_data.get("faces", [])
+    if not yolo_dets and not faces:
+        notes.append("Environmental landscape / atmospheric scene focus")
+    else:
+        notes.append("Primary visual focal point established")
+
+    score = max(0.0, min(100.0, score))
+    if score >= 75.0 and status != "fail":
+        status = "pass"
+    elif score >= 50.0 and status != "fail":
+        status = "review"
+    else:
+        status = "fail"
+
+    reason = "; ".join(notes) if notes else "Visual quality gate verified."
+    return QACheckDetail(
+        check_name="visual_quality_gate",
+        status=status,
+        score=score,
+        confidence=0.90,
+        reason=reason,
+        details={"notes": notes, "score": score},
+    ), score
 
 
 # ---------------------------------------------------------------------------
@@ -958,6 +1204,11 @@ def format_human_readable_report(report: QAReport) -> str:
         lines.append(f"   • Details: {ocr_chk.reason}")
     lines.append(f"5. COMPOSITION & LAYOUT   : {report.checks.get('composition_layout', QACheckDetail(check_name='', status='pass', reason='')).status.upper()} ({report.scores.composition_score:.0f}/100)")
     lines.append(f"6. HALLUCINATION RISK     : {report.scores.hallucination_risk.upper()}")
+    hallu_chk = report.checks.get("hallucination_risk")
+    if hallu_chk and hallu_chk.details:
+        d = hallu_chk.details
+        lines.append(f"   • Vehicles: {d.get('generated_vehicle_count', 0)} generated vs {d.get('source_vehicle_count', 0)} source (baseline: {d.get('vehicle_baseline_source', 'unknown')})")
+        lines.append(f"   • Context: multi_vehicle={d.get('is_multi_vehicle_context', False)}")
     lines.append("-" * 70)
 
     if report.warnings:
@@ -989,6 +1240,7 @@ def run_thumbnail_qa(
     source_thumbnail_path: Optional[Union[Path, str]] = None,
     prompt_package_path: Optional[Union[Path, str]] = None,
     manifest_path: Optional[Union[Path, str]] = None,
+    video_title: Optional[str] = None,
     qa_dir: Path = DEFAULT_QA_DIR,
     generate_visualization: bool = True,
 ) -> QAReport:
@@ -1001,6 +1253,7 @@ def run_thumbnail_qa(
         source_thumbnail_path: Path to original source thumbnail.
         prompt_package_path: Path to prompt package JSON.
         manifest_path: Path to Phase 2.1 extracted asset manifest.
+        video_title: Optional video title string.
         qa_dir: Destination directory for QA reports and visualizations.
         generate_visualization: Whether to render QA debug visualization.
 
@@ -1008,6 +1261,7 @@ def run_thumbnail_qa(
         Structured, machine-readable QAReport instance.
     """
     clean_vid = video_id.strip()
+    base_vid = re.sub(r"_(p1|p2|p2_ref|ref|pass1|pass2).*$", "", clean_vid)
     created_now = datetime.datetime.now(datetime.timezone.utc).isoformat()
     vid_qa_dir = qa_dir / clean_vid
     vid_qa_dir.mkdir(parents=True, exist_ok=True)
@@ -1015,8 +1269,16 @@ def run_thumbnail_qa(
     # 1. Resolve Paths
     gen_p = Path(generated_thumbnail_path or (DEFAULT_GENERATED_THUMBNAIL_DIR / f"{clean_vid}.png"))
     src_p = Path(source_thumbnail_path or (DEFAULT_THUMBNAIL_DIR / f"{clean_vid}.jpg"))
+    if not src_p.exists() and (DEFAULT_THUMBNAIL_DIR / f"{base_vid}.jpg").exists():
+        src_p = DEFAULT_THUMBNAIL_DIR / f"{base_vid}.jpg"
+
     pkg_p = Path(prompt_package_path or (DEFAULT_PROMPT_PACKAGE_DIR / f"{clean_vid}.json"))
+    if not pkg_p.exists() and (DEFAULT_PROMPT_PACKAGE_DIR / f"{base_vid}.json").exists():
+        pkg_p = DEFAULT_PROMPT_PACKAGE_DIR / f"{base_vid}.json"
+
     man_p = Path(manifest_path or (DEFAULT_EXTRACTED_ASSETS_DIR / clean_vid / "manifest.json"))
+    if not man_p.exists() and (DEFAULT_EXTRACTED_ASSETS_DIR / base_vid / "manifest.json").exists():
+        man_p = DEFAULT_EXTRACTED_ASSETS_DIR / base_vid / "manifest.json"
 
     warnings: List[str] = []
     failures: List[str] = []
@@ -1062,12 +1324,13 @@ def run_thumbnail_qa(
 
     # 3. Load Blueprint & Manifest Context
     blueprint: Optional[RedesignBlueprint] = None
-    video_title: str = ""
+    resolved_title = video_title or ""
     if pkg_p.exists():
         try:
             pkg = GeminiPromptPackage.model_validate_json(pkg_p.read_text(encoding="utf-8"))
             blueprint = pkg.blueprint
-            video_title = pkg.video_title
+            if not resolved_title and pkg.video_title:
+                resolved_title = pkg.video_title
         except Exception as exc:
             warnings.append(f"Could not parse prompt package: {exc}")
 
@@ -1098,7 +1361,7 @@ def run_thumbnail_qa(
     typo_check, typo_score = evaluate_typography_and_ocr(
         blueprint=blueprint,
         ocr_results=candidate_data.get("ocr", []),
-        video_title=video_title,
+        video_title=resolved_title,
     )
     if typo_check.status == "fail":
         failures.append(typo_check.reason)
@@ -1117,11 +1380,32 @@ def run_thumbnail_qa(
         warnings.append(comp_check.reason)
 
     # 8. Evaluate Hallucination Risk
-    hallucination_risk, hallu_reason = evaluate_hallucination_risk(manifest, candidate_data, blueprint=blueprint)
+    hallucination_risk, hallu_reason, hallu_details = evaluate_hallucination_risk(
+        manifest=manifest,
+        candidate_data=candidate_data,
+        blueprint=blueprint,
+        source_img_path=src_p,
+        video_title=resolved_title,
+        return_details=True,
+    )
+    candidate_data["hallucination_details"] = hallu_details
     if hallucination_risk == "high":
         failures.append(hallu_reason)
     elif hallucination_risk == "medium":
         warnings.append(hallu_reason)
+
+    # 8b. Evaluate Visual Quality Gate (Section 15)
+    vq_check, vq_score = evaluate_visual_quality_gate(
+        candidate_img_path=gen_p,
+        candidate_data=candidate_data,
+        source_img_path=src_p,
+        video_title=resolved_title,
+        manifest=manifest,
+    )
+    if vq_check.status == "fail":
+        failures.append(vq_check.reason)
+    elif vq_check.status == "review":
+        warnings.append(vq_check.reason)
 
     # 9. Compute Weighted Overall Score
     # Formula: Technical (15%) + Tier 1 Asset Fidelity (40%) + Identity (20%) + Typography (15%) + Composition (10%)
@@ -1160,10 +1444,21 @@ def run_thumbnail_qa(
         overall_score=overall_score,
     )
 
+    hallu_check = QACheckDetail(
+        check_name="hallucination_risk",
+        status="pass" if hallucination_risk == "low" else ("review" if hallucination_risk == "medium" else "fail"),
+        score=100.0 if hallucination_risk == "low" else (70.0 if hallucination_risk == "medium" else 40.0),
+        confidence=1.0,
+        reason=hallu_reason,
+        details=hallu_details,
+    )
+
     checks: Dict[str, QACheckDetail] = {
         "technical_validation": tech_check,
         "typography_ocr": typo_check,
         "composition_layout": comp_check,
+        "hallucination_risk": hallu_check,
+        "visual_quality_gate": vq_check,
     }
 
     # 11. Generate QA Debug Visualization

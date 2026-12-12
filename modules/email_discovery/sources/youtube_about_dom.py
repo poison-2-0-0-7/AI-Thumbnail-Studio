@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import re
 import requests
-from bs4 import BeautifulSoup
+import json
+import urllib.parse
+from typing import Any
 
 from modules.email_discovery.models import CandidateEmail, DiscoveryContext, SourceAttempt
 from modules.email_discovery.sources.base_source import BaseSourceAdapter
@@ -29,16 +31,28 @@ COMPONENT_SELECTORS = [
 ]
 
 
+def _find_keys(obj: Any, target_key: str):
+    """Recursively yields values for a target dictionary key in nested JSON structure."""
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if k == target_key:
+                yield v
+            yield from _find_keys(v, target_key)
+    elif isinstance(obj, list):
+        for item in obj:
+            yield from _find_keys(item, target_key)
+
+
 class YouTubeAboutDOMSource(BaseSourceAdapter):
-    """Inspects publicly rendered DOM text and web components of YouTube channel About page."""
+    """Inspects publicly rendered DOM text, web components, and ytInitialData of YouTube channel About page."""
 
     source_type = SourceType.YOUTUBE_ABOUT_DOM
 
     def _execute_discovery(self, context: DiscoveryContext) -> SourceAttempt:
-        text_snippets: list[tuple[str, str]] = []
+        text_snippets: list[tuple[str, str, float]] = []
 
         if context.channel_description:
-            text_snippets.append(("context.channel_description", context.channel_description))
+            text_snippets.append(("context.channel_description", context.channel_description, 0.90))
 
         channel_url = context.channel_url
         if not channel_url and context.channel_id:
@@ -51,29 +65,83 @@ class YouTubeAboutDOMSource(BaseSourceAdapter):
             try:
                 resp = sess.get(
                     target_url,
-                    headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"},
+                    headers={
+                        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+                        "Accept-Language": "en-US,en;q=0.9",
+                    },
                     timeout=self.timeout_seconds,
                 )
                 if resp.status_code == 200:
                     html_content = resp.text
 
-                    # Parse web components specifically first to preserve tag-level evidence
+                    # 1. Parse ytInitialData JSON view models
+                    m = re.search(r'var ytInitialData = ({.*?});</script>', html_content, re.DOTALL)
+                    if not m:
+                        m = re.search(r'ytInitialData\s*=\s*({.+?});', html_content, re.DOTALL)
+                    if m:
+                        try:
+                            data = json.loads(m.group(1))
+
+                            # channelExternalLinkViewModel (e.g. Gmail -> email address)
+                            for lvm in _find_keys(data, "channelExternalLinkViewModel"):
+                                title_obj = lvm.get("title", {})
+                                title = (title_obj.get("content", "") if isinstance(title_obj, dict) else str(title_obj)) or ""
+                                link_obj = lvm.get("link", {})
+                                link_content = (link_obj.get("content", "") if isinstance(link_obj, dict) else str(link_obj)) or ""
+
+                                if link_content:
+                                    text_snippets.append((f"channelExternalLinkViewModel ({title})", link_content, 0.95))
+
+                                runs = link_obj.get("commandRuns", []) if isinstance(link_obj, dict) else []
+                                if runs and isinstance(runs, list):
+                                    on_tap_url = runs[0].get("onTap", {}).get("urlEndpoint", {}).get("url", "")
+                                    if on_tap_url:
+                                        parsed_tap = urllib.parse.urlparse(on_tap_url)
+                                        qs = urllib.parse.parse_qs(parsed_tap.query)
+                                        if "q" in qs:
+                                            for q_val in qs["q"]:
+                                                text_snippets.append((f"channelExternalLinkViewModel redirect ({title})", urllib.parse.unquote(q_val), 0.95))
+
+                            # aboutChannelViewModel
+                            for avm in _find_keys(data, "aboutChannelViewModel"):
+                                desc = avm.get("description", "")
+                                if isinstance(desc, dict):
+                                    desc = desc.get("content", "")
+                                if desc and isinstance(desc, str):
+                                    text_snippets.append(("aboutChannelViewModel.description", desc, 0.90))
+
+                            # channelAboutFullMetadataRenderer
+                            for fam in _find_keys(data, "channelAboutFullMetadataRenderer"):
+                                desc_obj = fam.get("description", {})
+                                desc_text = desc_obj.get("simpleText", "") if isinstance(desc_obj, dict) else str(desc_obj)
+                                if desc_text:
+                                    text_snippets.append(("channelAboutFullMetadataRenderer.description", desc_text, 0.90))
+
+                        except Exception:
+                            pass
+
+                    # 2. Parse web components specifically first to preserve tag-level evidence
                     for tag_name, pattern in COMPONENT_SELECTORS:
                         matches = re.findall(pattern, html_content, re.DOTALL | re.IGNORECASE)
                         for snippet in matches:
-                            text_snippets.append((tag_name, snippet))
+                            text_snippets.append((tag_name, snippet, 0.90))
 
-                    # Fallback to general DOM body text
-                    text_snippets.append(("document.body", html_content))
+                    # 3. Parse unquoted redirect query parameters
+                    for match in re.finditer(r'q=([A-Za-z0-9._%+-]+(?:%40|@)[A-Za-z0-9.-]+\.[A-Za-z]{2,})', html_content):
+                        unquoted = urllib.parse.unquote(match.group(1)).strip()
+                        text_snippets.append(("url_redirect_query", unquoted, 0.95))
+
+                    # 4. Fallback to general DOM body text
+                    text_snippets.append(("document.body", html_content, 0.90))
             except Exception:
                 pass
 
         candidates: list[CandidateEmail] = []
         seen_emails: set[str] = set()
 
-        for element_name, raw_text in text_snippets:
-            if element_name == "mailto href":
-                raw_extracted = [raw_text]
+        for element_name, raw_text, base_conf in text_snippets:
+            if element_name == "mailto href" or "redirect" in element_name or "channelExternalLinkViewModel" in element_name:
+                raw_extracted = [raw_text] if "@" in raw_text else extract_candidate_emails(raw_text)
             else:
                 raw_extracted = extract_candidate_emails(raw_text)
 
@@ -92,7 +160,7 @@ class YouTubeAboutDOMSource(BaseSourceAdapter):
                                 source_type=self.source_type,
                                 source_url=target_url or context.channel_url,
                                 evidence_type=EvidenceType.PUBLIC_RENDERED_TEXT,
-                                confidence=0.90,
+                                confidence=base_conf,
                                 creator_match_reason=match_reason,
                                 raw_snippet=f"Rendered DOM [{element_name}]: {email_str}",
                             )
