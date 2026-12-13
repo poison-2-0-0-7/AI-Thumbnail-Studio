@@ -3925,7 +3925,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
         <!-- ================= STEP 1: EXECUTION MODE ================= -->
         <div id="modal-step-1-container" class="modal-step-content">
           <div style="font-size: 13px; color: var(--text-muted); line-height: 1.5; margin-bottom: 16px;">
-            Select an execution mode. Use the arrow keys to move and Enter to select.
+            Use the arrow keys to choose a mode. Press Enter to select it, then Enter again to continue.
           </div>
           <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 20px;">
             <!-- Mode Option 1: VISIBLE_DESKTOP -->
@@ -4682,15 +4682,17 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       if (event.key === 'Enter' && modal.contains(event.target) && event.target.matches('[data-wizard-choice]')) {
         event.preventDefault();
         const choice = event.target;
-        const step = _modalCurrentStep;
-        const selected = step === 1
-          ? selectModalMode(choice.dataset.mode)
-          : selectModalTitanSender(choice.dataset.sender);
-        Promise.resolve(selected).then(() => {
-          if (!modal.classList.contains('active') || step !== _modalCurrentStep) return;
+        if (_modalCurrentStep === 1) {
+          selectModalMode(choice.dataset.mode);
+          const next = document.getElementById('btn-modal-step1-continue');
+          if (!next.disabled && _modalSelectedMode === choice.dataset.mode) next.focus();
+          return;
+        }
+        Promise.resolve(selectModalTitanSender(choice.dataset.sender)).then(() => {
+          if (!modal.classList.contains('active') || _modalCurrentStep !== 2) return;
           const focused = document.activeElement;
-          if (focused !== choice && (!choice.dataset.sender || focused?.dataset.sender !== choice.dataset.sender)) return;
-          const next = document.getElementById(`btn-modal-step${step}-continue`);
+          if (focused !== choice && focused?.dataset.sender !== choice.dataset.sender) return;
+          const next = document.getElementById('btn-modal-step2-continue');
           if (!next.disabled) next.focus();
         });
         return;
