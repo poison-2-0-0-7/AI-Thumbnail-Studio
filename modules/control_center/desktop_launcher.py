@@ -1062,6 +1062,9 @@ class LauncherLifecycleSupervisor:
                 startupinfo.wShowWindow = 0
 
             env = os.environ.copy()
+            # A real desktop server must use the live runtime paths even when
+            # the launcher is invoked by a test or diagnostic process.
+            env.pop("PYTEST_CURRENT_TEST", None)
             existing_pp = env.get("PYTHONPATH", "")
             proj_str = str(PROJECT_ROOT)
             if proj_str not in existing_pp.split(os.pathsep):

@@ -3002,6 +3002,14 @@ class PipelineManager:
                     channel_n = getattr(result, "creator_name", None) or getattr(result, "channel_name", None) or candidate.get("channel_name") or f"Creator {vid[:6]}"
                     v_title = getattr(result, "video_title", None) or candidate.get("video_title") or candidate.get("title") or f"Video {vid}"
                     ident_fields = self._extract_candidate_identity_fields(candidate)
+                    selected = next(
+                        (item for item in self._all_selected_candidates if str(item.get("video_id", "")).strip() == vid),
+                        {},
+                    )
+                    # The persisted email research job can have fewer identity fields than the selection.
+                    for key, value in self._extract_candidate_identity_fields(selected).items():
+                        if not ident_fields[key] and value:
+                            ident_fields[key] = value
                     self._video_jobs[vid] = {
                         "index": idx,
                         "video_id": vid,

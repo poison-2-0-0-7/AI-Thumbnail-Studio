@@ -1945,6 +1945,8 @@ class EmailScraperManager:
                     "GOOGLE ACCOUNTS AVAILABLE",
                     "ACCOUNT POOL",
                     "LOGIN REQUIRED",
+                    "CHALLENGE_REQUIRED",
+                    "RECAPTCHA",
                 ]
             )
             is_timeout = (
