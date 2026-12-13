@@ -166,11 +166,7 @@ class Module0BIntakeBridge:
             self.state_path = Path(state_path)
 
         self.dedup = dedup_engine or CandidateDeduplicationEngine(csv_path=self.csv_path)
-        if email_finder is not None:
-            self.email_finder = email_finder
-        else:
-            from modules.email_discovery.module0b_adapter import ProductionEmailDiscoveryBridge
-            self.email_finder = ProductionEmailDiscoveryBridge()
+        self.email_finder = email_finder
 
         if auto_email_discovery is not None:
             self.auto_email_discovery = auto_email_discovery
@@ -728,6 +724,10 @@ class Module0BIntakeBridge:
 
                 # 2. Execute Email Discovery Engine
                 logger.info(f"[MODULE_0B][EMAIL] Discovering email for 0B candidate {cand.channel_name} ({cand.video_id})...")
+                if self.email_finder is None:
+                    from modules.email_discovery.module0b_adapter import ProductionEmailDiscoveryBridge
+
+                    self.email_finder = ProductionEmailDiscoveryBridge()
                 contact = self.email_finder.find_public_email(cand)
 
                 if not contact or not contact.email or not is_valid_creator_email(contact.email):

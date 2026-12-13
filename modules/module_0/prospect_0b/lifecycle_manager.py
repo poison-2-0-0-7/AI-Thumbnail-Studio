@@ -861,9 +861,9 @@ def check_module0b_authoritative_health(
     checks["2_process_alive"] = bool(proc_alive or live_chrome_pids or hb_pid_alive)
 
     # Desktop detection
-    from modules.window_management import get_control_center_hwnd_and_desktop
-    cc_hwnd, cc_desk = get_control_center_hwnd_and_desktop()
     if target_desktop is None:
+        from modules.window_management import get_control_center_hwnd_and_desktop
+        _, cc_desk = get_control_center_hwnd_and_desktop()
         target_desktop = cc_desk or 1
 
     known_pids: Set[int] = set(live_chrome_pids)
@@ -1908,14 +1908,22 @@ class Module0BLifecycleManager:
                 log_path = log_dir / "launcher.log"
                 log_file = open(log_path, "w", encoding="utf-8", buffering=1)
 
-                from modules.window_management import get_control_center_hwnd_and_desktop
-                _, cc_desk = get_control_center_hwnd_and_desktop()
+                from modules.module_0.prospect_0b.diagnostic_logger import get_diagnostic_logger
+                diag_logger = get_diagnostic_logger()
 
                 py_exec = sys.executable
                 py_bin = Path(py_exec)
                 if py_bin.name.lower() == "pythonw.exe" and (py_bin.parent / "python.exe").exists():
                     py_exec = str(py_bin.parent / "python.exe")
-                eff_desk = target_desktop or cc_desk or 1
+                launch_diag = diag_logger.log_launch_request(
+                    session_id=session_id,
+                    parent_pid=os.getpid(),
+                    resolved_python_exe=py_exec,
+                    working_dir=PROJECT_ROOT,
+                    headless=headless,
+                    fresh=fresh_session,
+                )
+                eff_desk = target_desktop or launch_diag.control_center_desktop.get("desktop_number") or 1
                 cmd = [
                     py_exec,
                     "-m",
@@ -1955,17 +1963,6 @@ class Module0BLifecycleManager:
                 )
                 log_file.write(header)
                 log_file.flush()
-
-                from modules.module_0.prospect_0b.diagnostic_logger import get_diagnostic_logger
-                diag_logger = get_diagnostic_logger()
-                diag_logger.log_launch_request(
-                    session_id=session_id,
-                    parent_pid=os.getpid(),
-                    resolved_python_exe=py_exec,
-                    working_dir=PROJECT_ROOT,
-                    headless=headless,
-                    fresh=fresh_session,
-                )
 
                 # Process group flags & console suppression
                 creationflags = 0
@@ -2045,6 +2042,7 @@ class Module0BLifecycleManager:
                 self._monitor_thread = threading.Thread(
                     target=self._background_monitor_loop,
                     args=(proc, log_file, headless, timeout),
+                    kwargs={"target_desktop": eff_desk},
                     daemon=True,
                     name="TAI-Module0B-LifecycleMonitor",
                 )
@@ -2073,6 +2071,7 @@ class Module0BLifecycleManager:
         log_file: Any,
         headless: bool = False,
         timeout: float = 30.0,
+        target_desktop: Optional[int] = None,
     ) -> None:
         """
         Background monitor thread:
@@ -2084,6 +2083,7 @@ class Module0BLifecycleManager:
         """
         try:
             from modules.window_management import get_control_center_hwnd_and_desktop
+            cc_desk = target_desktop or get_control_center_hwnd_and_desktop()[1]
             hwnd = None
             win_info: Dict[str, Any] = {}
             detect_start = time.time()
@@ -2139,7 +2139,6 @@ class Module0BLifecycleManager:
                             )
                             return
 
-                    _, cc_desk = get_control_center_hwnd_and_desktop()
                     discovered = self._find_window(self.profile_dir, target_desktop=cc_desk)
                     if discovered and discovered.get("hwnd"):
                         hwnd = discovered["hwnd"]

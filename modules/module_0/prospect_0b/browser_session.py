@@ -179,7 +179,7 @@ def launch_module0b_prospecting_session(
     ) -> None:
         try:
             from modules.module_0.prospect_0b.lifecycle_manager import find_chrome_pids_for_profile
-            browser_pids = find_chrome_pids_for_profile(profile_dir) if browser_launched else []
+            browser_pids = find_chrome_pids_for_profile(profile_dir) if browser_launched and youtube_ready else []
             t_title = ""
             t_url = ""
             if target_page:
