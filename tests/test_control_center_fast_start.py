@@ -58,3 +58,38 @@ def test_launcher_probe_and_start_center_do_not_wait_for_accounts(monkeypatch):
         release.set()
         if app.httpd:
             app.stop()
+
+
+def test_titan_sender_options_are_available_during_router_startup(monkeypatch):
+    from types import SimpleNamespace
+
+    from modules.titan_account_manager import TitanAccount, TitanAccountStatus
+
+    accounts = [
+        TitanAccount(
+            id=email, email=email, display_name=label, status=TitanAccountStatus.READY,
+            auth_reference="private-vault-reference",
+        )
+        for email, label in (("first@example.com", "First"), ("second@example.com", "Second"))
+    ]
+    manager = SimpleNamespace(
+        list_accounts=lambda: accounts,
+        get_selected_sender_account=lambda: accounts[0],
+    )
+    monkeypatch.setattr("modules.titan_account_manager.get_titan_account_manager", lambda: manager)
+    monkeypatch.setattr(server, "get_shared_api_router", lambda: pytest.fail("Titan options must skip the pipeline router"))
+    monkeypatch.setattr(server.ControlCenterServer, "_start_background_services", lambda self: None)
+
+    app = server.ControlCenterServer(port=0)
+    try:
+        assert app.start()
+        url = f"http://127.0.0.1:{app.httpd.server_port}/api/titan/senders"
+        with urllib.request.urlopen(url, timeout=2) as response:
+            payload = json.load(response)
+        assert [account["email"] for account in payload["accounts"]] == [account.email for account in accounts]
+        assert payload["selected_sender"] == accounts[0].email
+        assert all(account["is_usable"] for account in payload["accounts"])
+        assert "private-vault-reference" not in json.dumps(payload)
+    finally:
+        if app.httpd:
+            app.stop()

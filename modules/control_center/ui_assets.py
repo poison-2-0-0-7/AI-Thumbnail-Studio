@@ -6822,7 +6822,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
         document.getElementById('settings-titan-sender-select')
       ];
       try {
-        const data = await fetchJSON('/api/titan/accounts');
+        const data = await fetchJSON('/api/titan/senders');
         if (!Array.isArray(data?.accounts)) {
           _titanSenderLoadState = 'error';
           selects.forEach(sel => {

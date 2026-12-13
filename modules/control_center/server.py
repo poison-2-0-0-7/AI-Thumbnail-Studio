@@ -138,7 +138,7 @@ def read_branding_logo() -> Tuple[int, str, bytes]:
 
 
 def _read_first_screen_data(path: str) -> Optional[Tuple[int, str, bytes]]:
-    # Both routes are public local GETs. The HTTP handler still enforces Origin and response headers.
+    # These local GETs can respond before the pipeline router finishes initializing.
     if path in _BRANDING_PATHS:
         return read_branding_logo()
     if path in _READINESS_PATHS:
@@ -146,6 +146,24 @@ def _read_first_screen_data(path: str) -> Optional[Tuple[int, str, bytes]]:
 
         manager = get_readiness_manager(server_instance_id=SERVER_INSTANCE_ID)
         return 200, "application/json", json.dumps(manager.get_readiness_summary(), default=str).encode("utf-8")
+    if path == "/api/titan/senders":
+        from modules.titan_account_manager import get_titan_account_manager
+
+        manager = get_titan_account_manager()
+        selected = manager.get_selected_sender_account()
+        accounts = [
+            {
+                "email": account.email,
+                "display_name": account.display_name,
+                "status": account.status.value,
+                "enabled": account.enabled,
+                "is_usable": account.is_usable,
+                "last_verification_result": account.metadata.get("last_verification_result") or account.metadata.get("last_error"),
+            }
+            for account in manager.list_accounts()
+        ]
+        payload = {"accounts": accounts, "selected_sender": selected.email if selected else None}
+        return 200, "application/json", json.dumps(payload).encode("utf-8")
     return None
 
 
