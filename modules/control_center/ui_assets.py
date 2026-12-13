@@ -4431,7 +4431,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
         clearTimeout(timer);
         if (timedOut) {
           console.warn("[POST_JSON TIMEOUT]", url);
-          return { success: false, verified: false, error: `Request timed out after ${Math.round(timeoutMs / 1000)}s. Please check connection and retry.` };
+          return { success: false, verified: false, timed_out: true, error: `Request timed out after ${Math.round(timeoutMs / 1000)}s. Please check connection and retry.` };
         }
         if (err.name === 'AbortError') {
           console.warn("[POST_JSON ABORTED]", url);
@@ -5308,9 +5308,21 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
 
       _startNewRunInFlight = true;
       const confirmBtn = document.getElementById('btn-confirm-new-run');
-      if (confirmBtn) setButtonLoading(confirmBtn, true, 'Starting...');
+      if (confirmBtn) setButtonLoading(confirmBtn, true, 'Preparing TAI…');
 
       try {
+        // Wait for startup before posting a request that creates a run.
+        const startupDeadline = performance.now() + 90000;
+        while (true) {
+          const startup = await fetchJSON('/api/launcher/pipeline-ready', 3000);
+          if (startup?.ready) break;
+          if (performance.now() >= startupDeadline) {
+            throw new Error('TAI is still initializing. No launch request was sent.');
+          }
+          await new Promise(resolve => setTimeout(resolve, 500));
+        }
+        if (confirmBtn) confirmBtn.textContent = 'Starting…';
+
         // Re-run final preflight check (fail-closed) respecting configured min_healthy_gemini
         const ready = await fetchJSON('/api/readiness');
         const reqHealthy = ready ? (ready.min_healthy_gemini ?? ready.total_configured_gemini ?? 4) : 4;
@@ -5329,7 +5341,11 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
         }
 
         const startPayload = { mode: _modalSelectedMode, titan_sender: _modalSelectedSender };
-        const res = await postJSON('/api/pipeline/start-new-run', startPayload);
+        const res = await postJSON('/api/pipeline/start-new-run', startPayload, 60000);
+        if (res?.timed_out) {
+          await syncGlobalStatus();
+          throw new Error('TAI has not confirmed the launch. Check the current run status before trying again.');
+        }
 
         if (confirmBtn) setButtonLoading(confirmBtn, false);
 
@@ -5358,10 +5374,9 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
           const startSenderElem = document.getElementById('start-run-titan-sender');
           if (startSenderElem) startSenderElem.textContent = currentTitanSender;
 
-          await syncGlobalStatus();
           switchTab('creators');
-          await loadCreators();
           await startProspecting();
+          await syncGlobalStatus();
         } else {
           const failMsg = res ? (res.error || res.message) : 'Readiness check failed';
           const alertElem = document.getElementById('new-run-selection-alert');

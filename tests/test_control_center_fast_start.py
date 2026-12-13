@@ -22,6 +22,7 @@ def test_launcher_probe_and_start_center_do_not_wait_for_accounts(monkeypatch):
         pytest.fail("First paint must be served without initializing the API router")
 
     monkeypatch.setattr(app, "_start_background_services", hold_background_startup)
+    monkeypatch.setattr(server, "_GLOBAL_ROUTER", None)
     monkeypatch.setattr(server, "get_shared_api_router", reject_router_initialization)
     monkeypatch.setattr(server, "read_branding_logo", lambda: (200, "image/png", bytes.fromhex("89504e470d0a1a0a")))
     snapshot = {"overall": "CHECKING", "eligible_gemini_count": 0}
@@ -35,6 +36,13 @@ def test_launcher_probe_and_start_center_do_not_wait_for_accounts(monkeypatch):
         with urllib.request.urlopen(base_url + "/api/launcher/ready", timeout=2) as response:
             identity = json.load(response)
         assert identity == {"server_instance_id": server.SERVER_INSTANCE_ID, "server_pid": server.SERVER_PID}
+
+        pipeline_ready_url = base_url + "/api/launcher/pipeline-ready"
+        with urllib.request.urlopen(pipeline_ready_url, timeout=2) as response:
+            assert json.load(response) == {"ready": False}
+        monkeypatch.setattr(server, "_GLOBAL_ROUTER", object())
+        with urllib.request.urlopen(pipeline_ready_url, timeout=2) as response:
+            assert json.load(response) == {"ready": True}
 
         with urllib.request.urlopen(base_url, timeout=2) as response:
             html = response.read()

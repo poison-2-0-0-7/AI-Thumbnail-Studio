@@ -171,6 +171,8 @@ def read_branding_logo() -> Tuple[int, str, bytes]:
 
 def _read_first_screen_data(path: str) -> Optional[Tuple[int, str, bytes]]:
     # These local GETs can respond before the pipeline router finishes initializing.
+    if path == "/api/launcher/pipeline-ready":
+        return 200, "application/json", json.dumps({"ready": _GLOBAL_ROUTER is not None}).encode("utf-8")
     if path in _BRANDING_PATHS:
         return read_branding_logo()
     if path in _READINESS_PATHS:
@@ -565,6 +567,12 @@ class ControlCenterServer:
             ServiceHealthChecker.trigger_background_check()
         except Exception as s_err:
             logger.debug(f"[CONTROL_CENTER] Service health background check note: {s_err}")
+
+        if not self._stop_event.is_set():
+            try:
+                get_shared_api_router()
+            except Exception:
+                logger.exception("[CONTROL_CENTER] Pipeline startup failed")
 
     def stop(self) -> None:
         """Shut down HTTP server cleanly."""
