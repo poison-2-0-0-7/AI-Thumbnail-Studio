@@ -472,7 +472,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
     /* Responsive KPI Grids */
     .email-kpi-grid {
       display: grid;
-      grid-template-columns: repeat(8, minmax(0, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
       gap: 10px;
       margin-bottom: 20px;
       width: 100%;
@@ -2219,31 +2219,35 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
           <div class="email-kpi-grid">
             <div style="background: var(--bg-card); padding: 14px; border-radius: 6px; border: 1px solid var(--border-subtle);">
               <div style="color: var(--text-dim); font-size: 11px; text-transform: uppercase; font-weight: 600;">TOTAL</div>
-              <div style="font-size: 24px; font-weight: 700; color: var(--text-main); font-family: monospace;" id="dash-email-total">0</div>
+              <div style="font-size: 24px; font-weight: 700; color: var(--text-main); font-family: monospace;" id="dash-email-total">—</div>
             </div>
             <div style="background: var(--bg-card); padding: 14px; border-radius: 6px; border: 1px solid var(--border-subtle);">
               <div style="color: var(--text-dim); font-size: 11px; text-transform: uppercase; font-weight: 600;">PENDING</div>
-              <div style="font-size: 24px; font-weight: 700; color: var(--text-muted); font-family: monospace;" id="dash-email-pending">0</div>
+              <div style="font-size: 24px; font-weight: 700; color: var(--text-muted); font-family: monospace;" id="dash-email-pending">—</div>
             </div>
             <div style="background: var(--bg-card); padding: 14px; border-radius: 6px; border: 1px solid var(--border-subtle);">
               <div style="color: var(--text-dim); font-size: 11px; text-transform: uppercase; font-weight: 600;">SEARCHING</div>
-              <div style="font-size: 24px; font-weight: 700; color: var(--accent-blue); font-family: monospace;" id="dash-email-searching">0</div>
+              <div style="font-size: 24px; font-weight: 700; color: var(--accent-blue); font-family: monospace;" id="dash-email-searching">—</div>
             </div>
             <div style="background: var(--bg-card); padding: 14px; border-radius: 6px; border: 1px solid var(--border-subtle);">
               <div style="color: var(--text-dim); font-size: 11px; text-transform: uppercase; font-weight: 600;">FOUND</div>
-              <div style="font-size: 24px; font-weight: 700; color: var(--accent-emerald); font-family: monospace;" id="dash-email-found">0</div>
+              <div style="font-size: 24px; font-weight: 700; color: var(--accent-emerald); font-family: monospace;" id="dash-email-found">—</div>
             </div>
             <div style="background: var(--bg-card); padding: 14px; border-radius: 6px; border: 1px solid var(--border-subtle);">
               <div style="color: var(--text-dim); font-size: 11px; text-transform: uppercase; font-weight: 600;">NOT FOUND</div>
-              <div style="font-size: 24px; font-weight: 700; color: var(--text-dim); font-family: monospace;" id="dash-email-not-found">0</div>
+              <div style="font-size: 24px; font-weight: 700; color: var(--text-dim); font-family: monospace;" id="dash-email-not-found">—</div>
             </div>
             <div style="background: var(--bg-card); padding: 14px; border-radius: 6px; border: 1px solid var(--border-subtle);">
               <div style="color: var(--text-dim); font-size: 11px; text-transform: uppercase; font-weight: 600;">SEARCH TIMEOUT</div>
-              <div style="font-size: 24px; font-weight: 700; color: var(--accent-amber); font-family: monospace;" id="dash-email-timeout">0</div>
+              <div style="font-size: 24px; font-weight: 700; color: var(--accent-amber); font-family: monospace;" id="dash-email-timeout">—</div>
             </div>
             <div style="background: var(--bg-card); padding: 14px; border-radius: 6px; border: 1px solid var(--border-subtle);">
               <div style="color: var(--text-dim); font-size: 11px; text-transform: uppercase; font-weight: 600;">SEARCH FAILED</div>
-              <div style="font-size: 24px; font-weight: 700; color: var(--accent-red); font-family: monospace;" id="dash-email-failed">0</div>
+              <div style="font-size: 24px; font-weight: 700; color: var(--accent-red); font-family: monospace;" id="dash-email-failed">—</div>
+            </div>
+            <div style="background: var(--bg-card); padding: 14px; border-radius: 6px; border: 1px solid var(--border-subtle);">
+              <div style="font-size: 11px; text-transform: uppercase; font-weight: 600; color: var(--text-muted);">Auth Required</div>
+              <div id="dash-email-auth-required" style="font-size: 24px; font-weight: 700; color: var(--accent-amber); font-family: monospace;">—</div>
             </div>
             <div style="background: var(--bg-card); padding: 14px; border-radius: 6px; border: 1px solid rgba(16, 185, 129, 0.3);">
               <div style="color: var(--accent-emerald); font-size: 11px; text-transform: uppercase; font-weight: 600;">SUCCESS RATE</div>
@@ -2404,27 +2408,27 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
           <div class="generation-kpi-grid">
             <div style="background: var(--bg-card); padding: 12px; border-radius: 6px; border: 1px solid var(--border-subtle);">
               <div style="color: var(--text-dim); font-size: 11px; text-transform: uppercase; font-weight: 600;">ACTIVE WORKERS</div>
-              <div style="font-size: 20px; font-weight: 700; color: var(--accent-blue); font-family: monospace;" id="gen-active-workers-count">0 / 4</div>
+              <div style="font-size: 20px; font-weight: 700; color: var(--accent-blue); font-family: monospace;" id="gen-active-workers-count">—</div>
             </div>
             <div style="background: var(--bg-card); padding: 12px; border-radius: 6px; border: 1px solid var(--border-subtle);">
               <div style="color: var(--text-dim); font-size: 11px; text-transform: uppercase; font-weight: 600;">GENERATING</div>
-              <div style="font-size: 20px; font-weight: 700; color: var(--accent-blue); font-family: monospace;" id="gen-generating-count">0</div>
+              <div style="font-size: 20px; font-weight: 700; color: var(--accent-blue); font-family: monospace;" id="gen-generating-count">—</div>
             </div>
             <div style="background: var(--bg-card); padding: 12px; border-radius: 6px; border: 1px solid var(--border-subtle);">
               <div style="color: var(--text-dim); font-size: 11px; text-transform: uppercase; font-weight: 600;">WAITING QUEUE</div>
-              <div style="font-size: 20px; font-weight: 700; color: var(--text-muted); font-family: monospace;" id="gen-waiting-count">0</div>
+              <div style="font-size: 20px; font-weight: 700; color: var(--text-muted); font-family: monospace;" id="gen-waiting-count">—</div>
             </div>
             <div style="background: var(--bg-card); padding: 12px; border-radius: 6px; border: 1px solid var(--border-subtle);">
               <div style="color: var(--text-dim); font-size: 11px; text-transform: uppercase; font-weight: 600;">SUCCESSFUL</div>
-              <div style="font-size: 20px; font-weight: 700; color: var(--accent-emerald); font-family: monospace;" id="gen-completed-count">0</div>
+              <div style="font-size: 20px; font-weight: 700; color: var(--accent-emerald); font-family: monospace;" id="gen-completed-count">—</div>
             </div>
             <div style="background: var(--bg-card); padding: 12px; border-radius: 6px; border: 1px solid rgba(245, 158, 11, 0.3);">
               <div style="color: var(--accent-amber); font-size: 11px; text-transform: uppercase; font-weight: 600;">REVIEW REQUIRED</div>
-              <div style="font-size: 20px; font-weight: 700; color: var(--accent-amber); font-family: monospace;" id="gen-review-count">0</div>
+              <div style="font-size: 20px; font-weight: 700; color: var(--accent-amber); font-family: monospace;" id="gen-review-count">—</div>
             </div>
             <div style="background: var(--bg-card); padding: 12px; border-radius: 6px; border: 1px solid var(--border-subtle);">
               <div style="color: var(--text-dim); font-size: 11px; text-transform: uppercase; font-weight: 600;">FAILED / REFUSED</div>
-              <div style="font-size: 20px; font-weight: 700; color: var(--accent-red); font-family: monospace;" id="gen-failed-count">0</div>
+              <div style="font-size: 20px; font-weight: 700; color: var(--accent-red); font-family: monospace;" id="gen-failed-count">—</div>
             </div>
           </div>
         </div>
@@ -2767,39 +2771,39 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
           <div class="outreach-kpi-grid">
             <div style="background: var(--bg-card); padding: 12px; border-radius: 6px; border: 1px solid var(--border-subtle);">
               <div style="color: var(--text-dim); font-size: 11px; text-transform: uppercase; font-weight: 600;">TOTAL VIDEOS</div>
-              <div style="font-size: 20px; font-weight: 700; color: var(--text-main); font-family: monospace;" id="outreach-total-count">0</div>
+              <div style="font-size: 20px; font-weight: 700; color: var(--text-main); font-family: monospace;" id="outreach-total-count">—</div>
             </div>
             <div style="background: var(--bg-card); padding: 12px; border-radius: 6px; border: 1px solid var(--border-subtle);">
               <div style="color: var(--text-dim); font-size: 11px; text-transform: uppercase; font-weight: 600;">CONCURRENCY</div>
-              <div style="font-size: 16px; font-weight: 700; color: var(--accent-blue); font-family: monospace;" id="outreach-concurrency-label">0 / 4 active</div>
+              <div style="font-size: 16px; font-weight: 700; color: var(--accent-blue); font-family: monospace;" id="outreach-concurrency-label">—</div>
             </div>
             <div style="background: var(--bg-card); padding: 12px; border-radius: 6px; border: 1px solid var(--border-subtle);">
               <div style="color: var(--text-dim); font-size: 11px; text-transform: uppercase; font-weight: 600;">RUNNING</div>
-              <div style="font-size: 20px; font-weight: 700; color: var(--accent-blue); font-family: monospace;" id="outreach-processing-count">0</div>
+              <div style="font-size: 20px; font-weight: 700; color: var(--accent-blue); font-family: monospace;" id="outreach-processing-count">—</div>
             </div>
             <div style="background: var(--bg-card); padding: 12px; border-radius: 6px; border: 1px solid var(--border-subtle);">
               <div style="color: var(--text-dim); font-size: 11px; text-transform: uppercase; font-weight: 600;">DRAFTS CREATED</div>
-              <div style="font-size: 20px; font-weight: 700; color: var(--accent-emerald); font-family: monospace;" id="outreach-completed-count">0</div>
+              <div style="font-size: 20px; font-weight: 700; color: var(--accent-emerald); font-family: monospace;" id="outreach-completed-count">—</div>
             </div>
             <div style="background: var(--bg-card); padding: 12px; border-radius: 6px; border: 1px solid rgba(245, 158, 11, 0.3);">
               <div style="color: var(--accent-amber); font-size: 11px; text-transform: uppercase; font-weight: 600;">AUTH REQUIRED</div>
-              <div style="font-size: 20px; font-weight: 700; color: var(--accent-amber); font-family: monospace;" id="outreach-rec-auth-count">0</div>
+              <div style="font-size: 20px; font-weight: 700; color: var(--accent-amber); font-family: monospace;" id="outreach-rec-auth-count">—</div>
             </div>
             <div style="background: var(--bg-card); padding: 12px; border-radius: 6px; border: 1px solid rgba(245, 158, 11, 0.3);">
               <div style="color: var(--accent-amber); font-size: 11px; text-transform: uppercase; font-weight: 600;">REVIEW REQUIRED</div>
-              <div style="font-size: 20px; font-weight: 700; color: var(--accent-amber); font-family: monospace;" id="outreach-rev-req-count">0</div>
+              <div style="font-size: 20px; font-weight: 700; color: var(--accent-amber); font-family: monospace;" id="outreach-rev-req-count">—</div>
             </div>
             <div style="background: var(--bg-card); padding: 12px; border-radius: 6px; border: 1px solid var(--border-subtle);">
               <div style="color: var(--text-dim); font-size: 11px; text-transform: uppercase; font-weight: 600;">DRAFT FAILURES</div>
-              <div style="font-size: 20px; font-weight: 700; color: var(--accent-red); font-family: monospace;" id="outreach-failed-count">0</div>
+              <div style="font-size: 20px; font-weight: 700; color: var(--accent-red); font-family: monospace;" id="outreach-failed-count">—</div>
             </div>
             <div style="background: var(--bg-card); padding: 12px; border-radius: 6px; border: 1px solid rgba(245, 158, 11, 0.3);">
               <div style="color: var(--accent-amber); font-size: 11px; text-transform: uppercase; font-weight: 600;">OIS INELIGIBLE</div>
-              <div style="font-size: 20px; font-weight: 700; color: var(--accent-amber); font-family: monospace;" id="outreach-ois-ineligible-count">0</div>
+              <div style="font-size: 20px; font-weight: 700; color: var(--accent-amber); font-family: monospace;" id="outreach-ois-ineligible-count">—</div>
             </div>
             <div style="background: var(--bg-card); padding: 12px; border-radius: 6px; border: 1px solid var(--border-subtle);">
               <div style="color: var(--text-dim); font-size: 11px; text-transform: uppercase; font-weight: 600;">AWAITING CREATION</div>
-              <div style="font-size: 20px; font-weight: 700; color: var(--text-muted); font-family: monospace;" id="outreach-queued-count">0</div>
+              <div style="font-size: 20px; font-weight: 700; color: var(--text-muted); font-family: monospace;" id="outreach-queued-count">—</div>
             </div>
           </div>
         </div>
@@ -3027,7 +3031,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
           <div class="results-header-title-wrap">
             <span class="results-completed-badge">
               <span class="pulse-dot" style="background: var(--accent-emerald);"></span>
-              <span>RESULTS COMPLETED</span>
+              <span>RESULTS</span>
             </span>
             <div style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; background: var(--bg-card); padding: 4px 10px; border-radius: 6px; border: 1px solid var(--border-subtle);">
               <span style="color: var(--text-dim); font-size: 10px; font-weight: 600; text-transform: uppercase;">Run:</span>
@@ -3048,7 +3052,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
               <span class="results-kpi-label">Total Jobs</span>
               <span style="font-size: 14px; opacity: 0.6;">👥</span>
             </div>
-            <span class="results-kpi-val" id="results-creators-count">0</span>
+            <span class="results-kpi-val" id="results-creators-count">—</span>
             <span class="results-kpi-sub" id="results-creators-sub">Total jobs in run</span>
           </div>
 
@@ -3058,7 +3062,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
               <span class="results-kpi-label" style="color: var(--accent-emerald);">Generated</span>
               <span class="badge badge-completed" style="font-size: 9px; padding: 2px 4px;">NEW</span>
             </div>
-            <span class="results-kpi-val" style="color: var(--accent-emerald);" id="results-generated-count">0</span>
+            <span class="results-kpi-val" style="color: var(--accent-emerald);" id="results-generated-count">—</span>
             <span class="results-kpi-sub" id="results-generated-sub">Generated successfully</span>
           </div>
 
@@ -3068,7 +3072,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
               <span class="results-kpi-label" style="color: var(--accent-blue);">Reused</span>
               <span class="badge badge-queued" style="font-size: 9px; padding: 2px 4px;">CACHED</span>
             </div>
-            <span class="results-kpi-val" style="color: var(--accent-blue);" id="results-reused-count">0</span>
+            <span class="results-kpi-val" style="color: var(--accent-blue);" id="results-reused-count">—</span>
             <span class="results-kpi-sub" id="results-reused-sub">Verified cache reuse</span>
           </div>
 
@@ -3078,7 +3082,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
               <span class="results-kpi-label" style="color: var(--accent-amber);">Review Required</span>
               <span class="badge badge-warning" style="font-size: 9px; padding: 2px 4px;">REVIEW</span>
             </div>
-            <span class="results-kpi-val" style="color: var(--accent-amber);" id="results-review-count">0</span>
+            <span class="results-kpi-val" style="color: var(--accent-amber);" id="results-review-count">—</span>
             <span class="results-kpi-sub" id="results-review-sub">Safety / auth review</span>
           </div>
 
@@ -3088,7 +3092,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
               <span class="results-kpi-label" style="color: #fbbf24;">Skipped</span>
               <span class="badge badge-skipped" style="font-size: 9px; padding: 2px 4px;">NO EMAIL</span>
             </div>
-            <span class="results-kpi-val" style="color: #fbbf24;" id="results-skipped-count">0</span>
+            <span class="results-kpi-val" style="color: #fbbf24;" id="results-skipped-count">—</span>
             <span class="results-kpi-sub" style="color: #fbbf24;" id="results-skipped-sub">No valid email</span>
           </div>
 
@@ -3098,18 +3102,18 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
               <span class="results-kpi-label" style="color: var(--accent-red);">Failed</span>
               <span class="badge badge-failed" style="font-size: 9px; padding: 2px 4px;">ERRORS</span>
             </div>
-            <span class="results-kpi-val" style="color: var(--accent-red);" id="results-failed-count">0</span>
+            <span class="results-kpi-val" style="color: var(--accent-red);" id="results-failed-count">—</span>
             <span class="results-kpi-sub" id="results-failed-sub">Generation errors</span>
           </div>
 
           <!-- Backward compatibility helper spans -->
           <span id="results-emails-ratio" style="display: none;">0 / 0</span>
-          <span id="results-emails-count" style="display: none;">0</span>
+          <span id="results-emails-count" style="display: none;">—</span>
           <span id="results-emails-sub" style="display: none;"></span>
           <span id="results-thumbnails-ratio" style="display: none;">0 / 0</span>
-          <span id="results-thumbnails-count" style="display: none;">0</span>
+          <span id="results-thumbnails-count" style="display: none;">—</span>
           <span id="results-thumbnails-sub" style="display: none;"></span>
-          <span id="results-drafts-count" style="display: none;">0</span>
+          <span id="results-drafts-count" style="display: none;">—</span>
           <span id="results-drafts-sub" style="display: none;"></span>
         </div>
 
@@ -3119,11 +3123,11 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
             <div class="results-banner-icon" id="results-banner-icon">✓</div>
             <div>
               <div class="results-banner-title">
-                <span id="results-banner-title">OUTREACH COMPLETE</span>
-                <span class="badge badge-completed" id="results-banner-badge" style="font-size: 10px;">ACTION REQUIRED IN TITAN</span>
+                <span id="results-banner-title">LOADING RESULTS</span>
+                <span class="badge badge-completed" id="results-banner-badge" style="font-size: 10px;">LOADING</span>
               </div>
               <div class="results-banner-msg" id="results-banner-msg">
-                Review your drafts in Titan Mail. All generated thumbnails and personalized messages are prepared.
+                Loading the run summary…
               </div>
               <div class="results-banner-sub">
                 Ready for review in Titan Mail. Human review, final approval, and sending occur exclusively in Titan Email Application. Zero emails sent automatically.
@@ -5370,12 +5374,12 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
         const nowMs = Date.now();
         const shouldFetchDashboard = !_lastDashboardData || (nowMs - _lastDashboardFetchAt) >= 5000;
         const dashPromise = shouldFetchDashboard
-          ? fetchJSON('/api/dashboard').then(d => {
+          ? fetchJSON('/api/dashboard?view=workflow').then(d => {
               if (d) {
                 _lastDashboardData = d;
                 _lastDashboardFetchAt = Date.now();
               }
-              return d;
+              return d || _lastDashboardData;
             }).catch(() => _lastDashboardData)
           : Promise.resolve(_lastDashboardData);
 
@@ -5385,6 +5389,8 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
           fetchJSON('/api/pipeline/generation-mode').catch(() => null),
           fetchJSON('/api/status').catch(() => null)
         ]);
+
+        if (!data && !wfData && !statusData) return;
 
         if (modeData && modeData.success !== false) {
           updateGenerationModeUI(modeData.mode, modeData.is_locked);
@@ -5596,32 +5602,23 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       const workerCountElem = document.getElementById('header-worker-count');
       if (workerCountElem) workerCountElem.textContent = `${activeWorkers} / 4 active`;
 
-      const genCount = (effectiveData.generation && effectiveData.generation.total !== undefined)
-        ? effectiveData.generation.total
-        : ((effectiveData.generation && (effectiveData.generation.running !== undefined || effectiveData.generation.queued !== undefined))
-          ? ((effectiveData.generation.running || 0) + (effectiveData.generation.queued || 0) + (effectiveData.generation.completed || 0) + (effectiveData.generation.failed || 0))
-          : (activeWorkers || 0));
-
-      const bEmailResearch = document.getElementById('badge-email-research');
-      if (bEmailResearch) bEmailResearch.textContent = (effectiveData.email_research && effectiveData.email_research.total) || 0;
-      const bGen = document.getElementById('badge-generation');
-      if (bGen) bGen.textContent = genCount;
-      const bOutreach = document.getElementById('badge-outreach');
-      if (bOutreach) bOutreach.textContent = drafts;
-      const bResults = document.getElementById('badge-results');
-      if (bResults) bResults.textContent = (effectiveData.results && effectiveData.results.total) || drafts;
-      const bErrors = document.getElementById('badge-errors');
-      if (bErrors) bErrors.textContent = (data && data.issues && data.issues.length) || 0;
-
-      // Update Row B Operational Navigation tab badges
-      const bHdrEmail = document.getElementById('header-badge-email-research');
-      if (bHdrEmail) bHdrEmail.textContent = (effectiveData.email_research && effectiveData.email_research.total) || 0;
-      const bHdrGen = document.getElementById('header-badge-generation');
-      if (bHdrGen) bHdrGen.textContent = genCount;
-      const bHdrOutreach = document.getElementById('header-badge-outreach');
-      if (bHdrOutreach) bHdrOutreach.textContent = drafts;
-      const bHdrResults = document.getElementById('header-badge-results');
-      if (bHdrResults) bHdrResults.textContent = (effectiveData.results && effectiveData.results.total) || drafts;
+      if (data && (!statusData || !data.current_run_id || data.current_run_id === statusData.run_id)) {
+        const counts = {
+          'email-research': data.email_research?.total,
+          generation: data.generation?.total,
+          outreach: data.outreach?.total,
+          results: data.email_research?.total ?? data.summary?.total_creators
+        };
+        for (const [tab, count] of Object.entries(counts)) {
+          if (count == null) continue;
+          for (const prefix of ['badge-', 'header-badge-']) {
+            const badge = document.getElementById(prefix + tab);
+            if (badge) badge.textContent = count;
+          }
+        }
+        const bErrors = document.getElementById('badge-errors');
+        if (bErrors) bErrors.textContent = data.issues?.length ?? 0;
+      }
 
       // Sync Automation Desktop Isolation Status
       fetchJSON('/api/automation_desktop/status').then(deskData => {
@@ -7508,11 +7505,18 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
     // ================================================================
     // 3. EMAIL RESEARCH PAGE
     // ================================================================
+    const workflowRequests = new Map();
+    function fetchWorkflowData(url) {
+      if (!workflowRequests.has(url)) {
+        workflowRequests.set(url, fetchJSON(url).finally(() => workflowRequests.delete(url)));
+      }
+      return workflowRequests.get(url);
+    }
+
     async function loadEmailResearch() {
-      console.log("[LOAD_EMAIL_RESEARCH CALLED]");
-      const [data] = await Promise.all([fetchJSON('/api/email-scraper'), loadModule0BStatus()]);
-      console.log("[EMAIL RESEARCH UI TRACE]", data);
-      if (!data) return;
+      loadModule0BStatus().catch(() => {});
+      const data = await fetchWorkflowData('/api/email-scraper');
+      if (!data || activeTab !== 'email-research') return;
 
       const total = data.total || 0;
       const pending = (data.pending !== undefined) ? data.pending : (data.queued || 0);
@@ -7521,7 +7525,10 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       const notFound = data.not_found || 0;
       const searchTimeout = (data.search_timeout !== undefined) ? data.search_timeout : (data.timeout || 0);
       const searchFailed = (data.search_failed !== undefined) ? data.search_failed : ((data.technical_failures !== undefined) ? data.technical_failures : Math.max(0, (data.failed || 0) - notFound - searchTimeout));
-      const completedAttempts = (data.completed_attempts !== undefined) ? data.completed_attempts : (found + notFound + searchTimeout + searchFailed);
+      const authRequired = data.auth_required ?? data.auth_unavailable ?? 0;
+      const authCount = document.getElementById('dash-email-auth-required');
+      if (authCount) authCount.textContent = authRequired;
+      const completedAttempts = (data.completed_attempts !== undefined) ? data.completed_attempts : (found + notFound + searchTimeout + searchFailed + authRequired);
 
       let rate = '—';
       if (data.success_rate_display) {
@@ -7533,7 +7540,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       }
 
       const rRunId = document.getElementById('dash-email-run-id');
-      if (rRunId) rRunId.textContent = data.run_id || 'TAI-CURRENT';
+      if (rRunId) rRunId.textContent = data.run_id || 'No active run';
 
       const dTotal = document.getElementById('dash-email-total');
       if (dTotal) dTotal.textContent = total;
@@ -7564,17 +7571,6 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       const esFailed = document.getElementById('es-summary-failed');
       if (esFailed) esFailed.textContent = searchFailed;
 
-      const bBadge = document.getElementById('badge-email-research');
-      if (bBadge) {
-        bBadge.textContent = total;
-        bBadge.title = `Total research cohort: ${total} (Emails found: ${found}, Not disclosed: ${notFound}, Blocked/Failed: ${searchTimeout + searchFailed})`;
-      }
-      const bHdrEmail = document.getElementById('header-badge-email-research');
-      if (bHdrEmail) {
-        bHdrEmail.textContent = total;
-        bHdrEmail.title = `Total research cohort: ${total} (Emails found: ${found}, Not disclosed: ${notFound}, Blocked/Failed: ${searchTimeout + searchFailed})`;
-      }
-
       const pBanner = document.getElementById('email-research-progress-banner');
       const sIcon = document.getElementById('email-research-status-icon');
       const sHead = document.getElementById('email-research-status-heading');
@@ -7596,7 +7592,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
           sHead.innerHTML = '<span style="color: var(--accent-emerald); font-weight: 700;">✓ EMAIL RESEARCH COMPLETE</span>';
         }
         if (sSub) {
-          sSub.textContent = `${found} emails found, ${notFound} not found, ${searchTimeout} timed out, ${searchFailed} failed. ${found} eligible creators queued for Outreach.`;
+          sSub.textContent = `${found} emails found, ${notFound} not found, ${searchTimeout} timed out, ${searchFailed} failed, ${authRequired} blocked by sign-in.`;
         }
         if (liveBadge) {
           liveBadge.textContent = 'COMPLETE';
@@ -7964,16 +7960,15 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
     // 3.5. GENERATION DASHBOARD (Priority 3 Separation)
     // ================================================================
     async function loadGeneration() {
-      const oData = await fetchJSON('/api/outreach/jobs');
-      const dData = await fetchJSON('/api/dashboard');
-      if (!oData) return;
+      const oData = await fetchWorkflowData('/api/outreach/jobs');
+      if (!oData || activeTab !== 'generation') return;
 
-      const runId = oData.run_id || (dData && dData.current_run_id) || 'No active run';
+      const runId = oData.run_id || 'No active run';
       const genRunId = document.getElementById('gen-run-id');
       if (genRunId) genRunId.textContent = runId;
 
       const total = oData.total !== undefined ? oData.total : (oData.jobs ? oData.jobs.length : 0);
-      const genStats = (dData && dData.generation) || {};
+      const genStats = oData.generation || {};
       const running = genStats.running !== undefined ? genStats.running : (oData.running || 0);
       const completed = genStats.successful_generations !== undefined ? genStats.successful_generations : (oData.successful_generations !== undefined ? oData.successful_generations : (oData.completed || 0));
       const failed = genStats.failed !== undefined ? genStats.failed : (oData.failed || 0);
@@ -7982,7 +7977,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
 
       // KPIs
       const actW = document.getElementById('gen-active-workers-count');
-      if (actW) actW.textContent = `${running} / 4`;
+      if (actW) actW.textContent = `${genStats.active_workers ?? oData.active_workers ?? running} / ${genStats.max_workers ?? oData.max_concurrency ?? 4}`;
       const genCnt = document.getElementById('gen-generating-count');
       if (genCnt) genCnt.textContent = running;
       const wCnt = document.getElementById('gen-waiting-count');
@@ -7995,9 +7990,8 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       if (fCnt) fCnt.textContent = failed;
 
       // Authoritative mode fetching & UI update
-      const modeRes = await fetchJSON('/api/pipeline/generation-mode').catch(() => null);
-      const genMode = (modeRes && modeRes.mode) || oData.generation_mode || currentGenerationMode || null;
-      const isLocked = Boolean(modeRes ? modeRes.is_locked : (oData.is_running || running > 0));
+      const genMode = oData.generation_mode || currentGenerationMode || null;
+      const isLocked = oData.is_mode_locked ?? Boolean(oData.is_running || running > 0);
       updateGenerationModeUI(genMode, isLocked);
 
       // Generation transport buttons
@@ -8248,11 +8242,10 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
     // 4. OUTREACH PIPELINE = VIDEO QUEUE (Section 9)
     // ================================================================
     async function loadOutreachPipeline() {
-      const oData = await fetchJSON('/api/outreach/jobs');
-      const dData = await fetchJSON('/api/dashboard');
-      if (!oData) return;
+      const oData = await fetchWorkflowData('/api/outreach/jobs');
+      if (!oData || activeTab !== 'outreach') return;
 
-      const runId = oData.run_id || (dData && dData.current_run_id) || 'No active run';
+      const runId = oData.run_id || 'No active run';
       const rIdElem = document.getElementById('outreach-run-id');
       if (rIdElem) rIdElem.textContent = runId;
 
@@ -8274,7 +8267,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       const eConc = document.getElementById('outreach-concurrency-label');
       if (eConc) eConc.textContent = `${concurrency} / 4 active`;
       const eProc = document.getElementById('outreach-processing-count');
-      if (eProc) eProc.textContent = running;
+      if (eProc) eProc.textContent = oData.draft_running ?? running;
       const eComp = document.getElementById('outreach-completed-count');
       if (eComp) eComp.textContent = draftsCreated;
       const eFail = document.getElementById('outreach-failed-count');
@@ -9097,18 +9090,24 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       return Boolean(hasDraftId && isReadyOrCompleted);
     }
 
+    let selectedResultsRun = '';
     function onSelectHistoricalRun(runId) {
-      if (runId) {
-        loadResults(runId);
-      }
+      selectedResultsRun = runId || '';
+      loadResults();
     }
 
     async function loadResults() {
-      const [data, deskData] = await Promise.all([
-        fetchJSON('/api/results'),
-        fetchJSON('/api/automation_desktop/status').catch(() => null)
-      ]);
-      if (!data) return;
+      const runId = selectedResultsRun;
+      const url = '/api/results?view=recorded' + (runId ? '&run_id=' + encodeURIComponent(runId) : '');
+      const data = await fetchWorkflowData(url);
+      if (activeTab !== 'results' || runId !== selectedResultsRun) return;
+      if (!data || !Array.isArray(data.creators)) {
+        if (!currentResultsData) {
+          document.getElementById('results-banner-title').textContent = 'RESULTS UNAVAILABLE';
+          document.getElementById('results-banner-msg').textContent = 'Waiting to reconnect to the Control Center.';
+        }
+        return;
+      }
       currentResultsData = data;
 
       const rRunId = document.getElementById('results-run-id');
@@ -9119,7 +9118,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
 
       const rAuto = document.getElementById('results-automation-status');
       if (rAuto) {
-        const autoSt = (deskData && deskData.status) ? deskData.status.toUpperCase() : 'CLOSED';
+        const autoSt = (document.getElementById('header-desktop-text')?.textContent || '').trim().toUpperCase() || 'UNKNOWN';
         rAuto.textContent = autoSt;
         rAuto.style.color = autoSt === 'ACTIVE' ? 'var(--accent-emerald)' : 'var(--text-muted)';
       }
@@ -9187,7 +9186,17 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       const zeroProcessed = Boolean(totalJobs > 0 && genSuccess === 0 && reusedSuccess === 0 && draftsCreated === 0);
 
       if (rBannerTitle && rBannerBadge && rBannerIcon) {
-        if (zeroProcessed) {
+        if (!data.run_id || totalJobs === 0) {
+          rBannerIcon.textContent = '—';
+          rBannerTitle.textContent = 'NO RESULTS YET';
+          rBannerBadge.textContent = 'AWAITING RESULTS';
+          rBannerBadge.className = 'badge badge-queued';
+        } else if (!data.is_historical && !['COMPLETED', 'FAILED', 'STOPPED'].includes(_pipelineRunState)) {
+          rBannerIcon.textContent = '●';
+          rBannerTitle.textContent = 'RUN IN PROGRESS';
+          rBannerBadge.textContent = 'LIVE RESULTS';
+          rBannerBadge.className = 'badge badge-running';
+        } else if (zeroProcessed) {
           rBannerIcon.textContent = '✗';
           rBannerTitle.textContent = 'RUN FAILED — ZERO VIDEOS PROCESSED';
           rBannerBadge.textContent = 'NO GENERATION COMPLETED';
@@ -9197,6 +9206,11 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
           rBannerTitle.textContent = 'GENERATION COMPLETE — OIS OUTREACH INELIGIBLE';
           rBannerBadge.textContent = 'OIS COOLDOWN / DUPLICATE GUARD';
           rBannerBadge.className = 'badge badge-warning';
+        } else if (draftsCreated === 0) {
+          rBannerIcon.textContent = '—';
+          rBannerTitle.textContent = 'NO TITAN DRAFTS CREATED';
+          rBannerBadge.textContent = 'RESULTS AVAILABLE';
+          rBannerBadge.className = 'badge badge-queued';
         } else {
           rBannerIcon.textContent = '✓';
           rBannerTitle.textContent = 'OUTREACH COMPLETE';
@@ -9243,17 +9257,14 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
 
       // Sender display
       const rSender = document.getElementById('results-sender-display');
-      if (rSender && data.titan_sender) rSender.textContent = data.titan_sender;
-
-      // Sidebar badge
-      const bResults = document.getElementById('badge-results');
-      if (bResults) bResults.textContent = draftsCreated;
+      if (rSender) rSender.textContent = data.titan_sender || '—';
 
       renderResultsTable();
       loadExportableRuns(false);
     }
 
     let _exportableRunsCache = [];
+    let _lastExportRunsFetch = 0;
     let _lastCompletedExport = null;
     let _exportInFlight = false;
 
@@ -9262,13 +9273,15 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       if (!selectEl) return;
       if (!showFeedback && (_exportInFlight || document.activeElement === selectEl)) return;
       const prevVal = selectEl.value;
-      const res = await fetchJSON('/api/results/export/runs');
+      if (!showFeedback && Date.now() - _lastExportRunsFetch < 15000) return;
+      const res = await fetchWorkflowData('/api/results/export/runs');
       if (!res || !res.success) {
         if (showFeedback) showToast('Could not refresh run history list.', 'warning');
         return;
       }
       const runs = Array.isArray(res.runs) ? res.runs : [];
       _exportableRunsCache = runs;
+      _lastExportRunsFetch = Date.now();
 
       selectEl.innerHTML = '';
       if (runs.length === 0) {
@@ -10546,7 +10559,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
         _isRefreshRunning = true;
         _lastRefreshExecution = now;
         try {
-          await syncGlobalStatus();
+          const sync = syncGlobalStatus();
           if (activeTab === 'start') await loadStart(false, true);
           else if (activeTab === 'email-research') await loadEmailResearch();
           else if (activeTab === 'generation') await loadGeneration();
@@ -10556,6 +10569,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
           else if (activeTab === 'titan-config') await loadTitanConfig();
           else if (activeTab === 'logs') await loadLogs();
           else if (activeTab === 'errors') await loadErrors();
+          await sync;
         } finally {
           _isRefreshRunning = false;
         }

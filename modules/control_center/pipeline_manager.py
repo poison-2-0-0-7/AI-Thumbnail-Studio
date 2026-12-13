@@ -8619,6 +8619,7 @@ class PipelineManager:
                             return {
                                 "run_id": d.get("run_id") or self._current_run_id or "Historical Run",
                                 "workflow_stage": self._workflow_state,
+                                "generation": self._generation_counts(historical_jobs),
                                 "generation_mode": getattr(self, "_generation_mode", None).value if getattr(self, "_generation_mode", None) else None,
                                 "worker_slots": self.get_worker_slots_status(),
                                 "total": len(historical_jobs),
@@ -8650,6 +8651,11 @@ class PipelineManager:
                 )
                 jobs_list.append(j_copy)
             total = len(jobs_list)
+            draft_running = sum(
+                1 for job in jobs_list
+                if job.get("status") == "RUNNING"
+                and job.get("outreach_draft_status") in ("GENERATING_CONTENT", "DRAFT_CREATION_PENDING")
+            )
             running = len([j for j in jobs_list if j["status"] == "RUNNING"])
             completed = len([j for j in jobs_list if j["status"] == "COMPLETED"])
             failed = len([j for j in jobs_list if j["status"] == "FAILED"])
@@ -8730,10 +8736,13 @@ class PipelineManager:
                 "workflow_stage": self._workflow_state,
                 "generation_mode": getattr(self, "_generation_mode", None).value if getattr(self, "_generation_mode", None) else None,
                 "worker_slots": self.get_worker_slots_status(),
+                "generation": self._generation_counts(jobs_list),
+                "is_mode_locked": self.is_generation_mode_locked(),
                 "total": total,
                 "total_videos": total,
                 "running": running,
                 "generating": running,
+                "draft_running": draft_running,
                 "completed": completed,
                 "failed": failed,
                 "recoverable_auth": recoverable_auth,
@@ -10782,7 +10791,53 @@ class PipelineManager:
             "failure_visibility": failure_visibility,
         }
 
-    def get_dashboard_summary(self) -> Dict[str, Any]:
+    def _generation_counts(self, gen_jobs: List[Dict[str, Any]]) -> Dict[str, Any]:
+        review_states = {
+            "REVIEW_REQUIRED", "GENERATION_REVIEW_REQUIRED", "POLICY_BLOCKED",
+            "POLICY_BLOCKED_PUBLIC_FIGURE", "GEMINI_PUBLIC_FIGURE_REFUSAL", "HOLD_FOR_HUMAN_REVIEW",
+        }
+        gen_queued = gen_running = gen_completed = gen_failed = gen_review = 0
+        for job in gen_jobs:
+            status = job.get("status")
+            generation_states = {job.get("thumbnail_generation_status"), job.get("generation_status")}
+            if "COMPLETED" in generation_states or job.get("has_generated_thumbnail"):
+                gen_completed += 1
+            elif status in review_states or generation_states & review_states or job.get("review_required"):
+                gen_review += 1
+            elif status in ("VIDEO_ALREADY_SUBMITTED", "RECOVERABLE_AUTH", "SKIPPED"):
+                continue
+            elif (generation_states | {status}) & {"FAILED", "INVALID_VIDEO_IDENTITY"}:
+                if job.get("failure_stage") != "Titan Draft":
+                    gen_failed += 1
+            elif "RUNNING" in generation_states or status == "RUNNING":
+                gen_running += 1
+            elif "QUEUED" in generation_states or status == "QUEUED":
+                gen_queued += 1
+
+        gen_already_submitted = sum(1 for job in gen_jobs if job.get("status") == "VIDEO_ALREADY_SUBMITTED")
+        gen_policy_blocked = sum(1 for job in gen_jobs if job.get("status") in (
+            "POLICY_BLOCKED", "POLICY_BLOCKED_PUBLIC_FIGURE", "GEMINI_PUBLIC_FIGURE_REFUSAL",
+        ))
+        gen_invalid_identity = sum(1 for job in gen_jobs if job.get("status") == "INVALID_VIDEO_IDENTITY")
+        active_worker_cnt = min(4, gen_running)
+        return {
+            "total": len(gen_jobs),
+            "queued": gen_queued,
+            "generating": gen_running,
+            "running": gen_running,
+            "completed": gen_completed,
+            "successful_generations": gen_completed,
+            "failed": gen_failed,
+            "review_required": gen_review,
+            "video_already_submitted": gen_already_submitted,
+            "policy_blocked": gen_policy_blocked,
+            "invalid_video_identity": gen_invalid_identity,
+            "active_workers": active_worker_cnt,
+            "max_workers": 4,
+            "is_running": gen_running > 0 or (self._generation_worker_thread is not None and self._generation_worker_thread.is_alive()),
+        }
+
+    def get_dashboard_summary(self, *, include_readiness: bool = True) -> Dict[str, Any]:
         """Aggregate high-level pipeline summary, active jobs, and system status."""
         status, pid = self.get_operational_status()
         creators = self.get_creators_list()
@@ -10866,7 +10921,7 @@ class PipelineManager:
 
         # Global Authentication & Readiness Check
         from modules.control_center.auth_readiness import AuthenticationReadinessChecker
-        readiness_status = AuthenticationReadinessChecker.get_readiness_status()
+        readiness_status = AuthenticationReadinessChecker.get_readiness_status() if include_readiness else None
 
         # Email Research Summary for Dashboard integration
         from modules.control_center.email_scraper_manager import get_email_scraper_manager
@@ -10889,71 +10944,8 @@ class PipelineManager:
 
         # Generation Summary for Dashboard integration (REM-05 & Phase 15.2)
         gen_jobs = list(self._video_jobs.values())
-        non_queued_gen = (
-            "COMPLETED",
-            "FAILED",
-            "VIDEO_ALREADY_SUBMITTED",
-            "GENERATION_REVIEW_REQUIRED",
-            "POLICY_BLOCKED",
-            "POLICY_BLOCKED_PUBLIC_FIGURE",
-            "INVALID_VIDEO_IDENTITY",
-        )
-        gen_queued = sum(
-            1
-            for j in gen_jobs
-            if (j.get("generation_status") == "QUEUED" or j.get("status") == "QUEUED")
-            and j.get("generation_status") not in non_queued_gen
-            and j.get("status") not in non_queued_gen
-        )
-        gen_running = sum(
-            1
-            for j in gen_jobs
-            if (j.get("generation_status") == "RUNNING" or j.get("status") == "RUNNING")
-            and j.get("generation_status") not in non_queued_gen
-            and j.get("status") not in non_queued_gen
-        )
-        gen_completed = sum(1 for j in gen_jobs if j.get("thumbnail_generation_status") == "COMPLETED" or j.get("generation_status") == "COMPLETED" or j.get("has_generated_thumbnail"))
-        gen_failed = sum(
-            1
-            for j in gen_jobs
-            if (
-                j.get("thumbnail_generation_status") in ("FAILED", "INVALID_VIDEO_IDENTITY")
-                or j.get("generation_status") in ("FAILED", "INVALID_VIDEO_IDENTITY")
-                or (j.get("status") in ("FAILED", "INVALID_VIDEO_IDENTITY") and j.get("failure_stage") != "Titan Draft")
-            )
-            and not j.get("has_generated_thumbnail")
-        )
-        gen_review = sum(
-            1
-            for j in gen_jobs
-            if (
-                j.get("thumbnail_generation_status") in ("REVIEW_REQUIRED", "GENERATION_REVIEW_REQUIRED", "POLICY_BLOCKED")
-                or j.get("generation_status") in ("REVIEW_REQUIRED", "GENERATION_REVIEW_REQUIRED", "POLICY_BLOCKED")
-                or j.get("status") in ("REVIEW_REQUIRED", "POLICY_BLOCKED", "POLICY_BLOCKED_PUBLIC_FIGURE", "GEMINI_PUBLIC_FIGURE_REFUSAL", "HOLD_FOR_HUMAN_REVIEW", "GENERATION_REVIEW_REQUIRED")
-                or j.get("review_required")
-            )
-            and not j.get("has_generated_thumbnail")
-        )
-        gen_already_submitted = sum(1 for j in gen_jobs if j.get("status") == "VIDEO_ALREADY_SUBMITTED")
-        gen_policy_blocked = sum(1 for j in gen_jobs if j.get("status") in ("POLICY_BLOCKED", "POLICY_BLOCKED_PUBLIC_FIGURE", "GEMINI_PUBLIC_FIGURE_REFUSAL"))
-        gen_invalid_identity = sum(1 for j in gen_jobs if j.get("status") == "INVALID_VIDEO_IDENTITY")
-        active_worker_cnt = min(4, gen_running)
-        generation_info = {
-            "total": len(gen_jobs),
-            "queued": gen_queued,
-            "generating": gen_running,
-            "running": gen_running,
-            "completed": gen_completed,
-            "successful_generations": gen_completed,
-            "failed": gen_failed,
-            "review_required": gen_review,
-            "video_already_submitted": gen_already_submitted,
-            "policy_blocked": gen_policy_blocked,
-            "invalid_video_identity": gen_invalid_identity,
-            "active_workers": active_worker_cnt,
-            "max_workers": 4,
-            "is_running": gen_running > 0 or (self._generation_worker_thread is not None and self._generation_worker_thread.is_alive()),
-        }
+        generation_info = self._generation_counts(gen_jobs)
+        gen_completed = generation_info["successful_generations"]
 
         # Outreach & Drafts Summary for Dashboard integration (REM-05, REM-07 & Phase 15.2)
         drafts_created = sum(1 for j in gen_jobs if j.get("outreach_draft_status") == "DRAFT_CREATED" or (j.get("titan_draft_status") in ("DRAFT_CREATED", "CREATED") and j.get("titan_draft_id")))
@@ -11131,7 +11123,7 @@ class PipelineManager:
             "historical_jobs_in_db": historical_jobs_count,
         }
 
-    def get_run_results(self, run_id: Optional[str] = None) -> Dict[str, Any]:
+    def get_run_results(self, run_id: Optional[str] = None, *, prefer_saved: bool = False) -> Dict[str, Any]:
         """
         Summarizes the completed or in-progress TAI run results.
         Preserves all creators from the cohort:
@@ -11141,41 +11133,38 @@ class PipelineManager:
         from modules.stage0_lead_ingestion import get_cached_contact
 
         with self._lock:
-            # 1. Resolve target run ID: strictly scoped to current application launch run
             target_run_id = run_id
+            if not target_run_id and (prefer_saved or self._session_run_started or self.has_active_run() or self.get_pipeline_run_state() == "COMPLETED"):
+                target_run_id = self.get_current_run_id()
             if not target_run_id:
-                if self._session_run_started and self._current_run_id:
-                    target_run_id = self._current_run_id
-                elif getattr(self, "_last_completed_run_id", None) and self._session_run_started:
-                    target_run_id = self._last_completed_run_id
-                elif self.has_active_run() and self._current_run_id:
-                    target_run_id = self._current_run_id
-                else:
-                    # Clean empty state when no pipeline has been run in this application launch
-                    return {
-                        "run_id": None,
-                        "active_run_id": None,
-                        "total_jobs": 0,
-                        "generated_successfully": 0,
-                        "reused_successfully": 0,
-                        "skipped": 0,
-                        "review_required": 0,
-                        "failed": 0,
-                        "creators_selected": 0,
-                        "emails_found": 0,
-                        "thumbnails_processed": 0,
-                        "titan_drafts_created": 0,
-                        "creators": [],
-                        "is_historical": False,
-                        "is_empty": True,
-                        "message": "No pipeline run has been started in this application session.",
-                    }
+                # Empty state when no run can be resolved.
+                return {
+                    "run_id": None,
+                    "active_run_id": None,
+                    "total_jobs": 0,
+                    "generated_successfully": 0,
+                    "reused_successfully": 0,
+                    "skipped": 0,
+                    "review_required": 0,
+                    "failed": 0,
+                    "creators_selected": 0,
+                    "emails_found": 0,
+                    "thumbnails_processed": 0,
+                    "titan_drafts_created": 0,
+                    "creators": [],
+                    "is_historical": False,
+                    "is_empty": True,
+                    "message": "No pipeline run has been started in this application session.",
+                }
 
             eff_run_id = target_run_id or "TAI-RUN-CURRENT"
 
-            # 2. If requesting current session run and in-memory candidates/jobs exist:
-            # Authoritative in-memory state takes absolute precedence over disk caches
-            if eff_run_id == self._current_run_id and (self._all_selected_candidates or self._video_jobs):
+            # The Results view can use the completed snapshot. Live callers use current job state.
+            prefer_recorded_run = prefer_saved and (
+                eff_run_id == self.get_current_run_id()
+                and self.get_pipeline_run_state() == "COMPLETED"
+            )
+            if not prefer_recorded_run and eff_run_id == self._current_run_id and (self._all_selected_candidates or self._video_jobs):
                 pass  # Fall through directly to Section 5 Cohort Resolution below
             else:
                 # Check data/run_history/{eff_run_id}.json ONLY if matching target_run_id
@@ -11183,7 +11172,7 @@ class PipelineManager:
                 if hist_path.exists():
                     try:
                         d = json.loads(hist_path.read_text(encoding="utf-8"))
-                        if isinstance(d, dict) and d.get("creators") and (d.get("run_id") == eff_run_id or not run_id):
+                        if isinstance(d, dict) and d.get("creators") and d.get("run_id") == eff_run_id:
                             d["run_id"] = eff_run_id
                             d["is_historical"] = (eff_run_id != self._current_run_id)
                             d["active_run_id"] = self._current_run_id

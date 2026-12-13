@@ -176,3 +176,49 @@ def test_titan_verification_does_not_wait_for_router_and_requires_auth(monkeypat
     finally:
         if app.httpd:
             app.stop()
+
+
+def test_completed_results_view_reads_matching_saved_run(tmp_path, monkeypatch):
+    from modules.control_center import pipeline_manager
+
+    manager = pipeline_manager.PipelineManager.__new__(pipeline_manager.PipelineManager)
+    manager._lock = threading.RLock()
+    manager._current_run_id = "TAI-fixture"
+    manager._session_run_started = False
+    manager._all_selected_candidates = [{"video_id": "live-row"}]
+    manager._video_jobs = {}
+    monkeypatch.setattr(manager, "get_current_run_id", lambda: "TAI-fixture")
+    monkeypatch.setattr(manager, "get_pipeline_run_state", lambda: "COMPLETED")
+    monkeypatch.setattr(pipeline_manager, "PROJECT_ROOT", tmp_path)
+    history = tmp_path / "data" / "run_history"
+    history.mkdir(parents=True)
+    (history / "TAI-fixture.json").write_text(json.dumps({
+        "run_id": "TAI-fixture", "total_jobs": 1, "titan_drafts_created": 1,
+        "creators": [{"video_id": "saved-row"}],
+    }), encoding="utf-8")
+
+    results = manager.get_run_results(prefer_saved=True)
+    assert results["run_id"] == "TAI-fixture"
+    assert results["creators"] == [{"video_id": "saved-row"}]
+    assert results["titan_drafts_created"] == 1
+
+
+def test_generation_counts_do_not_count_draft_work_as_generation():
+    from modules.control_center.pipeline_manager import PipelineManager
+
+    manager = PipelineManager.__new__(PipelineManager)
+    manager._generation_worker_thread = None
+    counts = manager._generation_counts([
+        {"status": "RUNNING", "thumbnail_generation_status": "COMPLETED"},
+        {"status": "RUNNING", "generation_status": "RUNNING"},
+        {"status": "POLICY_BLOCKED_PUBLIC_FIGURE", "generation_status": "QUEUED"},
+        {"status": "FAILED", "failure_stage": "Titan Draft", "has_generated_thumbnail": True},
+        {"status": "FAILED", "generation_status": "FAILED"},
+    ])
+
+    assert counts["total"] == 5
+    assert counts["successful_generations"] == 2
+    assert counts["running"] == 1
+    assert counts["failed"] == 1
+    assert counts["review_required"] == 1
+    assert counts["queued"] == 0

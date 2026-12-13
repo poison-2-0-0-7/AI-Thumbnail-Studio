@@ -323,6 +323,9 @@ class ApiRouter:
 
         # 2. Dashboard
         if clean_path == "/api/dashboard":
+            if query_params.get("view") == "workflow":
+                data = self.pipeline_mgr.get_dashboard_summary(include_readiness=False)
+                return 200, "application/json", json.dumps(data, default=str).encode("utf-8")
             data = self.pipeline_mgr.get_dashboard_summary()
             full_system = SystemMonitor.get_full_telemetry()
             data["system"] = full_system
@@ -668,7 +671,10 @@ class ApiRouter:
         # 15b. Results (Run Summary & Creator Results)
         if clean_path in ("/api/results", "/api/run/results", "/api/run-results"):
             req_run_id = query_params.get("run_id")
-            results_data = self.pipeline_mgr.get_run_results(run_id=req_run_id)
+            if query_params.get("view") == "recorded":
+                results_data = self.pipeline_mgr.get_run_results(run_id=req_run_id, prefer_saved=True)
+            else:
+                results_data = self.pipeline_mgr.get_run_results(run_id=req_run_id)
             return 200, "application/json", json.dumps(results_data).encode("utf-8")
 
         # 15b-export. Full Pipeline Diagnostic Export Endpoints
