@@ -9,6 +9,42 @@ import pytest
 from modules.control_center import server
 
 
+@pytest.mark.parametrize("mode, accepted, open_prospecting, expected_headless", [
+    ("VISIBLE_DESKTOP", True, True, False),
+    ("BACKGROUND", True, True, True),
+    ("VISIBLE_DESKTOP", True, False, None),
+    ("VISIBLE_DESKTOP", False, True, None),
+])
+def test_start_run_opens_module0b_after_acceptance(mode, accepted, open_prospecting, expected_headless):
+    from unittest.mock import Mock
+
+    from modules.control_center.api_routes import ApiRouter
+
+    pipeline = Mock()
+    pipeline.has_session_run_started.return_value = False
+    pipeline.start_new_pipeline_run.return_value = (accepted, "Fixture", {"run_id": "test-run"})
+    prospecting = Mock()
+    prospecting.start_prospecting.return_value = (True, "Browser starting", 42, "STARTING")
+    titan = Mock()
+    titan.get_account.return_value = Mock(enabled=True, is_usable=True)
+    router = ApiRouter(
+        pipeline_mgr=pipeline, readiness_mgr=Mock(), event_mgr=Mock(),
+        log_streamer=Mock(), prospecting_mgr=prospecting, titan_mgr=titan,
+        email_scraper_mgr=Mock(), desktop_mgr=Mock(), yt_pool_mgr=Mock(),
+    )
+
+    code, _, body = router.handle_post("/api/pipeline/start-new-run", json.dumps({
+        "mode": mode, "titan_sender": "sender@example.com", "open_prospecting": open_prospecting,
+    }).encode(), {"X-TAI-Auth-Token": router.auth_token})
+    assert code == (200 if accepted else 400)
+    if expected_headless is None:
+        prospecting.start_prospecting.assert_not_called()
+        assert json.loads(body)["prospecting"] is None
+    else:
+        prospecting.start_prospecting.assert_called_once_with(headless=expected_headless, fresh_session=False)
+        assert json.loads(body)["prospecting"]["status"] == "STARTING"
+
+
 def test_launcher_probe_and_start_center_do_not_wait_for_accounts(monkeypatch):
     started = threading.Event()
     release = threading.Event()

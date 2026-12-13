@@ -1958,6 +1958,16 @@ class ApiRouter:
                 skip_auth_check=skip_auth,
                 live_verify=live_verify,
             )
+            prospecting = None
+            if ok and not is_canary_req and payload.get("open_prospecting") is True:
+                try:
+                    opened, detail, _, state = self.prospecting_mgr.start_prospecting(
+                        headless=mode_upper == "BACKGROUND", fresh_session=False,
+                    )
+                    prospecting = {"success": opened, "message": detail, "status": state}
+                except Exception as exc:
+                    logger.exception("[API] Module 0B launch failed after starting the run")
+                    prospecting = {"success": False, "message": str(exc)}
             status_code = 200 if ok else (409 if "already running" in msg.lower() else 400)
             return status_code, "application/json", json.dumps({
                 "success": ok,
@@ -1967,6 +1977,7 @@ class ApiRouter:
                 "workflow_state": data.get("workflow_state"),
                 "generation_mode": data.get("generation_mode"),
                 "titan_sender": data.get("titan_sender"),
+                "prospecting": prospecting,
                 "data": data,
             }).encode("utf-8")
 

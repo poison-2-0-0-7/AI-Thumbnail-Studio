@@ -5386,7 +5386,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
           return;
         }
 
-        const startPayload = { mode: _modalSelectedMode, titan_sender: _modalSelectedSender };
+        const startPayload = { mode: _modalSelectedMode, titan_sender: _modalSelectedSender, open_prospecting: true };
         const res = await postJSON('/api/pipeline/start-new-run', startPayload, 60000);
         if (res?.timed_out) {
           await syncGlobalStatus();
@@ -5421,7 +5421,9 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
           if (startSenderElem) startSenderElem.textContent = currentTitanSender;
 
           switchTab('creators');
-          await startProspecting();
+          if (res.prospecting?.success === false) {
+            showToast('Module 0B could not open. ' + res.prospecting.message, 'error');
+          }
           await syncGlobalStatus();
         } else {
           const failMsg = res ? (res.error || res.message) : 'Readiness check failed';
