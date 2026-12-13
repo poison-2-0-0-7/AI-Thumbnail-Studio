@@ -306,8 +306,25 @@ class TestFetchYtDlpInfo:
         info = _make_ydl_info()
         mock_ydl.return_value.__enter__.return_value.extract_info.return_value = info
 
-        result = _fetch_yt_dlp_info(VALID_URL_FULL)
+        with patch("modules.youtube_metadata._resolve_cookie_browser") as resolve_cookies:
+            result = _fetch_yt_dlp_info(VALID_URL_FULL)
+        resolve_cookies.assert_not_called()
+        assert "cookiesfrombrowser" not in mock_ydl.call_args.args[0]
         assert result["id"] == VALID_VIDEO_ID
+
+    @patch("modules.youtube_metadata._resolve_cookie_browser", return_value="chrome")
+    @patch("modules.youtube_metadata.yt_dlp.YoutubeDL")
+    def test_authentication_error_uses_configured_fallback(self, mock_ydl, resolve_cookies):
+        import yt_dlp as ydl_pkg
+
+        mock_ydl.return_value.__enter__.return_value.extract_info.side_effect = [
+            ydl_pkg.utils.DownloadError("Sign in to confirm you're not a bot"),
+            _make_ydl_info(),
+        ]
+        assert _fetch_yt_dlp_info(VALID_URL_FULL)["id"] == VALID_VIDEO_ID
+        resolve_cookies.assert_called_once_with()
+        assert "cookiesfrombrowser" not in mock_ydl.call_args_list[0].args[0]
+        assert mock_ydl.call_args_list[1].args[0]["cookiesfrombrowser"] == ("chrome",)
 
     @patch("modules.youtube_metadata.yt_dlp.YoutubeDL")
     def test_private_video_raises_video_unavailable(self, mock_ydl: MagicMock) -> None:
@@ -791,7 +808,7 @@ class TestProcessVideo:
         mock_fetch.return_value = _make_ydl_info()
         mock_transcript.return_value = "text"
 
-        with patch("youtube_metadata.save_metadata", side_effect=CacheError("disk full")):
+        with patch("modules.youtube_metadata.save_metadata", side_effect=CacheError("disk full")):
             result = process_video(_make_creator(), cache_dir=tmp_path)
 
         # Pipeline should still succeed even if caching fails
@@ -963,7 +980,7 @@ class TestSaveMetadataOsError:
     def test_raises_cache_error_on_os_error(self, tmp_path: Path) -> None:
         meta = _make_valid_metadata()
 
-        with patch("youtube_metadata.Path.replace", side_effect=OSError("disk full")):
+        with patch("modules.youtube_metadata.Path.replace", side_effect=OSError("disk full")):
             with pytest.raises(CacheError):
                 save_metadata(meta, cache_dir=tmp_path)
 

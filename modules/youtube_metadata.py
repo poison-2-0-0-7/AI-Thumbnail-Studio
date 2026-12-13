@@ -495,8 +495,20 @@ def _fetch_yt_dlp_info(url: str) -> dict:
         MetadataExtractionError: For transient network/API failures.
     """
     try:
-        with yt_dlp.YoutubeDL(_build_ydl_options()) as ydl:
-            info = ydl.extract_info(url, download=False)
+        # Public videos usually need no authenticated session. On Windows,
+        # probing browser cookie stores before every cold lookup can stall
+        # several metadata workers at once.
+        try:
+            with yt_dlp.YoutubeDL(dict(_YDL_OPTIONS)) as ydl:
+                info = ydl.extract_info(url, download=False)
+        except yt_dlp.utils.DownloadError as public_error:
+            if not _is_authentication_error(str(public_error)):
+                raise
+            authenticated_options = _build_ydl_options()
+            if not authenticated_options.get("cookiesfrombrowser"):
+                raise
+            with yt_dlp.YoutubeDL(authenticated_options) as ydl:
+                info = ydl.extract_info(url, download=False)
 
         if not info:
             raise MetadataExtractionError(
