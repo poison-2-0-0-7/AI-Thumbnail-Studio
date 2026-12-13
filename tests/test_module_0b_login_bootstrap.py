@@ -54,10 +54,12 @@ class TestModule0BLoginBootstrap:
         """5. Verify launch_module0b_login_session invokes subprocess.Popen without Playwright."""
         mock_chrome = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
 
-        with patch("modules.module_0.prospect_0b.browser_session.find_system_chrome_executable", return_value=mock_chrome), \
+        with patch("modules.module_0b_google_login.find_system_chrome_executable", return_value=mock_chrome), \
              patch("modules.module_0.prospect_0b.browser_session.MODULE0B_BROWSER_PROFILE_DIR", tmp_path / "module_0b"), \
+             patch("modules.module_0.prospect_0b.browser_session.focus_and_restore_module0b_window"), \
+             patch("modules.module_0.prospect_0b.browser_session.time.sleep"), \
              patch("subprocess.Popen") as mock_popen, \
-             patch("playwright.sync_api.sync_playwright") as mock_pw:
+             patch("modules.module_0.prospect_0b.browser_session.sync_playwright") as mock_pw:
 
             mock_proc = MagicMock()
             mock_popen.return_value = mock_proc

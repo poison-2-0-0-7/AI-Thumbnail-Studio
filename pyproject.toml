@@ -8,12 +8,21 @@ version = "1.0.0"
 description = "AI Thumbnail Studio — Automated YouTube Thumbnail Analysis & Redesign Pipeline"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = []
+dynamic = ["dependencies"]
 
 [project.scripts]
 tai = "modules.cli:main"
+
+[project.gui-scripts]
+tai-desktop = "modules.control_center.desktop_launcher:launch_control_center_desktop"
 
 [tool.setuptools.packages.find]
 include = ["modules", "modules.*"]
 
 
+
+[tool.setuptools.dynamic]
+dependencies = {file = ["requirements.txt"]}
+
+[tool.setuptools.package-data]
+"modules.module_0.prospect_0b" = ["assets/*.css", "assets/*.js"]

@@ -17,7 +17,8 @@ from loguru import logger
 def get_screen_resolution() -> Tuple[int, int]:
     """
     Detects primary monitor screen resolution (width, height) in pixels.
-    Uses ctypes on Windows for DPI-aware physical pixels, with Tkinter fallback.
+    Uses ctypes on Windows for DPI-aware physical pixels.
+    Thread-safe guarantee: NEVER creates a Tk root from non-main or worker threads.
     """
     if sys.platform == "win32":
         try:
@@ -35,19 +36,23 @@ def get_screen_resolution() -> Tuple[int, int]:
         except Exception as exc:
             logger.debug(f"[LAYOUT_MANAGER] ctypes GetSystemMetrics failed: {exc}")
 
-    try:
-        import tkinter as tk
-        root = tk.Tk()
-        root.withdraw()
-        w = root.winfo_screenwidth()
-        h = root.winfo_screenheight()
-        root.destroy()
-        if w > 0 and h > 0:
-            return w, h
-    except Exception as exc:
-        logger.debug(f"[LAYOUT_MANAGER] Tkinter screen metrics failed: {exc}")
+    # Fallback to tkinter ONLY if executing on the main thread
+    import threading
+    if threading.current_thread() is threading.main_thread():
+        try:
+            import tkinter as tk
+            root = tk.Tk()
+            root.withdraw()
+            w = root.winfo_screenwidth()
+            h = root.winfo_screenheight()
+            root.destroy()
+            del root
+            if w > 0 and h > 0:
+                return w, h
+        except Exception as exc:
+            logger.debug(f"[LAYOUT_MANAGER] Tkinter screen metrics failed: {exc}")
 
-    # Default fallback for headless/server environments
+    # Default fallback for headless/server/worker environments
     return 1920, 1080
 
 

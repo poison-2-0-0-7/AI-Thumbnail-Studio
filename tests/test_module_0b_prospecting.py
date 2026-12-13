@@ -198,7 +198,7 @@ class TestModule0BProspecting:
         mock_exporter = MagicMock()
         mock_exporter.export_prospect.return_value = MagicMock(is_success=True, is_duplicate=False)
 
-        bridge = Module0BIntakeBridge(dedup_engine=mock_dedup, email_finder=mock_finder, csv_exporter=mock_exporter, run_downstream=False)
+        bridge = Module0BIntakeBridge(dedup_engine=mock_dedup, email_finder=mock_finder, csv_exporter=mock_exporter, run_downstream=False, csv_path=tmp_path / "creators.csv", state_path=tmp_path / "selection.json")
         bridge.handle_select_candidate({"video_id": "v0b_test_08_1", "title": "Title 1"})
         bridge.handle_select_candidate({"video_id": "v0b_test_08_2", "title": "Title 2"})
 
@@ -211,7 +211,8 @@ class TestModule0BProspecting:
         assert res["rejected_no_email"] == 0
         assert mock_finder.find_public_email.call_count == 2
         assert mock_exporter.export_prospect.call_count == 2
-        assert len(bridge.selected_candidates) == 0
+        assert len(bridge.selected_candidates) == 2
+        assert len(bridge.exported_candidates) == 2
 
     def test_09_empty_selection_behavior(self) -> None:
         """9. Processing empty selection returns status empty without crashing."""

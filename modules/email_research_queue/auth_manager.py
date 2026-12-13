@@ -44,7 +44,7 @@ def find_system_chrome_executable() -> Optional[str]:
     candidate_paths = [
         Path(os.environ.get("PROGRAMFILES", "C:\\Program Files")) / "Google" / "Chrome" / "Application" / "chrome.exe",
         Path(os.environ.get("PROGRAMFILES(X86)", "C:\\Program Files (x86)")) / "Google" / "Chrome" / "Application" / "chrome.exe",
-        Path(os.environ.get("LOCALAPPDATA", "C:\\Users\\Default\\AppData\\Local")) / "Google" / "Chrome" / "Application" / "chrome.exe",
+        Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "Google" / "Chrome" / "Application" / "chrome.exe",
         Path(os.environ.get("SYSTEMDRIVE", "C:")) / "Program Files" / "Google" / "Chrome" / "Application" / "chrome.exe",
         Path(os.environ.get("SYSTEMDRIVE", "C:")) / "Program Files (x86)" / "Google" / "Chrome" / "Application" / "chrome.exe",
     ]
@@ -142,7 +142,8 @@ class Module0BAuthManager:
             ]
             logger.info(f"[AUTH_MANAGER] Launching Real Chrome for manual authentication: {' '.join(cmd)}")
             try:
-                self._auth_process = subprocess.Popen(cmd)
+                creationflags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+                self._auth_process = subprocess.Popen(cmd, creationflags=creationflags)
                 return True
             except Exception as exc:
                 logger.error(f"[AUTH_MANAGER] Failed to launch Real Chrome: {exc}")

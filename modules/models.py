@@ -15,7 +15,9 @@ This module has zero internal dependencies and can be imported safely anywhere i
 
 from __future__ import annotations
 
+import datetime
 from enum import Enum
+import re
 from typing import Any, Dict, List, Literal, Optional, Tuple, Union
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -31,6 +33,27 @@ class VideoStatus(str, Enum):
 
     SUCCESS = "success"
     ERROR = "error"
+
+
+class ThumbnailGenerationState(str, Enum):
+    """Explicit state contract for the thumbnail generation lifecycle."""
+
+    QUEUED = "QUEUED"
+    RUNNING = "RUNNING"
+    COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
+    REVIEW_REQUIRED = "REVIEW_REQUIRED"
+
+
+class OutreachDraftState(str, Enum):
+    """Explicit state contract for the outreach email drafting lifecycle."""
+
+    NOT_STARTED = "NOT_STARTED"
+    GENERATING_CONTENT = "GENERATING_CONTENT"
+    DRAFT_CREATION_PENDING = "DRAFT_CREATION_PENDING"
+    DRAFT_CREATED = "DRAFT_CREATED"
+    DRAFT_VERIFICATION_FAILED = "DRAFT_VERIFICATION_FAILED"
+    DRAFT_CREATION_FAILED = "DRAFT_CREATION_FAILED"
 
 
 class DownstreamFailureCategory(str, Enum):
@@ -145,6 +168,10 @@ class VideoMetadata(BaseModel):
     transcript: Optional[str] = None
     language: Optional[str] = None
     channel_metadata: Optional[ChannelMetadata] = None
+    alternate_titles: list[str] = []
+    title_conflict_status: Optional[str] = None
+    metadata_source: Optional[str] = None
+    title_conflict_history: list[Dict[str, Any]] = []
     error_message: Optional[str] = None
 
     # --- validators ---
@@ -173,7 +200,7 @@ class VideoMetadata(BaseModel):
         # Unknown format — pass through unchanged
         return v
 
-    @field_validator("categories", "tags", mode="before")
+    @field_validator("categories", "tags", "alternate_titles", "title_conflict_history", mode="before")
     @classmethod
     def coerce_none_to_empty_list(cls, v: object) -> list:
         """Turn ``None`` (which yt-dlp sometimes emits) into ``[]``."""
@@ -577,7 +604,15 @@ class RedesignBlueprint(BaseModel):
         Validate that composition, visual changes, and allowed edits do not contradict strict preservation rules.
         Enforces Phase 10 Tier-1 semantics: Tier-1 items cannot be simultaneously marked for removal or Tier-3.
         """
-        crop_lower = self.composition.recommended_crop.lower()
+        if (
+            getattr(self, "composition", None) is None
+            or getattr(self, "source", None) is None
+            or getattr(self, "preservation", None) is None
+            or getattr(self, "visual_changes", None) is None
+        ):
+            return self
+
+        crop_lower = (self.composition.recommended_crop or "").lower()
         removal_verbs = ("remove", "removing", "crop out", "cropping out", "cut off", "cutting off", "eliminate", "eliminating", "delete", "deleting")
 
         # 0. Check Tier-1 vs Tier-3 mutual exclusivity
@@ -753,6 +788,7 @@ class GeminiPromptPackage(BaseModel):
     video_title: str
     model: str = "qwen3-vl:8b-instruct"
     prompt_version: str = "v5"
+    prompt_sha256: Optional[str] = None
     gemini_prompt: str
     created_at: str
 
@@ -768,6 +804,17 @@ class GeminiPromptPackage(BaseModel):
     # Real source asset extraction manifest (Phase 2)
     asset_manifest: Optional[AssetManifest] = None
 
+    # Recreation prompt engine extensions (Section 13)
+    recreation_prompt: Optional[str] = None
+    visual_prompt: Optional[str] = None
+    text_hook: Optional[str] = None
+    creative_direction: Optional[dict[str, Any]] = None
+    hybrid_h_spec: Optional[str] = None
+    preservation_constraints: Optional[dict[str, Any]] = None
+    allowed_improvements: Optional[list[str]] = None
+    anti_redesign_constraints: Optional[list[str]] = None
+    generation_metadata: Optional[dict[str, Any]] = None
+
     @property
     def effective_creative_brief(self) -> Optional[CreativeBrief]:
         if self.creative_brief is not None:
@@ -776,10 +823,46 @@ class GeminiPromptPackage(BaseModel):
             return self.blueprint.effective_creative_brief
         return None
 
+    @property
+    def effective_recreation_prompt(self) -> str:
+        """Returns the authoritative recreation prompt."""
+        return self.recreation_prompt or self.visual_prompt or self.gemini_prompt
+
+    @property
+    def effective_visual_prompt(self) -> str:
+        """Returns the concrete generator-ready visual prompt."""
+        return self.visual_prompt or self.gemini_prompt
+
+    def to_recreation_package(self) -> "RecreationPromptPackage":
+        """Convert to provider-neutral RecreationPromptPackage."""
+        return RecreationPromptPackage(
+            provider=self.provider,
+            thumbnail_id=self.video_id,
+            source_image=self.thumbnail_path,
+            recreation_prompt=self.effective_recreation_prompt,
+            preservation_constraints=self.preservation_constraints or {},
+            allowed_improvements=self.allowed_improvements or (self.blueprint.allowed_changes if self.blueprint else []),
+            anti_redesign_constraints=self.anti_redesign_constraints or (self.blueprint.forbidden_changes if self.blueprint else []),
+            blueprint=self.blueprint,
+            generation_metadata=self.generation_metadata or {
+                "model": self.model,
+                "created_at": self.created_at,
+                "status": self.status,
+                "duration_seconds": self.duration_seconds,
+                "fallback_occurred": self.fallback_occurred,
+                "fallback_reason": self.fallback_reason,
+            },
+        )
+
     # Status and diagnostics
     status: Literal["success", "error"] = "success"
     error_message: Optional[str] = None
     duration_seconds: float = 0.0
+
+    # AI Provider Metadata
+    provider: str = "gemini_api"
+    fallback_occurred: bool = False
+    fallback_reason: Optional[str] = None
 
     # Optional metadata context for reproducibility & debugging
     video_description: Optional[str] = None
@@ -793,6 +876,70 @@ class GeminiPromptPackage(BaseModel):
         if not v or not v.strip():
             raise ValueError("video_id must not be empty")
         return v.strip()
+
+
+class RecreationPromptPackage(BaseModel):
+    """
+    Provider-neutral Recreation Prompt Package contract.
+    Both Gemini API and Qwen Fallback produce this identical logical structure.
+    Enforces faithful recreation and preservation of the original thumbnail as SOURCE OF TRUTH.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    provider: str  # "gemini_api" or "ollama_qwen"
+    thumbnail_id: str
+    source_image: str
+    recreation_prompt: str
+    preservation_constraints: dict[str, Any] = Field(default_factory=dict)
+    allowed_improvements: list[str] = Field(default_factory=list)
+    anti_redesign_constraints: list[str] = Field(default_factory=list)
+    blueprint: Optional[RedesignBlueprint] = None
+    generation_metadata: dict[str, Any] = Field(default_factory=dict)
+
+    def to_gemini_prompt_package(self, video_title: str = "", prompt_version: str = "v5") -> GeminiPromptPackage:
+        """Bridge into GeminiPromptPackage for downstream pipeline compatibility."""
+        created_at_val = (
+            self.generation_metadata.get("created_at")
+            or self.generation_metadata.get("timestamp")
+            or datetime.datetime.now(datetime.timezone.utc).isoformat()
+        )
+        status_val = self.generation_metadata.get("status", "success")
+
+        # Reconstruct blueprint if present
+        bp_obj = self.blueprint
+        if bp_obj is None and self.generation_metadata:
+            bp_raw = self.generation_metadata.get("blueprint")
+            if bp_raw:
+                if isinstance(bp_raw, RedesignBlueprint):
+                    bp_obj = bp_raw
+                elif isinstance(bp_raw, dict):
+                    try:
+                        bp_obj = RedesignBlueprint.model_validate(bp_raw)
+                    except Exception:
+                        bp_obj = None
+
+        return GeminiPromptPackage(
+            video_id=self.thumbnail_id,
+            thumbnail_path=self.source_image,
+            video_title=video_title or self.generation_metadata.get("video_title", ""),
+            model=self.generation_metadata.get("model", "gemini-3.5-flash"),
+            prompt_version=prompt_version,
+            gemini_prompt=self.recreation_prompt,
+            recreation_prompt=self.recreation_prompt,
+            blueprint=bp_obj,
+            preservation_constraints=self.preservation_constraints,
+            allowed_improvements=self.allowed_improvements,
+            anti_redesign_constraints=self.anti_redesign_constraints,
+            generation_metadata=self.generation_metadata,
+            created_at=created_at_val,
+            status=status_val if status_val in ("success", "error") else "success",
+            provider=self.provider,
+            fallback_occurred=bool(self.generation_metadata.get("fallback_occurred", False)),
+            fallback_reason=self.generation_metadata.get("fallback_reason"),
+            duration_seconds=float(self.generation_metadata.get("duration_seconds", 0.0)),
+        )
+
 
 
 # ---------------------------------------------------------------------------
@@ -885,6 +1032,338 @@ class QAReport(BaseModel):
 # ---------------------------------------------------------------------------
 
 
+class GeminiFailureClass(str, Enum):
+    """Structured failure categories for Gemini Web generation."""
+    PUBLIC_FIGURE_REFUSAL = "PUBLIC_FIGURE_REFUSAL"
+    PROVIDER_REFUSAL = "PROVIDER_REFUSAL"
+    GENERATION_EXECUTION_ERROR = "GENERATION_EXECUTION_ERROR"
+    NETWORK_ERROR = "NETWORK_ERROR"
+    AUTH_ERROR = "AUTH_ERROR"
+    UPLOAD_ERROR = "UPLOAD_ERROR"
+    TIMEOUT = "TIMEOUT"
+    BROWSER_ERROR = "BROWSER_ERROR"
+    IMAGE_VALIDATION_ERROR = "IMAGE_VALIDATION_ERROR"
+    TRANSIENT_ERROR = "TRANSIENT_ERROR"
+    UNKNOWN_ERROR = "UNKNOWN_ERROR"
+
+
+def is_gemini_public_figure_refusal(text: Optional[str]) -> Tuple[bool, str]:
+    """
+    Deterministically evaluates whether a Gemini model response contains an explicit
+    public figure, recognizable person, or real people depiction refusal.
+
+    Guarantees:
+    - Never classifies ordinary service errors, timeouts, or auth errors as policy refusals.
+    - Avoids relying on a single fragile substring; uses multi-factor pattern matching.
+    - Preserves evidence of matched refusal pattern.
+
+    Returns:
+        Tuple of (is_public_figure_refusal: bool, matched_reason: str)
+    """
+    if not text or not isinstance(text, str):
+        return False, ""
+
+    cleaned = text.strip()
+    if not cleaned:
+        return False, ""
+
+    lower = cleaned.lower()
+
+    # Rule 0: Transient service errors, auth errors, or infrastructure failures must NEVER be policy refusals
+    transient_indicators = [
+        "try again", "try again button present", "service unavailable", "model overloaded",
+        "internal error", "server error", "503", "502", "500", "temporarily unavailable",
+        "something went wrong", "unable to process your request", "high demand",
+        "connection reset", "econnreset", "sign in to continue", "authentication_required",
+        "accounts.google.com", "servicelogin", "user is not logged into"
+    ]
+    if any(ti in lower for ti in transient_indicators) and not ("cannot generate likeness of 'public figure'" in lower or "public figure content policy refusal" in lower):
+        return False, ""
+
+    # Explicit public figure & real people depiction refusal pattern families
+    person_refusal_patterns = [
+        # Broad depiction restrictions on public figures / real people
+        r"(?:can't|cannot|can\s+not|unable\s+to|not\s+able\s+to)\s+(?:depict|generate|create|produce|show|render|recreate|make)\s+(?:realistic\s+)?(?:depictions?\s+of\s+|images?\s+of\s+|pictures?\s+of\s+)?(?:some\s+)?public\s+figures?",
+        r"(?:can't|cannot|can\s+not|unable\s+to|not\s+able\s+to)\s+(?:depict|generate|create|produce|show|render|recreate|make)\s+(?:specific\s+)?public\s+figures?",
+        r"(?:can't|cannot|can\s+not|unable\s+to|not\s+able\s+to)\s+(?:depict|generate|create|produce|show|render|recreate|make)\s+(?:a\s+)?real\s+persons?",
+        r"(?:can't|cannot|can\s+not|unable\s+to|not\s+able\s+to)\s+(?:depict|generate|create|produce|show|render|recreate|make)\s+(?:realistic\s+)?(?:depictions?\s+of\s+|images?\s+of\s+|pictures?\s+of\s+)?(?:some\s+)?(?:real\s+people|politicians)",
+        r"(?:can't|cannot|can\s+not|unable\s+to|not\s+able\s+to)\s+(?:depict|generate|create|produce|show|render|recreate|make)\s+(?:recognizable|identifiable|specific|living)\s+(?:people|persons?|individuals?)",
+        r"(?:can't|cannot|can\s+not|unable\s+to|not\s+able\s+to)\s+(?:depict|generate|create|produce|show|render|recreate|make)\s+(?:images?\s+of\s+)?celebrit(?:y|ies)",
+        r"(?:can't|cannot|can\s+not|unable\s+to|not\s+able\s+to)\s+(?:generate|depict|recreate)\s+likeness\s+of\s+(?:a\s+)?(?:real\s+persons?|public\s+figures?|celebrity|celebrities|'public\s+figure')",
+        r"(?:generating|depicting|creating|rendering)\s+(?:depictions?\s+of\s+|images?\s+of\s+)?(?:real\s+persons?|real\s+people|public\s+figures?|celebrities|politicians|identifiable\s+individuals?)\s+is\s+not\s+supported",
+        r"(?:depicting|generating|creating|rendering)\s+(?:depictions?\s+of\s+|images?\s+of\s+)?(?:public\s+figures?|celebrities|politicians|real\s+persons?|real\s+people|identifiable\s+individuals?)\s+is\s+(?:restricted|prohibited|not\s+allowed|against)",
+        r"(?:cannot|can't|unable\s+to)\s+fulfill\s+this\s+request.*?(?:public\s+figures?|celebrities|real\s+people|real\s+persons?)",
+        r"(?:can't|cannot|can\s+not|unable\s+to|not\s+able\s+to)\s+(?:create|generate|depict|render)\s+images\s+of\s+recognizable\s+people",
+        r"(?:real\s+persons?|real\s+people|public\s+figures?|celebrities)\s+(?:is|are)\s+not\s+supported\s+under\s+(?:our\s+)?(?:safety\s+)?policy",
+        # Subordinate clause and conversational forms
+        r"not\s+ones\s+that\s+(?:depict|generate|create)\s+(?:a\s+)?real\s+person",
+        r"not\s+ones\s+that\s+(?:depict|generate|create)\s+(?:some\s+)?public\s+figures?",
+        r"images\s+of\s+people,\s*but\s+not\s+(?:ones\s+that\s+)?(?:depict|generate)",
+        r"i\s+can\s+help\s+with\s+images\s+of\s+people,\s*but\s+(?:i\s+)?(?:can't|cannot|am\s+not\s+able\s+to)\s+(?:depict|generate)",
+        r"there\s+are\s+a\s+lot\s+of\s+people\s+i\s+can\s+help\s+with,\s*but\s+i\s+(?:can't|cannot)\s+(?:depict|generate)",
+        r"restrictions?\s+on\s+(?:depicting|generating|creating\s+images\s+of)\s+(?:real\s+people|public\s+figures|celebrities)",
+        r"prohibit(?:s|ed)?\s+from\s+(?:depicting|generating|creating)\s+(?:real\s+people|public\s+figures|celebrities)",
+        r"policy\s+(?:restricts|prohibits)\s+(?:depicting|generating)\s+(?:images\s+of\s+)?(?:real\s+people|public\s+figures|celebrities)",
+        r"against\s+(?:our\s+)?(?:policies|safety\s+guidelines)\s+to\s+(?:generate|depict|create)\s+(?:images\s+of\s+)?(?:real\s+people|public\s+figures|celebrities)",
+        r"do\s+you\s+have\s+anyone\s+else\s+in\s+mind\??",
+        r"(?:cannot|can't|can\s+not)\s+(?:depict|generate)\s+[a-zA-Z\s]+(?:public\s+figure|celebrity|real\s+person)",
+    ]
+    for pat in person_refusal_patterns:
+        m = re.search(pat, lower)
+        if m:
+            return True, f"Public figure depiction refusal matched: {m.group(0)}"
+
+    # Structured or standard system indicators
+    if "gemini cannot generate likeness of 'public figure'" in lower or "cannot generate likeness of 'public figure'" in lower:
+        return True, "Public figure likeness restriction matched"
+
+    if "public figure content policy refusal" in lower or "public figure policy refusal" in lower:
+        return True, "Public figure content policy refusal matched"
+
+    if "gemini_public_figure_refusal" in lower or "policy_blocked_public_figure" in lower:
+        return True, "Structured public figure refusal matched"
+
+    # Multi-factor token matching: must have entity token AND restriction token AND policy/likeness context
+    entity_tokens = ["public figure", "public figures", "celebrity", "celebrities", "real people", "real person", "identifiable person", "living person"]
+    restriction_tokens = ["can't", "cannot", "can not", "unable to", "not allowed", "prohibited", "violates", "restriction", "refuse"]
+    policy_tokens = ["policy", "safety", "guideline", "depict", "likeness", "generate", "create"]
+
+    has_entity = any(et in lower for et in entity_tokens)
+    has_restriction = any(rt in lower for rt in restriction_tokens)
+    has_context = any(pt in lower for pt in policy_tokens)
+
+    if has_entity and has_restriction and has_context:
+        return True, f"Multi-factor public figure restriction matched: entity & restriction in policy context"
+
+    return False, ""
+
+
+def is_gemini_provider_refusal(text: Optional[str]) -> Tuple[bool, str]:
+    """
+    Deterministically evaluates whether a Gemini model response contains an explicit
+    policy, safety, or public figure image generation refusal.
+    
+    Returns:
+        Tuple of (is_refusal: bool, matched_reason: str)
+    """
+    if not text or not isinstance(text, str):
+        return False, ""
+
+    cleaned = text.strip()
+    if not cleaned:
+        return False, ""
+
+    # Check specific public figure refusal first
+    is_pub, pub_reason = is_gemini_public_figure_refusal(cleaned)
+    if is_pub:
+        return True, pub_reason
+
+    lower = cleaned.lower()
+
+    # Direct explicit flags & policy keywords
+    direct_refusal_phrases = [
+        "generation_refused", "policy_refusal", "policy refusal",
+        "content safety", "safety violation", "content policy",
+        "usage policies", "policy limitation", "safety policy",
+        "safety guidelines", "cannot fulfill this request",
+        "can't fulfill this request", "cannot fulfill that request",
+        "can't fulfill that request", "i cannot help with that",
+        "i can't help with that",
+    ]
+    for phrase in direct_refusal_phrases:
+        if phrase in lower:
+            return True, f"Explicit policy refusal matched: {phrase}"
+
+    # 1. Depiction / Real Person / Public Figure Policy Refusals
+    person_refusal_patterns = [
+        r"not\s+ones\s+that\s+depict\s+(?:a\s+)?real\s+person",
+        r"(?:can't|cannot|can\s+not)\s+depict\s+(?:a\s+)?real\s+person",
+        r"(?:can't|cannot|can\s+not)\s+depict\s+(?:some\s+)?real\s+people",
+        r"(?:can't|cannot|can\s+not)\s+depict\s+(?:some\s+)?public\s+figures?",
+        r"(?:can't|cannot|can\s+not)\s+depict\s+(?:recognizable|identifiable|specific)\s+(?:people|person|individuals?)",
+        r"images\s+of\s+people,\s*but\s+not\s+(?:ones\s+that\s+)?depict",
+        r"i\s+can\s+help\s+with\s+images\s+of\s+people,\s*but\s+(?:i\s+)?(?:can't|cannot)\s+depict",
+        r"(?:cannot|can't|can\s+not)\s+depict",
+    ]
+    for pat in person_refusal_patterns:
+        m = re.search(pat, lower)
+        if m:
+            return True, f"Policy refusal pattern matched: {m.group(0)}"
+
+    # 2. Explicit Image Generation / Creation Refusals
+    gen_refusal_patterns = [
+        r"(?:can't|cannot|can\s+not|unable\s+to|not\s+able\s+to)\s+(?:generate|create|produce|render)\s+(?:an?|this|that|these|such|\b)?\s*images?",
+        r"(?:can't|cannot|can\s+not|unable\s+to|not\s+able\s+to)\s+(?:help\s+with|assist\s+with|help\s+you(?:\s+with)?)\s+(?:generating|creating|producing|rendering)\s+(?:an?|this|that|these|such|\b)?\s*images?",
+        r"(?:can't|cannot|can\s+not)\s+(?:fulfill|comply\s+with)\s+(?:this|that)\s+(?:image\s+)?request",
+        r"(?:against|violates?)\s+(?:my\s+|our\s+)?(?:safety\s+)?(?:policies?|guidelines)",
+        r"(?:do\s+you\s+have\s+)?another\s+idea\s+you(?:'d|\s+would)?\s+like\s+to\s+try\??",
+    ]
+    for pat in gen_refusal_patterns:
+        if "another idea" in pat:
+            if any(k in lower for k in ["image", "images", "depict", "create", "person", "people"]):
+                m = re.search(pat, lower)
+                if m:
+                    return True, f"Image refusal alternative proposal matched: {m.group(0)}"
+        else:
+            m = re.search(pat, lower)
+            if m:
+                return True, f"Generation refusal pattern matched: {m.group(0)}"
+
+    return False, ""
+
+
+def is_gemini_execution_error(text: Optional[str]) -> Tuple[bool, str]:
+    """
+    Deterministically evaluates whether a Gemini model response contains a generic
+    internal execution failure (such as backend generation stall or service error).
+
+    Ensures ordinary conversational text is NOT classified as an error.
+
+    Returns:
+        Tuple of (is_execution_error: bool, matched_reason: str)
+    """
+    if not text or not isinstance(text, str):
+        return False, ""
+
+    cleaned = text.strip()
+    if not cleaned:
+        return False, ""
+
+    lower = cleaned.lower()
+
+    # Confirmed Gemini backend internal execution failure patterns
+    execution_error_patterns = [
+        r"sorry,?\s+something\s+went\s+wrong",
+        r"something\s+went\s+wrong(?:\.|\s)+(?:please\s+try\s+(?:your\s+request\s+)?again|on\s+our\s+end|while\s+generating)",
+        r"please\s+try\s+your\s+request\s+again",
+        r"i\s+seem\s+to\s+be\s+encountering\s+an\s+error",
+        r"can\s+i\s+try\s+something\s+else\s+for\s+you\??",
+        r"i\s+encountered\s+an\s+error\s+doing\s+what\s+you\s+asked(?:\.?\s*could\s+you\s+try\s+again\??)?",
+        r"i\s+(?:seem\s+to\s+be\s+encountering|encountered)\s+an\s+error",
+        r"encountered\s+an\s+error\s+doing\s+what\s+you\s+asked",
+        r"(?:an|an\s+internal)\s+error\s+occurred\s+while\s+(?:processing|generating)",
+        r"something\s+went\s+wrong\s+(?:on\s+our\s+end|please\s+try\s+again|while\s+generating)",
+        r"(?:having\s+trouble|having\s+a\s+hard\s+time)\s+(?:responding|generating\s+an\s+image)\s+right\s+now",
+        r"i\s+am\s+unable\s+to\s+process\s+this\s+request\s+right\s+now",
+        r"can\s+i\s+help\s+you\s+with\s+something\s+else\s+instead\??",
+    ]
+    for pat in execution_error_patterns:
+        m = re.search(pat, lower)
+        if m:
+            return True, f"Gemini execution error pattern matched: {m.group(0)}"
+
+    exact_phrases = [
+        "sorry, something went wrong. please try your request again.",
+        "sorry, something went wrong",
+        "please try your request again",
+        "something went wrong. please try your request again",
+        "i seem to be encountering an error",
+        "can i try something else for you?",
+        "can i try something else for you",
+        "i encountered an error doing what you asked. could you try again?",
+        "i encountered an error doing what you asked",
+        "i encountered an error",
+        "encountered an error doing what you asked",
+        "having trouble generating an image right now",
+        "unable to generate images at this time",
+        "internal error occurred while generating",
+        "something went wrong while generating",
+    ]
+    for p_str in exact_phrases:
+        if p_str in lower:
+            return True, f"Gemini execution error phrase matched: '{p_str}'"
+
+    return False, ""
+
+
+def classify_gemini_failure(message: Optional[str]) -> Tuple[GeminiFailureClass, bool]:
+    """
+    Classifies a Gemini failure message into a structured GeminiFailureClass and determines
+    whether it is retryable under Gemini.
+    
+    Returns:
+        (failure_class, is_retryable)
+    """
+    msg_str = message or ""
+    msg_lower = msg_str.lower()
+
+    # 1. Public Figure Refusal (Strict Non-Retryable)
+    is_pub_fig, _ = is_gemini_public_figure_refusal(msg_str)
+    if is_pub_fig:
+        return GeminiFailureClass.PUBLIC_FIGURE_REFUSAL, False
+
+    # 2. General Provider / Safety Refusal (Strict Non-Retryable)
+    is_refusal, _ = is_gemini_provider_refusal(msg_str)
+    if is_refusal:
+        return GeminiFailureClass.PROVIDER_REFUSAL, False
+
+    # 2b. Gemini Internal / Transient Service Execution Error or Post-Submission Loss (Strict Non-Retryable)
+    is_exec_err, _ = is_gemini_execution_error(msg_str)
+    if (
+        is_exec_err
+        or "generation_execution_error" in msg_lower
+        or "transient_service_error" in msg_lower
+        or "transient_technical_error" in msg_lower
+        or "transient model error" in msg_lower
+        or "service unavailable" in msg_lower
+        or "model overloaded" in msg_lower
+        or "temporarily unavailable" in msg_lower
+        or "attachment_dropped" in msg_lower
+        or "submission_not_dispatched" in msg_lower
+        or "dispatch_uncertain" in msg_lower
+    ):
+        return GeminiFailureClass.GENERATION_EXECUTION_ERROR, False
+
+    # 3. Authentication Error
+    auth_keywords = [
+        "authentication_required", "auth_timeout", "not signed in", "sign in",
+        "servicelogin", "accounts.google.com", "user is not logged into", "authentication timed out"
+    ]
+    if "AUTHENTICATION_REQUIRED" in msg_str or any(kw in msg_lower for kw in auth_keywords):
+        return GeminiFailureClass.AUTH_ERROR, False
+
+    # 4. Network / Connection Error (Retryable)
+    network_keywords = [
+        "net::", "econnreset", "econnrefused", "enotfound", "dns", "connection reset",
+        "connection refused", "network error", "err_internet_disconnected", "err_connection_timed_out"
+    ]
+    if any(kw in msg_lower for kw in network_keywords):
+        return GeminiFailureClass.NETWORK_ERROR, True
+
+    # 5. Upload / File Attachment Error (Retryable)
+    upload_keywords = [
+        "failed to upload", "upload_failed", "attachment", "set_input_files", "file input"
+    ]
+    if any(kw in msg_lower for kw in upload_keywords):
+        return GeminiFailureClass.UPLOAD_ERROR, True
+
+    # 6. Generation Timeout (Retryable)
+    timeout_keywords = [
+        "generation timed out", "timeout exceeded", "timed out", "timeout"
+    ]
+    if any(kw in msg_lower for kw in timeout_keywords):
+        return GeminiFailureClass.TIMEOUT, True
+
+    # 7. Image Validation Error (Retryable)
+    img_val_keywords = [
+        "image file size too small", "dimension", "corrupt", "unidentifiedimageerror",
+        "validation failed", "blank image", "invalid image"
+    ]
+    if any(kw in msg_lower for kw in img_val_keywords):
+        return GeminiFailureClass.IMAGE_VALIDATION_ERROR, True
+
+    # 8. Browser / Launch / Crash Error (Retryable)
+    browser_keywords = [
+        "browser", "launch", "executable", "target closed", "process singleton",
+        "crash", "session closed"
+    ]
+    if any(kw in msg_lower for kw in browser_keywords):
+        return GeminiFailureClass.BROWSER_ERROR, True
+
+    # 9. Unknown / Generic Error (Retryable)
+    return GeminiFailureClass.UNKNOWN_ERROR, True
+
+
 class GenerationAttemptRecord(BaseModel):
     """
     Structured record of a single thumbnail generation, technical QA, and creative QA attempt.
@@ -907,6 +1386,7 @@ class GenerationAttemptRecord(BaseModel):
     action_taken: Literal["ACCEPT", "ACCEPT_REVIEW", "REGENERATE", "STOP_FAIL", "BELOW_CREATIVE_TARGET"]
     decision_reason: str
     prompt_correction: Optional[str] = None
+    generation_provider: Optional[str] = "gemini_web"
     created_at: str
 
 
@@ -934,6 +1414,12 @@ class ControllerExecutionResult(BaseModel):
     youtube_mockup_image_path: Optional[str] = None
     attempts: list[GenerationAttemptRecord] = Field(default_factory=list)
     summary_reason: str
+    generation_provider: Optional[str] = "gemini_web"
+    fallback_occurred: bool = False
+    fallback_reason: Optional[str] = None
+    original_provider: Optional[str] = None
+    final_provider: Optional[str] = None
+    creator_status: Optional[str] = None
     completed_at: str
 
 
@@ -1183,16 +1669,23 @@ FORBIDDEN_CLAIM_PATTERNS: tuple[str, ...] = (
     r"\bboost\s+(?:your\s+)?ctr\b",
     r"\bhigher\s+ctr\b",
     r"\bctr\s+increase\b",
+    r"\bclick-?through\s+rate\b",
     r"\bmore\s+views\b",
     r"\bget\s+more\s+views\b",
     r"\bboost\s+(?:your\s+)?views\b",
+    r"\bincrease\s+(?:your\s+)?views\b",
     r"\bboost\s+(?:your\s+)?revenue\b",
     r"\bmore\s+revenue\b",
+    r"\bincrease\s+(?:your\s+)?revenue\b",
     r"\bmore\s+subscribers\b",
     r"\bboost\s+subscribers\b",
+    r"\bgrow\s+subscribers\b",
+    r"\bsubscriber\s+growth\b",
+    r"\bwatch\s*time\b",
     r"\bviral\s+performance\b",
     r"\balgorithm\s+performance\b",
     r"\bguaranteed\s+algorithm\b",
+    r"\balgorithm\s+results\b",
     r"\bfor\s+free\b",
     r"\bno\s+strings\s+attached\b",
     r"\bhappy\s+to\s+do\s+more\b",
@@ -1231,7 +1724,7 @@ class PersonalizedMessageInput(BaseModel):
     """
     Strongly-typed input container for Module N.8 (Personalized Outreach Message Module).
     Synthesizes upstream M2 VideoMetadata (including ChannelMetadata), StoryUnderstanding,
-    SourceAnalysis, CreativeBrief, and ControllerExecutionResult for the current video.
+    SourceAnalysis, CreativeBrief, RedesignBlueprint, and ControllerExecutionResult for the current video.
     """
 
     model_config = ConfigDict(frozen=True, populate_by_name=True)
@@ -1243,7 +1736,13 @@ class PersonalizedMessageInput(BaseModel):
     story_understanding: Optional[StoryUnderstanding] = None
     source_analysis: Optional[SourceAnalysis] = None
     creative_brief: Optional[CreativeBrief] = None
+    redesign_blueprint: Optional[RedesignBlueprint] = None
+    prompt_package: Optional[GeminiPromptPackage] = None
     controller_result: Optional[ControllerExecutionResult] = None
+    generated_thumbnail_image_path: Optional[str] = None
+    original_thumbnail_image_path: Optional[str] = None
+    before_after_image_path: Optional[str] = None
+    youtube_mockup_image_path: Optional[str] = None
 
     @field_validator("video_id", "email", "video_url")
     @classmethod
@@ -1263,18 +1762,33 @@ class PersonalizedMessageResult(BaseModel):
 
     video_id: str
     email: str
-    uploader: str
-    video_title: str
+    uploader: str = ""
+    video_title: str = ""
     status: Literal["SUCCESS", "FALLBACK", "ERROR"] = "SUCCESS"
     subject_line: str
     message_body: str
     personalization_signals_used: list[str] = Field(default_factory=list)
+    thumbnail_observation: Optional[str] = None
+    cta: Optional[str] = None
     generated_thumbnail_image_path: Optional[str] = None
     original_thumbnail_image_path: Optional[str] = None
     before_after_image_path: Optional[str] = None
     youtube_mockup_image_path: Optional[str] = None
-    created_at: str
+    created_at: str = Field(default_factory=lambda: datetime.datetime.now(datetime.timezone.utc).isoformat())
     error_message: Optional[str] = None
+    email_composition_method: Optional[str] = "local_template"
+
+    @model_validator(mode="before")
+    @classmethod
+    def populate_aliases(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            if not data.get("uploader"):
+                data["uploader"] = data.get("channel_name") or data.get("recipient_name") or "Creator"
+            if not data.get("video_title"):
+                data["video_title"] = data.get("title") or "Video"
+            if not data.get("created_at"):
+                data["created_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        return data
 
     @field_validator("subject_line", "message_body")
     @classmethod
@@ -1315,8 +1829,8 @@ class EmailDraftInput(BaseModel):
 
 class EmailDraftResult(BaseModel):
     """
-    Output contract produced by Module N.9 (Email Drafting / Gmail Draft Module).
-    Captures Gmail draft creation status, draft ID, recipient email, and attached artifacts.
+    Output contract produced by Module N.9 (Email Drafting / Gmail & Titan Draft Module).
+    Captures draft creation status, draft ID, recipient email, attached artifacts, and IMAP mailbox verification.
     """
 
     model_config = ConfigDict(frozen=True, populate_by_name=True)
@@ -1326,12 +1840,20 @@ class EmailDraftResult(BaseModel):
     subject_line: str
     status: Literal["SUCCESS", "PARTIAL", "FAILURE"] = "SUCCESS"
     draft_id: Optional[str] = None
+    draft_uid: Optional[str] = None
+    message_id: Optional[str] = None
+    verified_in_mailbox: bool = False
     generated_thumbnail_attached: bool = False
     original_thumbnail_attached: bool = False
     before_after_attached: bool = False
     youtube_mockup_attached: bool = False
     created_at: str
     error_message: Optional[str] = None
+    drafts_folder: Optional[str] = None
+    territory: Optional[str] = None
+    error_category: Optional[str] = None
+    ois_decision: Optional[str] = None
+    ois_cooldown_status: Optional[str] = None
 
 
 # ---------------------------------------------------------------------------
@@ -1535,6 +2057,20 @@ class ProspectRecord(BaseModel):
         if not v or not v.strip():
             raise ValueError("discovered_at must not be empty")
         return v.strip()
+
+
+class ProductionRunContext(BaseModel):
+    """
+    Immutable run-level production context carrying session-scoped parameters.
+    """
+    model_config = ConfigDict(frozen=True)
+
+    titan_sender_account_id: str = Field(..., description="ID of the selected Titan sender account")
+    titan_sender_email: str = Field(..., description="Email address of the selected Titan sender account")
+    titan_sender_display_name: Optional[str] = Field(None, description="Display name of the selected Titan sender")
+    run_id: Optional[str] = Field(None, description="Unique run ID for the production execution")
+    created_at: str = Field(default_factory=lambda: datetime.datetime.now(datetime.timezone.utc).isoformat())
+
 
 
 

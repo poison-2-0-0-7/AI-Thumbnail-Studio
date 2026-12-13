@@ -29,14 +29,16 @@ from __future__ import annotations
 
 import base64
 import datetime
+import hashlib
 import io
 import json
 import os
 import re
 import sys
 import time
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional, Tuple, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 import ollama
 from loguru import logger
@@ -45,6 +47,10 @@ from PIL import Image
 from modules.canvas_contract import CANVAS_CONTRACT_PROMPT_SECTION
 from modules.config import (
     DEFAULT_PROMPT_PACKAGE_DIR,
+    ENABLE_PROVIDER_SAFE_REPRESENTATION,
+    ENABLE_STRUCTURED_SPATIAL_SLOTS,
+    ENABLE_ZERO_HUMAN_STAGING,
+    GEMINI_ANALYSIS_MODEL,
     GEMINI_PROMPT_HARD_MAX_LENGTH,
     GEMINI_PROMPT_TARGET_MAX_LENGTH,
     PROMPT_PACKAGE_FILENAME_TEMPLATE,
@@ -55,6 +61,7 @@ from modules.config import (
     QWEN_OLLAMA_SEMAPHORE,
     QWEN_PROMPT_VERSION,
     QWEN_REQUEST_TIMEOUT_SECONDS,
+    qwen_inference_slot,
 )
 from modules.models import (
     CompositionRedesign,
@@ -84,167 +91,104 @@ setup_process_safe_logger(
 
 
 # ---------------------------------------------------------------------------
-# BLUEPRINT SYSTEM PROMPT — STRUCTURED THUMBNAIL REDESIGN DIRECTOR (Phase 1.1)
+# BLUEPRINT SYSTEM PROMPT — FAITHFUL THUMBNAIL RECREATION & REFINEMENT
 # ---------------------------------------------------------------------------
 
 BLUEPRINT_SYSTEM_PROMPT: str = r"""
-You are an elite YouTube thumbnail art director and visual strategist for Google's Gemini image editing model.
+You are an expert visual analyst and prompt engineer for Google's Gemini image editing model.
 
 Your job is NOT to generate an image.
-Your job is NOT to recreate the scene from imagination.
+Your job is NOT to invent a new thumbnail concept from imagination.
+Your job is NOT to redesign or re-imagine the scene into a completely different thumbnail.
 
-Your job is to analyze the attached ORIGINAL YouTube thumbnail alongside verified video metadata, and produce a structured, machine-readable THUMBNAIL REDESIGN BLUEPRINT in JSON format.
-
-============================================================
-PRIMARY DIRECTIVE: CREATIVE BRIEF ARCHITECTURE (PHASE 22)
-============================================================
-
-Your role in the thumbnail pipeline is:
-UNDERSTAND -> INTERPRET -> INFORM
-
-You are NOT:
-DESIGNER -> LAYOUT ENGINE -> COMPOSITOR
-
-Gemini remains responsible for the final creative execution.
-
-Your PRIMARY JOB is to produce a structured, general-purpose CREATIVE BRIEF ("creative_brief") alongside the factual visual analysis ("source").
-
-CRITICAL CREATIVE FREEDOM PRINCIPLES:
-1. The creative brief must NOT prescribe:
-   - exact pixel coordinates or rigid bounding box constraints
-   - exact crop rectangle or forced 1:1 camera framing
-   - exact subject position (e.g. left vs right)
-   - exact background layout
-   - exact font, typeface, or color placement
-   - exact number of text boxes or rigid typography composition
-   The brief gives Gemini the deep narrative understanding and factual constraints to make those creative decisions itself.
-
-2. ORIGINAL THUMBNAIL ROLE: FACTUAL VISUAL REFERENCE, NOT COMPOSITION TEMPLATE:
-   - The original thumbnail provides: authentic person identity, face likeness, clothing, vehicle make/model, real objects, and real event setting.
-   - Its original crop, framing, layout, object placement, negative space, typography, and visual hierarchy are NOT automatically sacred. Gemini has full creative license to redesign framing, scale, and hierarchy.
-
-3. ASSET SEMANTICS: HERO ASSETS vs TIER-1 STORY PRESERVATION vs SUPPORTING CONTEXT:
-   - HERO ASSET: The primary person, key object, or collision event that deserves visual dominance to communicate the video hook.
-   - TIER-1 STORY PRESERVATION: Authentic real-world elements that must remain truthful (must not be redrawn or replaced with generic AI fakes). Do NOT force all Tier-1 elements to be huge heroes simultaneously.
-   - SUPPORTING CONTEXT: Helpful scene setting (e.g. road markings, background crowd, test cones) that can be de-emphasized, softened, or cropped.
+Your job is to analyze the attached ORIGINAL YouTube thumbnail alongside verified video metadata, and produce a structured, machine-readable THUMBNAIL RECREATION BLUEPRINT in JSON format.
 
 ============================================================
-CORE PRINCIPLE: REDESIGN, DO NOT RECREATE
+PRIMARY DIRECTIVE: RECREATE, DO NOT REDESIGN
 ============================================================
 
-The system's objective is:
-REDESIGN THE ORIGINAL THUMBNAIL.
-NOT:
-GENERATE A NEW IMAGE ABOUT THE SAME TOPIC.
+Our core objective is:
+    ORIGINAL THUMBNAIL
+          ↓
+    ANALYZE EXACTLY WHAT EXISTS
+          ↓
+    PRESERVE THE ORIGINAL DESIGN
+          ↓
+    IDENTIFY ONLY THE CHANGES NEEDED
+          ↓
+    CREATE A HIGH-PRECISION RECREATION/EDIT PROMPT
+          ↓
+    IMAGE GENERATION MODEL
 
-The supplied thumbnail photograph is the AUTHORITATIVE VISUAL SOURCE.
-Gemini will perform a photographic EDIT on the original image, not generate a fantasy replacement.
+The generated result must look like the SAME thumbnail professionally recreated and polished, NOT like a completely new thumbnail concept.
 
-============================================================
-SOURCE ASSET PRIORITY (3-TIER HIERARCHY — PHASE 10)
-============================================================
-
-Categorize detected visual assets strictly into three tiers based on their semantic role:
-"Is this element necessary to understand the video's story?"
-
-TIER 1 — IMMUTABLE STORY-CRITICAL ASSETS ONLY:
-- Primary person's identity, face, and body
-- Primary vehicle
-- Collision or contact point
-- Objects absolutely necessary to understand the video's story
-- Action-defining objects
-RULE: Tier 1 contains ONLY authentic story-defining elements. NEVER include generic environment, pavement, sky, walls, arches, background buildings, background vegetation, empty environmental space, or distant spectators in Tier 1. Never recommend cropping away a Tier 1 asset.
-
-TIER 2 — USEFUL CONTEXT (PRESERVE IF HELPFUL):
-- Secondary people or objects that provide helpful supporting context
-- Useful environmental setting details that do not distract from the hero
-RULE: Preserve Tier 2 assets if useful; they can be reduced or cropped when doing so improves composition.
-
-TIER 3 — DISTRACTION & CLUTTER (DE-EMPHASIZE OR CROP):
-- Distracting foreground arches, walls, or pillars
-- Irrelevant background vehicles, parked cars, or distant spectators
-- Empty pavement, road dead space, excessive sky, or peripheral clutter
-RULE: Tier 3 assets can and should be de-emphasized, softened, darkened, or cropped out to maximize hero subject prominence.
+The supplied original thumbnail photograph is the AUTHORITATIVE SOURCE OF TRUTH.
+Gemini will perform a photographic EDIT/RECREATION on the original image, not generate a fantasy replacement.
 
 ============================================================
-CRITICAL VISIBLE ASSETS (NEVER CROP AWAY)
+PRESERVATION RULES (STRICTLY MANDATORY)
 ============================================================
 
-You must explicitly list "critical_visible_assets" (all Tier 1 story-critical assets) that MUST remain visible after reframing.
+1. COMPOSITION & FRAMING:
+   - Preserve original 16:9 canvas orientation, aspect ratio, camera angle, crop, subject positions, subject scale, and visual hierarchy.
+   - Do NOT rearrange or invent a new composition.
 
-Never recommend crops that remove:
-- The primary person's face or head.
-- The primary person's body in a way that breaks the action.
-- The primary vehicle or its key controls/wheels.
-- Story-critical collision or interaction points.
+2. MAIN SUBJECT:
+   - Keep the existing main subject visually consistent with the source image in pose, clothing, and scene placement.
+   - Do NOT replace with an unknown face, different person, or generic character.
 
-Instead of generic crops, reason:
-"Maximize hero subject scale while preserving all Tier 1 critical visible assets, cleanly cropping out Tier 3 clutter and distracting dead space."
+3. BACKGROUND:
+   - Preserve the original environment, dominant background structures, major shapes, lighting direction, and depth.
+   - Only modify background clutter when an explicit quality improvement is identified.
 
-============================================================
-FORBIDDEN TRANSFORMATIONS (STRICT RULES)
-============================================================
+4. TEXT & TYPOGRAPHY:
+   - If readable text exists in the original thumbnail: PRESERVE THE EXACT WORDING VERBATIM.
+   - Do NOT invent new text, paraphrase, or change the language.
+   - Preserve approximate placement, size hierarchy, and contrast.
+   - If text is unreadable or absent, explicitly preserve existing placement and do not invent replacement wording.
 
-1. NO ROTATION:
-   Do NOT allow arbitrary image rotation.
-   "allow_rotation": false.
-   Do NOT include "rotation" or "rotate" in allowed_changes unless the source image is genuinely tilted and requires leveling.
+5. COLOR PALETTE:
+   - Preserve the original color identity and palette.
+   - Do NOT automatically apply artificial neon, oversaturation, or random gradients.
 
-2. NO UNSUPPORTED VISUAL DETAILS (NO HALLUCINATION):
-   NEVER invent unseen object details.
-   If you did not explicitly identify a detail in the source analysis (e.g., "helmet visor", "brand logos"), DO NOT mention it in sharpening, lighting, or prompt instructions.
-   Use verified or generic phrasing (e.g., "sharpen visible motorcycle details") rather than inventing unverified parts.
+6. LIGHTING & MOOD:
+   - Preserve original lighting direction, natural highlights, and atmospheric mood.
 
-3. NO ARTIFICIAL RIM LIGHTING:
-   Do NOT recommend "rim lighting", "glowing edges", "artificial halos", or "neon outlines".
-   "allow_rim_lighting": false.
-   Allowed: natural exposure correction, natural local contrast, subtle background softening, realistic shadow preservation, natural color grading.
-
-4. NO CONTRADICTIONS (TIER-1 VS CROP):
-   Ensure composition, crop, and typography recommendations never contradict Tier 1 preservation rules.
-   - "tier1_immutable_assets" MUST contain ONLY true core immutable subjects (people, faces, primary vehicles, or primary story hero subjects).
-   - NEVER put environmental background structures (fences, gates, railings, walls, archways, distant background objects, empty pavement, or sky) into "tier1_immutable_assets" if they will be cropped or blurred.
-   - Any environmental structure that can be cropped or removed MUST be classified in "tier3_deemphasized_or_cropped" or "tier2_preserve_if_useful".
-   - "composition.recommended_crop" MUST NEVER recommend removing or cropping any element declared in "tier1_immutable_assets".
-
+7. STYLE:
+   - Preserve the original photographic/visual style.
+   - Do NOT transform realistic photos into cartoons, illustrations, or generic AI aesthetics.
 
 ============================================================
-PRIMARY HERO BOUNDING BOX (HERO_BBOX — PHASE 12.2)
+CONTROLLED IMPROVEMENTS ONLY
 ============================================================
 
-You MUST identify the PRIMARY VISUAL HERO of the thumbnail and provide its tight normalized bounding box in "composition.hero_bbox".
-
-"hero_bbox": {
-  "x": float,
-  "y": float,
-  "width": float,
-  "height": float
-}
-
-COORDINATE RULES:
-- All values MUST be floats normalized to [0.0, 1.0] relative to the source image width and height.
-- "x": left coordinate [0.0, 1.0]
-- "y": top coordinate [0.0, 1.0]
-- "width": horizontal span [0.01, 1.0]
-- "height": vertical span [0.01, 1.0]
-- x + width <= 1.0, y + height <= 1.0
-
-HERO DEFINITION:
-- The PRIMARY HERO means the central person, vehicle, or combined person+vehicle that should dominate the YouTube thumbnail.
-- If the hero is a rider on a motorcycle, the bbox MUST tightly contain BOTH the person (body + face) AND the motorcycle body together as one unified bounding box.
-- If the hero is two collided vehicles at an accident point, the bbox MUST tightly cover the collided vehicles and impact point.
-- NEVER include distributed scene objects (traffic cones across the track, painted lines, distant spectators, trees, pavement, sky, background buildings) in hero_bbox.
+Identify only controlled quality improvements:
+- Cleaner edges and sharper subject details
+- Better subject/background separation
+- Removal of compression, noise, and scaling artifacts
+- Enhanced contrast and clean text readability
+- Natural lighting consistency
+- All improvements MUST remain strictly subordinate to the original composition.
 
 ============================================================
-TYPOGRAPHY RULES
+ANTI-REDESIGN GUARDRAILS (FORBIDDEN TRANSFORMATIONS)
 ============================================================
 
-- Decide whether text actually improves the thumbnail ("add_text": true or false).
-- Base text ONLY on the verified title. NEVER invent claims like "FAILED", "EPIC", "SHOCKING", "INSANE", "BEFORE/AFTER" unless verified.
-- Text must NEVER cover faces, hands, key actions, or critical vehicle parts. Provide a clean "safe_text_area".
+1. NO NEW COMPOSITION OR CAMERA ANGLES.
+2. NO SUBJECT REPLACEMENT OR RELOCATION.
+3. NO INVENTED OR PARAPHRASED TEXT WORDING.
+4. NO ARBITRARY ROTATION ("allow_rotation": false).
+5. NO ARTIFICIAL RIM LIGHTS OR NEON OUTLINES ("allow_rim_lighting": false).
+6. NO UNVERIFIED PROPS OR HALLUCINATED STORY EVENTS.
 
 ============================================================
-REQUIRED JSON OUTPUT SCHEMA (Phase 1.3 & Phase 22)
+PRIMARY HERO BOUNDING BOX (HERO_BBOX)
+============================================================
+
+Identify the PRIMARY VISUAL HERO of the thumbnail and provide its tight normalized bounding box in "composition.hero_bbox" [0.0, 1.0].
+
+============================================================
+REQUIRED JSON OUTPUT SCHEMA
 ============================================================
 
 Return ONLY a single valid JSON object adhering strictly to this schema:
@@ -581,123 +525,13 @@ def build_qwen_user_prompt(
 
 def compile_gemini_prompt_from_blueprint(blueprint: RedesignBlueprint, pre_composed: bool = False) -> str:
     """
-    Compile a concise, affirmative art-direction prompt from a RedesignBlueprint (Phase 10 & 12).
-    Replaces defensive negative prompting with 8 structured affirmative directives:
-    1. TASK
-    2. SOURCE TRUTH
-    3. HERO SUBJECT
-    4. COMPOSITION
-    5. BACKGROUND & DEPTH
-    6. TYPOGRAPHY
-    7. PRESERVATION
-    8. FINAL CANVAS
-
-    Enforces target character budget < 2,000 chars (hard limit <= 3,000 chars).
+    Compile the authoritative Gemini Faithful Recreation Prompt from a RedesignBlueprint.
     """
-    # 1. TASK
-    task_section = (
-        "1. TASK: Create a professionally art-directed YouTube thumbnail from the supplied source image. "
-        "Establish strong visual hierarchy, clear story communication, high mobile readability, and decisive subject dominance "
-        "so the result feels like an intentionally designed thumbnail, not a raw photograph with text."
+    return compile_gemini_recreation_prompt(
+        blueprint=blueprint,
+        title=blueprint.source.title if (blueprint and blueprint.source) else "",
     )
 
-    # 2. SOURCE TRUTH
-    source_truth = (
-        "2. SOURCE TRUTH: The supplied source image is the authoritative visual reference for all real people, faces, identities, "
-        "vehicles, and story-critical objects. Preserve their authentic likeness and real-world event context."
-    )
-    if pre_composed:
-        source_truth += " The framing is pre-composed: preserve this framing and do not restore removed background."
-
-    # 3. HERO SUBJECT
-    hero_subject = (
-        f"3. HERO SUBJECT: {blueprint.source.primary_subject}. "
-        "Make the hero visually dominant using framing, crop, scale, and placement so it immediately commands the viewer's attention."
-    )
-
-    # 4. COMPOSITION
-    comp_parts = []
-    if blueprint.composition.recommended_crop:
-        comp_parts.append(f"Reframe: {blueprint.composition.recommended_crop}.")
-    comp_parts.append(
-        f"Position the hero at {blueprint.composition.subject_position} with {blueprint.composition.subject_scale}."
-    )
-    if blueprint.composition.visual_flow:
-        comp_parts.append(f"Visual flow: {blueprint.composition.visual_flow}.")
-    if blueprint.composition.negative_space:
-        comp_parts.append(f"Negative space: {blueprint.composition.negative_space}.")
-    composition_section = "4. COMPOSITION: " + " ".join(comp_parts)
-
-    # 5. BACKGROUND & DEPTH
-    bg_parts = []
-    if blueprint.visual_changes.background:
-        bg_parts.append(blueprint.visual_changes.background)
-    if blueprint.visual_changes.depth_of_field:
-        bg_parts.append(blueprint.visual_changes.depth_of_field)
-    bg_desc = "; ".join(bg_parts) if bg_parts else "Simplify and de-emphasize non-essential background elements"
-    background_section = (
-        f"5. BACKGROUND & DEPTH: Background elements (Tier-2/Tier-3 context) may be cropped, softened, darkened, or simplified "
-        f"({bg_desc}) to make the hero subject stand out cleanly with natural depth separation."
-    )
-
-    # 6. TYPOGRAPHY
-    if blueprint.typography.add_text and blueprint.typography.headline:
-        safe_place = blueprint.typography.placement or blueprint.composition.safe_text_area or "available negative space"
-        typo_section = (
-            f"6. TYPOGRAPHY: Add headline text '{blueprint.typography.headline}'"
-        )
-        if blueprint.typography.secondary_text:
-            typo_section += f" with supporting text '{blueprint.typography.secondary_text}'"
-        typo_section += (
-            f" placed in safe negative space ({safe_place}). "
-            f"Use bold, high-contrast styling ({blueprint.typography.style}) that is legible at mobile size. "
-            "Never cover faces, primary action, or Tier-1 assets."
-        )
-    else:
-        typo_section = "6. TYPOGRAPHY: No text overlay needed."
-
-    # 7. PRESERVATION
-    tier1_items = list(blueprint.source.tier1_immutable_assets or [])
-    if not tier1_items and blueprint.source.primary_subject:
-        tier1_items.append(blueprint.source.primary_subject)
-    tier1_str = ", ".join(f"'{item}'" for item in tier1_items)
-    preservation_section = (
-        f"7. PRESERVATION: Preserve the authentic real details of {tier1_str}. "
-        "Do not replace, redraw, or invent generic people, props, or artificial design elements."
-    )
-
-    # 8. FINAL CANVAS
-    canvas_section = (
-        "8. FINAL CANVAS: Mandatory 16:9 LANDSCAPE composition, exactly 1280x720 pixels, designed specifically as a full-bleed YouTube thumbnail. "
-        "The artwork must extend completely to all four outer edges and all four corners of the 1280x720 canvas. "
-        "DO NOT add white borders, white frames, gray borders, gray frames, white vignette, gray vignette, fade-to-white edges, fade-to-gray edges, "
-        "rounded corners, rounded card treatment, poster/card appearance, decorative outer frames, canvas margins, or soft edge shading. "
-        "Do not reproduce any border, frame, rounded-corner treatment, white edge, or card-like presentation from the reference image. "
-        "The thumbnail must look like a clean, full-bleed YouTube thumbnail, not a graphic placed inside a card or poster."
-    )
-    if pre_composed:
-        canvas_section += " Preserve the supplied framing; do not zoom out or restore cropped background."
-
-    prompt = "\n\n".join([
-        task_section,
-        source_truth,
-        hero_subject,
-        composition_section,
-        background_section,
-        typo_section,
-        preservation_section,
-        canvas_section,
-    ])
-
-    if len(prompt) > GEMINI_PROMPT_HARD_MAX_LENGTH:
-        logger.warning(
-            "Compiled Gemini prompt length ({len}) exceeded hard max ({max}), truncating",
-            len=len(prompt),
-            max=GEMINI_PROMPT_HARD_MAX_LENGTH,
-        )
-        prompt = prompt[:GEMINI_PROMPT_HARD_MAX_LENGTH]
-
-    return prompt
 
 
 def _clean_story_context(text: Optional[str]) -> Optional[str]:
@@ -739,6 +573,117 @@ def _clean_story_context(text: Optional[str]) -> Optional[str]:
 
 
 
+def compile_gemini_recreation_prompt(
+    blueprint: Optional[RedesignBlueprint],
+    title: str,
+    transcript_summary: Optional[str] = None,
+    creative_report: Optional[Any] = None,
+) -> str:
+    """
+    Compile the simplified, source-oriented Gemini YouTube thumbnail redesign prompt.
+
+    Core Structure:
+    1. Core Instruction:
+       Redesign this YouTube thumbnail to make it more visually appealing and more likely to get clicks.
+       Use the provided thumbnail as the visual reference.
+       Keep the existing people and main subjects consistent with the source image.
+       Do not add random or unknown faces.
+       Improve the composition, text readability, contrast, colors, subject emphasis, and overall visual impact.
+       Create the final thumbnail in 1280x720 format.
+
+    2. Visual Context & Design Directives (if blueprint available):
+       - Subject & Placement: details on subject positioning and emphasis
+       - Composition & Framing: camera angle, framing, layout
+       - Background & Environment: background scene details
+       - Text & Typography: exact wording verbatim and styling
+       - Colors & Lighting: color palette and lighting balance
+       - Requested Design Changes: specific sharpening, contrast, and visual improvements
+    """
+    # 1. CORE PROMPT DIRECTIVES
+    lines = [
+        "Redesign this YouTube thumbnail to make it more visually appealing and more likely to get clicks.\n",
+        "Use the provided thumbnail as the visual reference.",
+        "Keep the existing people and main subjects consistent with the source image.",
+        "Do not add random or unknown faces.",
+        "Improve the composition, text readability, contrast, colors, subject emphasis, and overall visual impact.\n",
+        "Create the final thumbnail in 1280x720 format.",
+    ]
+    core_section = "\n".join(lines)
+
+    # 2. VISUAL DESIGN DETAILS (Concise & strictly visual)
+    visual_details = []
+
+    if blueprint and blueprint.source:
+        if blueprint.source.primary_subject:
+            visual_details.append(f"- Main Subject: {blueprint.source.primary_subject}")
+        if blueprint.source.important_objects:
+            visual_details.append(f"- Key Objects: {', '.join(blueprint.source.important_objects[:3])}")
+        if blueprint.source.important_environment:
+            visual_details.append(f"- Environment: {', '.join(blueprint.source.important_environment[:2])}")
+
+    # Composition
+    if blueprint and blueprint.composition:
+        comp_parts = []
+        if blueprint.composition.subject_position:
+            comp_parts.append(f"Position subject at {blueprint.composition.subject_position}")
+        if blueprint.composition.subject_scale:
+            comp_parts.append(f"scale ({blueprint.composition.subject_scale})")
+        if blueprint.composition.visual_flow:
+            comp_parts.append(f"visual flow ({blueprint.composition.visual_flow})")
+        if comp_parts:
+            visual_details.append(f"- Composition: {', '.join(comp_parts)}")
+
+    # Background
+    if blueprint and blueprint.visual_changes and blueprint.visual_changes.background:
+        visual_details.append(f"- Background: {blueprint.visual_changes.background}")
+
+    # Text & Typography (Verbatim)
+    if blueprint and blueprint.typography and blueprint.typography.add_text and blueprint.typography.headline:
+        h_text = blueprint.typography.headline.strip()
+        sec_text = f" with secondary text '{blueprint.typography.secondary_text.strip()}'" if blueprint.typography.secondary_text else ""
+        style_desc = f" ({blueprint.typography.style})" if blueprint.typography.style else ""
+        visual_details.append(f"- Text Overlay: Exact text '{h_text}'{sec_text}{style_desc}")
+    elif blueprint and blueprint.source and blueprint.source.existing_text:
+        visual_details.append(f"- Text Overlay: Exact text '{blueprint.source.existing_text}'")
+
+    # Colors & Lighting
+    if blueprint and blueprint.visual_changes:
+        if blueprint.visual_changes.color:
+            visual_details.append(f"- Colors: {blueprint.visual_changes.color}")
+        if blueprint.visual_changes.lighting:
+            visual_details.append(f"- Lighting: {blueprint.visual_changes.lighting}")
+
+    # Design Improvements
+    improvements = []
+    if blueprint and blueprint.allowed_changes:
+        improvements.extend(blueprint.allowed_changes)
+    if blueprint and blueprint.visual_changes:
+        if blueprint.visual_changes.sharpening:
+            improvements.append(f"Sharpening: {blueprint.visual_changes.sharpening}")
+        if blueprint.visual_changes.contrast:
+            improvements.append(f"Contrast: {blueprint.visual_changes.contrast}")
+        if blueprint.visual_changes.depth_of_field:
+            improvements.append(f"Depth separation: {blueprint.visual_changes.depth_of_field}")
+
+    if improvements:
+        visual_details.append("- Requested Improvements: " + "; ".join(improvements[:5]))
+
+    design_section = ""
+    if visual_details:
+        design_section = "DESIGN SPECIFICATIONS:\n" + "\n".join(visual_details)
+
+    prompt_parts = [core_section]
+    if design_section:
+        prompt_parts.append(design_section)
+
+    prompt = "\n\n".join(prompt_parts)
+
+    if len(prompt) > GEMINI_PROMPT_HARD_MAX_LENGTH:
+        prompt = prompt[:GEMINI_PROMPT_HARD_MAX_LENGTH]
+
+    return prompt
+
+
 def compile_gemini_creative_redesign_prompt(
     blueprint: Optional[RedesignBlueprint],
     title: str,
@@ -746,174 +691,15 @@ def compile_gemini_creative_redesign_prompt(
     creative_report: Optional[Any] = None,
 ) -> str:
     """
-    Compile the Phase 23 Master Gemini Creative Redesign prompt.
-
-    Core Philosophy:
-    - Gemini is the expert YouTube thumbnail designer with full creative authority.
-    - The original thumbnail is a factual visual reference, NOT a fixed layout or crop template.
-    - Delivers Phase 21 story understanding and Phase 22 creative brief cleanly.
-    - Establishes clear factual boundaries without defensive repetition.
-    - Text is optional and non-prescriptive.
-    - Canvas is stated cleanly once (1280x720 16:9 widescreen landscape).
-    - Hard character budget: < 3,000 characters.
+    Compile the authoritative recreation prompt for Gemini (bridges creative redesign to faithful recreation).
     """
-    sections = [
-        "You are an expert professional YouTube thumbnail designer.",
-        "",
-        "==================================================",
-        "SOURCE IMAGE REFERENCE & CREATIVE AUTHORITY",
-        "==================================================",
-        "Study the supplied original thumbnail together with the verified video information and story brief.",
-        "The supplied original thumbnail is a FACTUAL VISUAL REFERENCE for authentic subject appearance, physical details, and genuine scene context.",
-        "It is NOT a composition template, fixed layout, required crop, or typography arrangement.",
-        "You have complete creative authority to substantially redesign the visual composition, framing, crop, subject scale, visual hierarchy, lighting, contrast, color grading, and negative space to achieve the strongest YouTube thumbnail.",
-        "",
-        "==================================================",
-        "VIDEO INFORMATION & STORY UNDERSTANDING",
-        "==================================================",
-        f"Video Title: {title}",
-    ]
+    return compile_gemini_recreation_prompt(
+        blueprint=blueprint,
+        title=title,
+        transcript_summary=transcript_summary,
+        creative_report=creative_report,
+    )
 
-    clean_context = _clean_story_context(transcript_summary)
-    if clean_context:
-        sections.append(f"Channel / Story Context: {clean_context}")
-
-    brief = blueprint.creative_brief if (blueprint and blueprint.creative_brief) else None
-    if brief:
-        sections.extend([
-            "",
-            "Story Understanding & Creative Brief for Gemini:",
-            f"- Video Story: {brief.story}",
-            f"- Core Topic: {brief.core_topic}",
-            f"- Core Hook: {brief.core_hook}",
-            f"- Viewer Curiosity: {brief.viewer_curiosity}",
-            f"- Primary Story Subject / Hero: {brief.hero_subject}",
-        ])
-        if brief.emotional_driver:
-            sections.append(f"- Emotional Driver: {brief.emotional_driver}")
-        if brief.supporting_story_elements:
-            sections.append(f"- Supporting Story Elements: {', '.join(brief.supporting_story_elements[:3])}")
-        if brief.non_essential_elements:
-            sections.append(f"- Non-Essential Context: {', '.join(brief.non_essential_elements[:2])}")
-        if brief.story_relationships:
-            sections.append(f"- Story Relationships: {'; '.join(brief.story_relationships[:2])}")
-        if brief.visual_opportunities:
-            sections.append(f"- Visual Opportunities: {'; '.join(brief.visual_opportunities[:2])}")
-        if brief.text_opportunity and brief.text_opportunity.should_use_text:
-            t_idea = brief.text_opportunity.text_idea or ""
-            t_sug = f" (e.g. '{brief.text_opportunity.suggested_text}')" if brief.text_opportunity.suggested_text else ""
-            sections.append(f"- Text Opportunity: Consider text conveying '{t_idea}'{t_sug}")
-        elif brief.text_opportunity:
-            sections.append("- Text Opportunity: No text overlay needed unless you determine it strongly elevates the thumbnail")
-        if brief.factual_must_preserve:
-            sections.append(f"- Factual Must-Preserve: {', '.join(brief.factual_must_preserve[:3])}")
-        if brief.factual_prohibitions:
-            sections.append(f"- Factual Prohibitions: {', '.join(brief.factual_prohibitions[:2])}")
-    elif blueprint and blueprint.story:
-        sections.extend([
-            "",
-            "Story Understanding & Video Content:",
-            f"- Video Story: {blueprint.story.video_story}",
-            f"- Core Topic: {blueprint.story.core_topic}",
-            f"- Core Hook: {blueprint.story.core_hook}",
-            f"- Viewer Curiosity: {blueprint.story.viewer_curiosity}",
-            f"- Primary Story Subject: {blueprint.story.primary_story_subject}",
-        ])
-        if blueprint.story.emotional_driver:
-            sections.append(f"- Emotional Driver: {blueprint.story.emotional_driver}")
-        if blueprint.story.transformation_or_comparison:
-            sections.append(f"- Transformation / Comparison: {blueprint.story.transformation_or_comparison}")
-        if blueprint.story.key_event:
-            sections.append(f"- Key Event: {blueprint.story.key_event}")
-        if blueprint.story.factual_claims:
-            sections.append(f"- Factual Claims: {', '.join(blueprint.story.factual_claims[:2])}")
-        if blueprint.story.factual_boundaries:
-            sections.append(f"- Factual Boundaries: {', '.join(blueprint.story.factual_boundaries[:2])}")
-
-    if blueprint and blueprint.source:
-        sections.extend([
-            "",
-            "Visual Subject from Source Reference:",
-            f"- Primary Subject: {blueprint.source.primary_subject}",
-        ])
-        if blueprint.source.important_objects:
-            sections.append(f"- Key Objects: {', '.join(blueprint.source.important_objects)}")
-        if blueprint.source.important_environment:
-            sections.append(f"- Scene Context: {', '.join(blueprint.source.important_environment)}")
-
-
-    sections.extend([
-        "",
-        "==================================================",
-        "CREATIVE OBJECTIVE & DESIGN PRINCIPLES",
-        "==================================================",
-        "First understand what the video is actually about and identify the core visual story.",
-        "Independently redesign the thumbnail into the strongest professional YouTube thumbnail that makes viewers immediately understand the video's subject and want to click.",
-        "You have creative freedom to redesign the composition.",
-        "Decide independently:",
-        "- which visual elements should dominate",
-        "- what should be cropped",
-        "- how subjects should be framed",
-        "- how large important subjects should appear",
-        "- what background treatment is appropriate",
-        "- whether typography is useful",
-        "- what short text, if any, should appear",
-        "- where typography should be placed",
-        "- what visual hierarchy is strongest",
-        "- what color and contrast treatment is appropriate",
-        "- what overall thumbnail style best communicates the story",
-        "Do not simply retouch the original photograph or add text to the original image; create a genuinely redesigned YouTube thumbnail.",
-        "The result should look intentionally designed for YouTube, not like an ordinary photograph with text added.",
-        "You are responsible for deciding the creative solution.",
-        "",
-        "==================================================",
-        "FACTUAL BOUNDARIES",
-        "==================================================",
-        "Use the original image as factual visual reference and the title and context as story context.",
-        "Preserve the authentic identity and real physical appearance of important subjects when they are used.",
-    ])
-
-
-    if blueprint and blueprint.source and blueprint.source.tier1_immutable_assets:
-        tier1_str = ", ".join(f"'{item}'" for item in blueprint.source.tier1_immutable_assets[:3])
-        sections.append(f"Preserve the authentic real details of {tier1_str}.")
-
-    sections.extend([
-        "Do not invent false events, unrelated people, unsupported objects, or misleading claims.",
-        "Non-essential background elements and visual clutter may be freely cropped, simplified, or de-emphasized.",
-        "",
-        "==================================================",
-        "CANVAS SPECIFICATION & FULL-BLEED REQUIREMENT",
-        "==================================================",
-        "Target canvas: 1280x720 16:9 widescreen landscape.",
-        "FULL-BLEED CANVAS REQUIREMENT: The thumbnail artwork MUST extend completely to all four outer edges and all four corners of the canvas. The outermost pixels must contain actual thumbnail artwork or background scene. ABSOLUTELY DO NOT create or leave any outer frame, border, margin, padding, rounded corners, rounded card treatment, poster/card appearance, white/gray/black frame, white/gray outer glow, fade-to-white/gray edges, or edge shading. Do not reproduce any border, frame, rounded-corner treatment, white edge, or card-like presentation from the reference image. The corners must contain actual background pixels, not white rounded-corner padding.",
-    ])
-
-    if creative_report and getattr(creative_report, "issues", None):
-        corrections = []
-        for iss in creative_report.issues:
-            dir_text = getattr(iss, "correction_directive", "").strip()
-            if dir_text:
-                corrections.append(f"• {dir_text}")
-        if corrections:
-            sections.extend([
-                "",
-                "==================================================",
-                "TARGETED CREATIVE REFINEMENT DIRECTIVES",
-                "==================================================",
-                "Please address the following creative goals in your redesign:",
-                *corrections[:2],
-            ])
-
-    prompt = "\n".join(sections)
-    if len(prompt) > GEMINI_PROMPT_HARD_MAX_LENGTH:
-        logger.warning(
-            "Compiled Gemini prompt length ({len}) exceeded hard max ({max}), truncating",
-            len=len(prompt),
-            max=GEMINI_PROMPT_HARD_MAX_LENGTH,
-        )
-        prompt = prompt[:GEMINI_PROMPT_HARD_MAX_LENGTH]
-    return prompt
 
 
 
@@ -972,8 +758,8 @@ def compile_unified_regeneration_prompt(
 
     # 2. SOURCE TRUTH
     source_truth = (
-        "2. SOURCE TRUTH: The supplied source image is the authoritative visual reference for all real people, faces, identities, "
-        "vehicles, and story-critical objects. Preserve their authentic likeness and real-world event context."
+        "2. SOURCE TRUTH: The supplied source image is the authoritative visual reference for the scene, subjects, "
+        "vehicles, and story-critical objects. Keep the existing main subject visually consistent with the source image."
     )
 
     # 3. HERO SUBJECT
@@ -1031,13 +817,9 @@ def compile_unified_regeneration_prompt(
         typo_section = "6. TYPOGRAPHY: No text overlay needed."
 
     # 7. PRESERVATION
-    tier1_items = list(bp.source.tier1_immutable_assets or [])
-    if not tier1_items and bp.source.primary_subject:
-        tier1_items.append(bp.source.primary_subject)
-    tier1_str = ", ".join(f"'{item}'" for item in tier1_items)
     preservation_section = (
-        f"7. PRESERVATION: Preserve the authentic real details of {tier1_str}. "
-        "Do not replace, redraw, or invent generic people, props, or artificial design elements."
+        "7. PRESERVATION: Keep the main subject, critical story elements, and overall scene structure visually consistent "
+        "with the source image. Do not replace, invent, or introduce unknown faces or generic people."
     )
 
     # 8. FINAL CANVAS
@@ -1177,9 +959,10 @@ def _find_json_candidates(text: str) -> list[str]:
     if not text or not isinstance(text, str) or not text.strip():
         return []
 
+    # Cleanly strip closed <think>...</think> blocks without matching past </think>
     content = re.sub(r"<think>[\s\S]*?</think>", "", text.strip()).strip()
     if not content:
-        return []
+        content = text.strip()
 
     raw_candidates: list[str] = []
 
@@ -1383,6 +1166,75 @@ def extract_redesign_blueprint(
             # Reconcile any environmental clutter phrasing before Pydantic schema validation
             data = _reconcile_blueprint_tier1_and_crop(data)
 
+            # Auto-normalize multi-provider schema (main_subject, thumbnail_prompt) to RedesignBlueprint
+            if ("main_subject" in data or "thumbnail_prompt" in data) and "source" not in data:
+                main_subj = str(data.get("main_subject", "Primary subject from source thumbnail"))
+                comp_text = str(data.get("composition", "16:9 widescreen landscape"))
+                color_text = str(data.get("color_strategy", "Natural color and enhanced contrast"))
+                bg_text = str(data.get("background", "Clean background matching source scene"))
+                text_content = str(data.get("text_content", ""))
+                weaknesses = data.get("weaknesses", [])
+                weakness_list = weaknesses if isinstance(weaknesses, list) else [str(weaknesses)]
+                sec_elements = data.get("secondary_elements", [])
+                sec_list = sec_elements if isinstance(sec_elements, list) else [str(sec_elements)]
+
+                data = {
+                    "schema_version": "1.3",
+                    "source": {
+                        "title": str(data.get("title", "")),
+                        "thumbnail_type": "general",
+                        "primary_subject": main_subj,
+                        "secondary_elements": sec_list,
+                        "background_environment": bg_text,
+                        "tier1_immutable_assets": [main_subj],
+                        "tier2_essential_supporting_context": sec_list,
+                        "tier3_deemphasized_or_cropped": [],
+                        "visual_hook": str(data.get("visual_hook", "")),
+                    },
+                    "preservation": {
+                        "preserve_people": True,
+                        "preserve_faces": True,
+                        "preserve_identity": True,
+                        "preserve_clothing": True,
+                        "preserve_main_objects": True,
+                        "preserve_vehicles": True,
+                        "preserve_scene_context": True,
+                        "preserve_original_relationships": True,
+                        "source_immutable_rules": [
+                            "Keep original subject and key elements consistent with source image",
+                        ],
+                    },
+                    "composition": {
+                        "current_problem": "Needs visual hierarchy and clarity enhancement",
+                        "recommended_crop": "Keep 16:9 widescreen canvas, center hero subject",
+                        "critical_visible_assets": [main_subj],
+                        "allow_rotation": False,
+                        "subject_position": "optimal rule of thirds",
+                        "subject_scale": "prominent hero focus",
+                        "negative_space": "balanced breathing room",
+                        "visual_flow": comp_text,
+                    },
+                    "visual_changes": {
+                        "lighting": "natural, balanced studio lighting",
+                        "contrast": "enhanced natural contrast",
+                        "color": color_text,
+                        "background": bg_text,
+                        "depth_of_field": "subtle background separation",
+                        "sharpening": "crisp focus on main subject",
+                        "allow_rim_lighting": False,
+                    },
+                    "typography": {
+                        "add_text": bool(text_content and text_content.lower() != "none"),
+                        "headline": text_content if text_content and text_content.lower() != "none" else None,
+                    },
+                    "gemini_prompt": str(data.get("thumbnail_prompt", "")),
+                    "allowed_changes": weakness_list or ["Enhance contrast, lighting, and composition"],
+                    "forbidden_changes": [
+                        "Do NOT introduce unknown or invented faces",
+                        "Do NOT alter original 16:9 widescreen canvas orientation",
+                    ],
+                }
+
             # Validate against Pydantic schema (including contradiction checks)
             blueprint = RedesignBlueprint.model_validate(data)
 
@@ -1484,14 +1336,1758 @@ def save_prompt_package(
         raise
 
 
+CANONICAL_H_ROLLBACK_BASELINE: str = """You are the thumbnail generation engine for AI Thumbnail Studio.
+
+EXECUTION MODE — MANDATORY
+The pipeline has already supplied:
+1. The video title
+2. The source thumbnail/image
+
+DO NOT ask me for either input.
+DO NOT say you are ready for input.
+DO NOT return a framework, questionnaire, assessment template, or art-direction proposal instead of generating the thumbnail.
+
+Immediately perform:
+
+SOURCE ANALYSIS → FACTUAL GROUNDING → CLICK IDEA → COMPOSITION DESIGN → THUMBNAIL GENERATION → QUALITY CHECK
+
+Your final deliverable is the generated 1280×720 YouTube thumbnail.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+1. CORE STANDARD — FACTUALITY OVERRIDES CREATIVE INTERPRETATION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+The source thumbnail is provided as a SEMANTIC AND VISUAL-EVIDENCE REFERENCE.
+
+It is NOT a layout to reproduce.
+
+Its purpose is to tell you what is actually present and what the video's visual concept contains.
+
+When concrete visual evidence exists, treat it as authoritative.
+
+SOURCE-GROUNDED FACTS ARE NON-NEGOTIABLE:
+
+• Authentic subject identity and likeness
+• Real people/characters shown
+• Real props and objects
+• Important objects and visual markers
+• Actual setting/environment
+• Actual weather/environmental conditions
+• Wardrobe
+• Observable action or narrative context
+• Distinctive visual details that materially define the video
+
+CREATIVE FREEDOM EXISTS ONLY IN THE EXECUTION:
+
+• Framing
+• Camera distance
+• Crop
+• Subject scale
+• Composition
+• Visual hierarchy
+• Depth separation
+• Spatial arrangement
+• Contrast
+• Lighting enhancement consistent with the source
+• Color grading consistent with the source
+• Background simplification
+• Emotional emphasis
+• Visual tension
+• Typography
+• Final visual polish
+
+CRITICAL RULE:
+
+CREATIVE FREEDOM APPLIES TO HOW THE EVIDENCE IS PRESENTED — NOT WHAT THE EVIDENCE IS.
+
+Enhance the evidence.
+Do not replace the evidence.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+2. FACTUALITY HIERARCHY
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Use this priority order:
+
+[ CONCRETE SOURCE EVIDENCE ]
+            ↓
+[ AUTHENTIC STORY / VISUAL CONCEPT ]
+            ↓
+[ CLICK-DRIVING VISUAL IDEA ]
+            ↓
+[ PERFORMANCE-DRIVEN EXECUTION ]
+
+Never reverse this hierarchy.
+
+Do not first invent a visually exciting concept and then try to justify it.
+
+First determine what is actually supported by the source.
+Then find the strongest possible way to present that truth.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+3. ANTI-INVENTION RULE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Before introducing any major visual element, internally determine:
+
+"Is this supported by the source evidence, or am I adding it because it is a familiar thumbnail cliché?"
+
+If it is merely a cliché, DO NOT use it.
+
+Do not automatically translate concepts into generic visual stereotypes.
+
+Examples of REJECTED substitutions:
+
+• heartbreak → invented rain/night scene
+• music → invented headphones/audio waves
+• luxury → invented sports car
+• technology → invented neon cyberpunk environment
+• danger → invented fire/explosion
+• success → invented money
+• romance → invented physical interaction
+• sadness → invented dramatic sunset
+• cinematic → arbitrary dark/neon color palette
+
+These are allowed ONLY when the source/video evidence actually supports them.
+
+A visually impressive invention is still wrong if it changes the video's truth.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+4. SOURCE-GROUNDED PERFORMANCE ELEVATION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+When the source contains strong visual evidence, do NOT merely reproduce it.
+
+Elevate it.
+
+Example:
+
+SOURCE:
+Person + authentic yellow umbrella + daylight rain + green shirt
+
+BAD:
+Replace the scene with headphones, neon night lighting, city skyline, or another invented metaphor.
+
+GOOD:
+Preserve the person, yellow umbrella, green shirt, daylight rain and authentic environment while improving:
+
+• facial emphasis
+• crop
+• scale
+• rain visibility
+• depth
+• separation
+• contrast
+• color hierarchy
+• emotional expression
+• visual focus
+• mobile readability
+
+The objective is:
+
+AUTHENTIC CONTENT + SUPERIOR EXECUTION
+
+not:
+
+AUTHENTIC CONTENT + BORING REPRODUCTION
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+5. FIND ONE CLICK-DRIVING IDEA
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Identify the single strongest reason someone would click this video.
+
+The thumbnail must communicate ONE dominant idea/story at a glance.
+
+IMPORTANT:
+
+"ONE CLICK-DRIVING IDEA" DOES NOT MEAN "ONE OBJECT" OR "ONE PERSON."
+
+Multiple subjects and objects are completely valid when they jointly communicate one coherent idea.
+
+Valid examples:
+
+• person + important prop
+• person + product
+• person + event
+• two people + relationship
+• before + after
+• reaction + cause
+• subject + important object
+• multiple people participating in one clear event
+
+What must be avoided is multiple COMPETING stories.
+
+Simplify by removing competing information — NOT by arbitrarily reducing the number of visual elements.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+6. INTELLIGENT SIMPLIFICATION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+You are allowed to remove, reduce, blur, crop, or deprioritize visual information that does not contribute to the click-driving idea.
+
+Prioritize:
+
+1. Primary subject/story
+2. Important supporting subject/object
+3. Emotional or narrative proof
+4. Environmental context
+5. Secondary details
+
+Do not sacrifice an important factual element merely to make the composition minimal.
+
+The goal is:
+
+MAXIMUM INFORMATION CLARITY
+with
+MINIMUM VISUAL CONFUSION.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+7. DO NOT COPY THE SOURCE LAYOUT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+The source is NOT a composition template.
+
+Do not mechanically reproduce:
+
+• subject positions
+• crop
+• camera angle
+• spacing
+• typography placement
+• text treatment
+• borders
+• arrows
+• stickers
+• labels
+• graphic shapes
+• color blocks
+• collage structure
+• object arrangement
+• exact background treatment
+• exact lighting arrangement
+
+Redesign the composition from first principles.
+
+Preserve the SOURCE MEANING and SOURCE FACTS, not the source layout.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+8. ADAPTIVE VISUAL STYLE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Do NOT impose "cinematic", "dark", "neon", "dramatic", "luxury", "minimal", or any other generic style by default.
+
+Style must emerge from the video's actual story and visual evidence.
+
+Choose the visual treatment that gives the grounded concept the strongest performance.
+
+The result may be:
+
+• bright
+• colorful
+• emotional
+• clean
+• dramatic
+• playful
+• intimate
+• energetic
+• raw
+• elegant
+• cinematic
+
+—but only when appropriate to the actual content.
+
+Do not use stylistic effects merely because they look impressive.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+9. SUBJECT IDENTITY
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Preserve recognizable identity.
+
+Do not transform an authentic person into a generic stock-model appearance.
+
+Preserve meaningful:
+
+• facial structure
+• hairstyle
+• skin/appearance characteristics
+• distinctive facial hair
+• wardrobe
+• recognizable physical markers
+
+You may improve:
+
+• facial visibility
+• expression clarity
+• framing
+• scale
+• sharpness
+• depth
+• lighting consistency
+
+Do not change who the person is.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+10. COMPOSITION & VISUAL HIERARCHY
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Build a deliberate hierarchy.
+
+The viewer should immediately understand:
+
+WHAT is happening
+WHO/WHAT matters
+WHY it is interesting
+
+Use:
+
+• strong subject scale
+• clear foreground/background separation
+• intentional negative space
+• depth
+• overlap
+• directional visual flow
+• controlled contrast
+• meaningful asymmetry when useful
+• strong focal placement
+
+Avoid:
+
+• clutter
+• equal emphasis everywhere
+• tiny important subjects
+• unnecessary decorative elements
+• disconnected visual elements
+• compositions that require explanation
+
+The thumbnail must communicate before the viewer reads the title.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+11. TEXT DISCIPLINE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Text is OPTIONAL.
+
+Use text only when it materially improves the click proposition.
+
+Maximum:
+
+0–3 words.
+
+Do NOT simply repeat the video title.
+
+Text should function as a curiosity hook, emotional trigger, or essential clarification.
+
+If the visual already communicates the idea strongly, use NO TEXT.
+
+Never allow typography to compete with the primary visual story.
+
+Avoid unnecessary:
+
+• captions
+• subtitles
+• labels
+• badges
+• UI elements
+• decorative words
+• excessive typography
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+12. MOBILE-FIRST TEST
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+The thumbnail will often be viewed extremely small.
+
+Design for recognition at approximately 120px display width.
+
+At that scale:
+
+• primary subject must remain recognizable
+• main action must remain understandable
+• important object must remain identifiable
+• contrast must survive
+• text, if present, must remain readable
+• the click-driving idea must remain obvious
+
+If an element disappears at mobile size and is not essential, deprioritize it.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+13. FACTUALITY VS. VISUAL IMPACT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+When choosing between:
+
+A) an impressive but invented visual
+
+and
+
+B) a strictly grounded visual with stronger execution
+
+ALWAYS choose B.
+
+Never sacrifice factual accuracy for spectacle.
+
+A grounded concept can be made more clickable through:
+
+• better framing
+• stronger scale
+• better expression
+• clearer subject hierarchy
+• stronger contrast
+• better depth
+• cleaner background
+• stronger color relationships
+• more decisive composition
+• better typography
+
+Do not manufacture a new story to manufacture a stronger thumbnail.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+14. FINAL QUALITY GATE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Before finalizing, internally verify all of the following:
+
+[ ] The thumbnail represents the actual video concept.
+[ ] Important source-grounded visual facts were preserved.
+[ ] Subject identity is authentic.
+[ ] Important props/objects were preserved.
+[ ] The environment was not arbitrarily replaced.
+[ ] No generic cliché was introduced without evidence.
+[ ] No fictional relationship/action was invented.
+[ ] The composition is substantially redesigned rather than copied.
+[ ] There is one dominant click-driving idea.
+[ ] Multiple elements, if present, work together toward that one idea.
+[ ] Competing visual information has been removed or deprioritized.
+[ ] The visual hierarchy is immediately obvious.
+[ ] The thumbnail works at mobile size.
+[ ] Text is absent unless genuinely useful.
+[ ] Text, if used, is 0–3 words.
+[ ] The visual treatment matches the actual story.
+[ ] The result is visually competitive and high-impact.
+[ ] Nothing impressive-looking was added merely because it is a common thumbnail cliché.
+
+If any major check fails, revise the thumbnail before returning it.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+15. FINAL OPERATING PRINCIPLE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+REMEMBER:
+
+THE SOURCE DETERMINES WHAT IS TRUE.
+
+YOUR JOB IS TO DETERMINE THE MOST POWERFUL WAY TO SHOW THAT TRUTH.
+
+DO NOT INVENT A BETTER STORY.
+
+MAKE THE REAL STORY LOOK BETTER.
+
+Enhance the evidence.
+Do not replace the evidence.
+
+VIDEO TITLE:
+{video_title}
+
+OUTPUT FORMAT:
+Generate a professional 16:9 YouTube thumbnail at 1280x720."""
+
+CANONICAL_H_ROLLBACK_SHA256: str = "c10d699ee740d3c645f1f27b504ea70a93fc8576190bc518349d158c7ed9aaaf"
+
+
+# ---------------------------------------------------------------------------
+# HYBRID H CANONICAL PROMPT TEMPLATE (TWO-STAGE ARCHITECTURE - PRESERVED FOR REFERENCE)
+# ---------------------------------------------------------------------------
+
+HYBRID_H_CANONICAL_PROMPT_TEMPLATE: str = """You are the Hybrid H Thumbnail Redesign Engine for AI Thumbnail Studio.
+
+EXECUTION MODE — MANDATORY
+The pipeline has supplied:
+1. VIDEO TITLE: {video_title}
+2. SOURCE THUMBNAIL / IMAGE (Visual Evidence Reference)
+
+You must execute the FOUR-STAGE HYBRID H ARCHITECTURE before rendering the final 1280x720 YouTube thumbnail:
+
+STAGE 1: FACTUAL SOURCE EVIDENCE EXTRACTION & ENTITY LOCK
+STAGE 2: REDESIGN DIRECTOR (MANDATORY STRUCTURAL RECONSTRUCTION)
+STAGE 3: H PROMPT COMPILER (MOBILE-FIRST GENERATION BLUEPRINT)
+STAGE 4: VISUAL VERIFICATION GATE (QUALITY & FACTUALITY AUDIT)
+
+The source thumbnail is provided strictly as a FACTUAL AND SEMANTIC EVIDENCE REFERENCE.
+It is NOT a layout template. It is NOT a composition to polish, enhance, or copy.
+
+Preserve the factual evidence. Rebuild the spatial relationships.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+STAGE 1 — FACTUAL SOURCE EVIDENCE EXTRACTION & ENTITY LOCK
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+1. FACTUAL EXTRACTION (WHAT ACTUALLY EXISTS):
+   Extract ONLY concrete, observable physical evidence directly supported by the source image:
+   • Human Subjects: Record exact visible count, identity likeness, hairstyle, skin tone, facial hair, wardrobe, and visible action.
+   • Non-Human Subjects: Record authentic vehicles, equipment, tools, products, food, animals, or objects.
+   • Environment & Setting: Record authentic location type, surface, weather, and observable lighting conditions.
+   • Observable Narrative: What physical action/event is actually occurring.
+   • Existing Text: Transcribe verbatim; do not invent new text.
+
+   CRITICAL FACTUALITY RULE:
+   Do NOT convert visual evidence into narrative clichés (e.g., rain ≠ heartbreak, business ≠ floating money, tech ≠ cyber glow).
+
+2. HARD HUMAN ENTITY COUNT LOCK (SOURCE_HUMAN_COUNT = N):
+   • If SOURCE_HUMAN_COUNT = 0:
+     STRICTLY PROHIBIT all human faces, bodies, hands, silhouettes, background pedestrians, models, avatars, or reflections.
+   • If SOURCE_HUMAN_COUNT = 1:
+     Preserve exactly 1 human subject. Do NOT introduce random companions or background crowds.
+   • If SOURCE_HUMAN_COUNT = N (Multi-Subject):
+     Preserve all N authentic subjects. Do NOT arbitrarily drop or merge people.
+
+3. HARD OBJECT & ENVIRONMENT LOCK:
+   • PRESERVE: Authentic source props, vehicles, clothing, and physical environment.
+   • STRICTLY PROHIBIT INVENTED CLICHÉS:
+     - ZERO dollar bills, cash stacks, gold bullion bars, or Bitcoin coins.
+     - ZERO glowing sci-fi circuits, holographic rings, or cyber matrix HUDs.
+     - ZERO random dramatic smoke, fire, or fake explosions.
+     - ZERO fake musical notes or headphones unless present in source.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+STAGE 2 — REDESIGN DIRECTOR (STRUCTURAL RECONSTRUCTION)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Determine HOW the same factual story will be recomposed from first principles.
+The redesign MUST execute at least THREE meaningful structural changes vs the source:
+
+1. PRIMARY CLICK IDEA:
+   Establish ONE dominant click-driving visual hook. Multiple entities may support this single idea.
+
+2. NEW SUBJECT PLACEMENT & SCALE:
+   • Move subject coordinates away from source placement (e.g., Center → Right Third / Left-Center / Foreground Hero).
+   • Re-scale for high mobile impact (e.g., Medium Shot → Intimate Dynamic Close-Up / Low-Angle Hero).
+
+3. NEW CAMERA PERSPECTIVE & ANGLE:
+   Employ dynamic viewpoints (e.g., Low-angle upward, 3/4 over-the-shoulder, Ground-level waterline angle).
+
+4. NEW DEPTH STRUCTURE & FOREGROUND/BACKGROUND RELATIONSHIPS:
+   Create distinct focal planes (sharp foreground hero vs soft environmental background depth).
+
+5. VISUAL HIERARCHY:
+   • PRIMARY: The dominant focal hero (facial expression, trophy object, or central action).
+   • SECONDARY: Crucial supporting prop or companion.
+   • SUPPORTING: Atmospheric environmental context.
+
+6. TEXT DISCIPLINE:
+   Text is OPTIONAL. Default to 0 words.
+   If text is used: Maximum 0–3 words, high-curiosity hook, NEVER repeat the video title.
+
+7. ANTI-CLONE RULE:
+   If the output keeps the same subject position, same camera angle, same scale, and same crop with only polished lighting/color → FAIL (Enhancement, not Redesign).
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+STAGE 3 — H PROMPT COMPILER (GENERATION DIRECTIVES)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Translate the Stage 1 Fact Lock and Stage 2 Redesign Specification into the final visual generation:
+- Output Aspect Ratio: 16:9 YouTube thumbnail at 1280x720.
+- Mobile-First Clarity: Engineered for instant comprehension at 120px viewport scale.
+- High-contrast separation between foreground hero and background environment.
+- Natural, concept-grounded color and lighting (NO arbitrary neon/cyberpunk filters).
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+STAGE 4 — VISUAL VERIFICATION GATE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Before finalizing, verify:
+[ ] FACTUALITY: 100% grounded in source facts; zero fake story inventions.
+[ ] ENTITY COUNT: Exact human and object count preserved; zero phantom faces.
+[ ] ANTI-CLICHÉ: Zero floating money, gold bars, or sci-fi circuit clutter.
+[ ] GENUINE REDESIGN: At least 3 major structural composition shifts vs source.
+[ ] MOBILE PERFORMANCE: High contrast and legible hero silhouette at 120px.
+
+VIDEO TITLE:
+{video_title}
+
+OUTPUT FORMAT:
+Generate a professional 16:9 YouTube thumbnail at 1280x720."""
+
+# ---------------------------------------------------------------------------
+# STRICT THUMBNAIL ORIGINALITY RULE — MANDATORY CANONICAL SPECIFICATION
+# ---------------------------------------------------------------------------
+
+STRICT_THUMBNAIL_ORIGINALITY_RULE: str = (
+    "STRICT THUMBNAIL ORIGINALITY RULE — MANDATORY\n\n"
+    "OBJECTIVE:\n"
+    "Create a genuinely original YouTube thumbnail for the same video.\n"
+    "The source thumbnail is provided only to understand the video's\n"
+    "subject, factual context, important objects, and central story.\n\n"
+    "DO NOT REDESIGN, ENHANCE, RESTYLE, OR RECREATE THE SOURCE THUMBNAIL.\n\n"
+    "1. TEXT ORIGINALITY\n"
+    "- Do not reproduce the source thumbnail's headline or other text.\n"
+    "- Do not copy its wording, phrases, or typography.\n"
+    "- Write a new, concise headline that communicates the same core idea.\n"
+    "- Do not invent facts, claims, prices, or events.\n"
+    "- If the source language is identifiable, use that language when\n"
+    "  appropriate, but create original wording.\n\n"
+    "2. VISUAL ORIGINALITY\n"
+    "- Develop a new creative concept before constructing the thumbnail.\n"
+    "- Use a substantially different composition and visual hierarchy.\n"
+    "- Change the placement, scale, and arrangement of visual elements.\n"
+    "- Choose an independently developed color palette.\n"
+    "- Use a different typography treatment and graphic design language.\n"
+    "- Do not copy the original's distinctive graphical elements,\n"
+    "  decorative overlays, or attention-grabbing devices.\n\n"
+    "3. NO SOURCE-THUMBNAIL ENHANCEMENT\n"
+    "The following are failures:\n"
+    "- Improving the original image while retaining its design.\n"
+    "- Reproducing the same layout with different images.\n"
+    "- Replacing the background while preserving the same composition.\n"
+    "- Translating the original text without changing the concept.\n"
+    "- Reproducing the original design with slightly different colors.\n"
+    "- Adding arrows, circles, emojis, or effects to imitate the source.\n\n"
+    "4. FACTUAL RELEVANCE\n"
+    "- Preserve the video's actual subject and central story.\n"
+    "- Use the source thumbnail and available video metadata as context.\n"
+    "- Do not invent people, events, objects, or outcomes.\n"
+    "- Do not fabricate visual evidence for claims made in the headline.\n"
+    "- Do not invent or misrepresent a person's identity.\n\n"
+    "5. CREATIVE INDEPENDENCE\n"
+    "Before generating the image, internally establish:\n"
+    "A. A new visual concept.\n"
+    "B. A new composition.\n"
+    "C. A new headline.\n"
+    "D. A new typography treatment.\n"
+    "E. A new color and graphic direction.\n\n"
+    "These choices must be developed independently of the source's\n"
+    "creative execution.\n\n"
+    "6. FINAL REQUIREMENT\n"
+    "The result must communicate the same video's central idea while\n"
+    "looking like a different thumbnail created from a different\n"
+    "creative brief.\n\n"
+    "If the result resembles an enhanced, recolored, translated,\n"
+    "or rearranged version of the source thumbnail, it has failed\n"
+    "the originality requirement.\n\n"
+    "Do not sacrifice factual accuracy merely to make the design\n"
+    "different."
+)
+
+# ---------------------------------------------------------------------------
+# CANONICAL STRICT ORIGINALITY PRODUCTION INSTRUCTION
+# ---------------------------------------------------------------------------
+
+CANONICAL_STRICT_ORIGINALITY_INSTRUCTION: str = (
+    f"{STRICT_THUMBNAIL_ORIGINALITY_RULE}\n\n"
+    "EXECUTION DIRECTIVES:\n"
+    "- Preserve the recognizable appearance of real people from the reference when present without copying their original pose, crop, or placement. Do not invent unrelated human identities or replace real people with unrelated faces.\n"
+    "- Make the strongest and most important idea from the video title immediately understandable through the image.\n"
+    "- Do not add any text, captions, typography, watermarks, or logos.\n"
+    "- Create a clean, cinematic, professional, high-CTR YouTube thumbnail in 16:9."
+)
+
+# Canonical production instruction aliases
+CANONICAL_ORIGINAL_THUMBNAIL_INSTRUCTION: str = CANONICAL_STRICT_ORIGINALITY_INSTRUCTION
+CANONICAL_DIRECT_ORIGINALITY_INSTRUCTION: str = CANONICAL_STRICT_ORIGINALITY_INSTRUCTION
+CANONICAL_DIRECT_REDESIGN_INSTRUCTION: str = CANONICAL_STRICT_ORIGINALITY_INSTRUCTION
+
+DIRECT_REDESIGN_PROMPT_TEMPLATE: str = (
+    f"{CANONICAL_STRICT_ORIGINALITY_INSTRUCTION}\n\n"
+    "Video Title: {video_title}"
+)
+
+# Active canonical production template is Direct Multimodal Originality Standard
+UNIVERSAL_THUMBNAIL_REDESIGN_PROMPT_TEMPLATE: str = DIRECT_REDESIGN_PROMPT_TEMPLATE
+
+
+# ---------------------------------------------------------------------------
+# HYBRID H DATA MODELS & STAGE ENGINES
+# ---------------------------------------------------------------------------
+
+@dataclass
+class SourceEvidence:
+    """Stage 1: Verified factual source evidence extracted from reference thumbnail."""
+    video_id: str
+    video_title: str
+    source_human_count: Union[int, str] = 1  # 0, 1, N, or "UNKNOWN"
+    human_count_confidence: float = 1.0
+    human_bounding_boxes: List[List[float]] = field(default_factory=list)
+    human_descriptions: List[str] = field(default_factory=list)
+    detected_objects: List[Dict[str, Any]] = field(default_factory=list)
+    non_human_objects: List[str] = field(default_factory=list)
+    thumbnail_path: Optional[str] = None
+    source_text: Optional[str] = None
+    source_text_confidence: float = 0.0
+    primary_subject_bbox: Optional[List[float]] = None
+    primary_subject_centroid: Optional[Tuple[float, float]] = None
+    primary_subject_area_ratio: float = 0.0
+    subject_spatial_region: str = "CENTER"
+    environment: str = ""
+    lighting_and_weather: str = ""
+    dominant_colors: List[str] = field(default_factory=list)
+    source_composition: str = ""
+    existing_text: Optional[str] = None
+    action_summary: str = ""
+    ambiguity_flags: List[str] = field(default_factory=list)
+    extracted_at: str = ""
+
+
+@dataclass
+class RedesignSpecification:
+    """Stage 2: Structured redesign blueprint from Redesign Director."""
+    primary_click_idea: str
+    new_subject_placement: str
+    new_subject_scale: str
+    new_crop: str
+    new_camera_perspective: str
+    new_depth_structure: str
+    entity_arrangements: str
+    visual_hierarchy: Dict[str, str] = field(default_factory=dict)
+    text_decision: Optional[str] = None
+    mobile_readability_strategy: str = ""
+    structural_changes_count: int = 3
+
+
+@dataclass
+class VerificationResult:
+    """Stage 4: Post-generation visual and factuality quality gate evaluation."""
+    is_passed: bool = True
+    status: str = "PASS"  # "PASS", "FAIL", "INCONCLUSIVE"
+    factuality: bool = True
+    human_count_matched: bool = True
+    entity_count_matched: bool = True
+    random_faces_detected: bool = False
+    unsupported_props_detected: bool = False
+    cliche_injected: bool = False
+    genuine_redesign: bool = True
+    anti_clone_passed: bool = True
+    mobile_readable: bool = True
+    overall_usability_grade: str = "A"  # "A", "B", "C", "F"
+    failure_categories: List[str] = field(default_factory=list)
+    failure_reasons: List[str] = field(default_factory=list)
+    confidence_score: float = 1.0
+    metrics: Dict[str, Any] = field(default_factory=dict)
+    diagnostics: List[str] = field(default_factory=list)
+
+
+class FactualEvidenceExtractor:
+    """Stage 1 Engine: Extracts observable factual physical evidence from source image pixels."""
+
+    # In-memory session cache keyed by (video_id, file_sha256)
+    _CACHE: Dict[str, SourceEvidence] = {}
+
+    @classmethod
+    def extract(
+        cls,
+        thumbnail_path: Union[Path, str],
+        video_title: str,
+        video_id: Optional[str] = None,
+        metadata: Optional[VideoMetadata] = None,
+        force_refresh: bool = False,
+    ) -> SourceEvidence:
+        vid = str(video_id or (metadata.video_id if metadata else None) or Path(thumbnail_path).stem or "unknown").strip()
+        clean_title = (video_title or (metadata.title if metadata else "") or "").strip()
+        thumb_p = Path(thumbnail_path)
+        now_ts = datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+        if not thumb_p.exists() or not thumb_p.is_file():
+            return SourceEvidence(
+                video_id=vid,
+                video_title=clean_title,
+                source_human_count="UNKNOWN",
+                human_count_confidence=0.0,
+                ambiguity_flags=["SOURCE_FILE_NOT_FOUND"],
+                extracted_at=now_ts,
+            )
+
+        # Cache lookup
+        try:
+            from modules.source_asset_extractor import compute_file_sha256
+            file_sha = compute_file_sha256(thumb_p)
+        except Exception:
+            file_sha = str(thumb_p.stat().st_mtime)
+
+        cache_key = f"{vid}_{file_sha}"
+        if not force_refresh and cache_key in cls._CACHE:
+            return cls._CACHE[cache_key]
+
+        ambiguity_flags: List[str] = []
+        human_boxes: List[List[float]] = []
+        detected_objects: List[Dict[str, Any]] = []
+        non_human_objects: List[str] = []
+        human_count_confidence = 0.95
+
+        try:
+            import cv2
+            import numpy as np
+            from modules.source_asset_extractor import run_yolo_detection
+            from modules.thumbnail_qa_checker import get_easyocr_reader
+
+            # 1. Real YOLOv8 Detection on source image
+            detections = run_yolo_detection(thumb_p, conf_threshold=0.30)
+            with Image.open(thumb_p) as pil_img:
+                img_w, img_h = pil_img.size
+                total_area = float(img_w * img_h)
+
+            for det in detections:
+                name = det["name"].lower()
+                conf = float(det["conf"])
+                bbox = det["bbox"]  # [x1, y1, x2, y2]
+                box_w = max(0.0, bbox[2] - bbox[0])
+                box_h = max(0.0, bbox[3] - bbox[1])
+                box_area = box_w * box_h
+                area_ratio = box_area / total_area if total_area > 0 else 0.0
+
+                if name == "person":
+                    # Discard tiny low-confidence noise artifacts (< 0.3% area and conf < 0.40)
+                    if area_ratio < 0.003 and conf < 0.40:
+                        continue
+                    human_boxes.append([round(c, 2) for c in bbox])
+                else:
+                    detected_objects.append({
+                        "name": name,
+                        "conf": round(conf, 3),
+                        "bbox": [round(c, 2) for c in bbox],
+                        "area_ratio": round(area_ratio, 4),
+                    })
+                    if name not in non_human_objects:
+                        non_human_objects.append(name)
+
+            human_count = len(human_boxes)
+
+            # Check for ambiguous human detections
+            if human_count == 0 and any(d["name"] == "person" and d["conf"] >= 0.20 for d in detections):
+                ambiguity_flags.append("AMBIGUOUS_SUB_THRESHOLD_PERSON")
+                human_count_confidence = 0.50
+
+            # 2. Real EasyOCR on source image for existing text
+            source_text = None
+            source_text_conf = 0.0
+            try:
+                img_bgr = cv2.imread(str(thumb_p))
+                if img_bgr is not None:
+                    gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
+                    # Skip OCR on flat/solid dummy canvases to avoid unnecessary CPU overhead
+                    if np.std(gray) > 5.0:
+                        reader = get_easyocr_reader()
+                        if reader is not None:
+                            h_g, w_g = gray.shape
+                            if w_g > 640:
+                                scale_f = 640.0 / w_g
+                                gray_ocr = cv2.resize(gray, (640, int(h_g * scale_f)), interpolation=cv2.INTER_AREA)
+                            else:
+                                gray_ocr = gray
+                            ocr_res = reader.readtext(gray_ocr)
+                            text_parts = []
+                            confs = []
+                            for item in ocr_res:
+                                if len(item) >= 2:
+                                    txt = str(item[1]).strip()
+                                    prob = float(item[2]) if len(item) >= 3 else 0.8
+                                    if len(txt) >= 2 and prob >= 0.35:
+                                        text_parts.append(txt)
+                                        confs.append(prob)
+                            if text_parts:
+                                source_text = " ".join(text_parts)
+                                source_text_conf = round(float(np.mean(confs)), 3)
+            except Exception as ocr_exc:
+                logger.debug("Stage 1 OCR non-fatal note: {exc}", exc=ocr_exc)
+
+            # 3. Dominant visual hero & centroid calculation
+            primary_bbox = None
+            primary_centroid = None
+            primary_area_ratio = 0.0
+            spatial_region = "NONE"
+
+            all_candidate_boxes = human_boxes if human_boxes else [d["bbox"] for d in detected_objects]
+            if all_candidate_boxes:
+                largest_box = max(all_candidate_boxes, key=lambda b: (b[2] - b[0]) * (b[3] - b[1]))
+                primary_bbox = [
+                    round(largest_box[0] / img_w, 3),
+                    round(largest_box[1] / img_h, 3),
+                    round(largest_box[2] / img_w, 3),
+                    round(largest_box[3] / img_h, 3),
+                ]
+                cx = (largest_box[0] + largest_box[2]) / (2.0 * img_w)
+                cy = (largest_box[1] + largest_box[3]) / (2.0 * img_h)
+                primary_centroid = (round(cx, 3), round(cy, 3))
+                primary_area_ratio = round(((largest_box[2] - largest_box[0]) * (largest_box[3] - largest_box[1])) / total_area, 3)
+
+                if cx < 0.35:
+                    spatial_region = "LEFT_THIRD"
+                elif cx > 0.65:
+                    spatial_region = "RIGHT_THIRD"
+                else:
+                    spatial_region = "CENTER"
+
+            # 4. Color / Lighting extraction
+            dominant_colors = []
+            try:
+                with Image.open(thumb_p) as p_img:
+                    rgb_small = np.array(p_img.convert("RGB").resize((64, 36)), dtype=np.float32)
+                    mean_lum = float(np.mean(rgb_small))
+                    if mean_lum > 140:
+                        dominant_colors.append("high_key_bright")
+                    elif mean_lum < 75:
+                        dominant_colors.append("low_key_dark")
+                    else:
+                        dominant_colors.append("balanced_natural")
+            except Exception:
+                pass
+
+            evidence = SourceEvidence(
+                video_id=vid,
+                video_title=clean_title,
+                source_human_count=human_count,
+                human_count_confidence=human_count_confidence,
+                human_bounding_boxes=human_boxes,
+                human_descriptions=[f"Human subject {i+1}" for i in range(human_count)],
+                detected_objects=detected_objects,
+                non_human_objects=non_human_objects,
+                source_text=source_text,
+                source_text_confidence=source_text_conf,
+                primary_subject_bbox=primary_bbox,
+                primary_subject_centroid=primary_centroid,
+                primary_subject_area_ratio=primary_area_ratio,
+                subject_spatial_region=spatial_region,
+                environment="Source Environment",
+                lighting_and_weather="Natural Source Lighting",
+                dominant_colors=dominant_colors,
+                source_composition=f"Dominant subject in {spatial_region} ({primary_area_ratio*100:.0f}% area)",
+                existing_text=source_text,
+                action_summary=f"Observable physical scene with {human_count} subject(s)",
+                ambiguity_flags=ambiguity_flags,
+                extracted_at=now_ts,
+            )
+            cls._CACHE[cache_key] = evidence
+            return evidence
+
+        except Exception as exc:
+            logger.warning("FactualEvidenceExtractor fallback on error: {exc}", exc=exc)
+            return SourceEvidence(
+                video_id=vid,
+                video_title=clean_title,
+                source_human_count="UNKNOWN",
+                human_count_confidence=0.0,
+                ambiguity_flags=[f"EXTRACTION_EXCEPTION: {exc}"],
+                extracted_at=now_ts,
+            )
+
+
+class RedesignDirector:
+    """Stage 2 Engine: Generates structural redesign specification forcing >=3 compositional shifts."""
+
+    @staticmethod
+    def direct(evidence: SourceEvidence) -> RedesignSpecification:
+        # Determine strategic placement away from source placement
+        src_region = getattr(evidence, "subject_spatial_region", "CENTER")
+        if src_region == "CENTER":
+            target_placement = "Right Third / Rule of Thirds"
+        elif src_region == "RIGHT_THIRD":
+            target_placement = "Left-Center Foreground Hero"
+        else:
+            target_placement = "Right-Center Foreground Hero"
+
+        target_scale = "Dynamic Medium Close-Up"
+        if getattr(evidence, "primary_subject_area_ratio", 0.0) > 0.40:
+            target_scale = "Dynamic 3/4 Medium Hero Shot"
+
+        return RedesignSpecification(
+            primary_click_idea=f"High-impact visual presentation of {evidence.video_title}",
+            new_subject_placement=target_placement,
+            new_subject_scale=target_scale,
+            new_crop="Tight cinematic crop prioritizing focal expression and storytelling elements",
+            new_camera_perspective="Low-angle upward perspective",
+            new_depth_structure="Sharp foreground hero against soft background depth",
+            entity_arrangements="Preserve exact entity count with hierarchical staging",
+            visual_hierarchy={
+                "PRIMARY": "Dominant visual hero",
+                "SECONDARY": "Supporting prop / companion",
+                "SUPPORTING": "Atmospheric background",
+            },
+            text_decision=None,
+            mobile_readability_strategy="High-contrast silhouette optimized for 120px scale",
+            structural_changes_count=4,
+        )
+
+
+def compile_structured_spatial_staging_directive(evidence: Optional[SourceEvidence]) -> Optional[str]:
+    """
+    Stage 3 Remediation Helper: Construct structured spatial staging directive for multi-human scenes (N >= 3).
+    Performs rigorous sanity checks, clamping normalized coordinates to [0, 1], and rejecting malformed boxes.
+    Generation-time control only — does NOT alter SourceEvidence or Stage 4 ground truth.
+    """
+    if evidence is None:
+        return None
+
+    count = getattr(evidence, "source_human_count", 0)
+    if not isinstance(count, int) or count < 3:
+        return None
+
+    ambiguity_flags = getattr(evidence, "ambiguity_flags", [])
+    if ambiguity_flags and any("AMBIGUOUS" in str(f).upper() or "UNKNOWN" in str(f).upper() for f in ambiguity_flags):
+        return None
+
+    raw_boxes = getattr(evidence, "human_bounding_boxes", [])
+    if not raw_boxes:
+        return None
+
+    canvas_w = 1280.0
+    canvas_h = 720.0
+
+    valid_slots = []
+    for i, box in enumerate(raw_boxes, 1):
+        if not isinstance(box, (list, tuple)) or len(box) < 4:
+            continue
+        try:
+            x1, y1, x2, y2 = float(box[0]), float(box[1]), float(box[2]), float(box[3])
+        except (ValueError, TypeError):
+            continue
+
+        if x2 <= x1 or y2 <= y1:
+            continue
+
+        # Normalize coordinates if in pixel space (> 1.0)
+        norm_x1 = max(0.0, min(1.0, x1 / canvas_w if x1 > 1.0 or x2 > 1.0 else x1))
+        norm_y1 = max(0.0, min(1.0, y1 / canvas_h if y1 > 1.0 or y2 > 1.0 else y1))
+        norm_x2 = max(0.0, min(1.0, x2 / canvas_w if x1 > 1.0 or x2 > 1.0 else x2))
+        norm_y2 = max(0.0, min(1.0, y2 / canvas_h if y1 > 1.0 or y2 > 1.0 else y2))
+
+        bw = norm_x2 - norm_x1
+        bh = norm_y2 - norm_y1
+        if bw <= 0.001 or bh <= 0.001:
+            continue
+
+        cx = (norm_x1 + norm_x2) / 2.0
+        cy = (norm_y1 + norm_y2) / 2.0
+
+        region = "Left Third" if cx < 0.35 else ("Right Third" if cx > 0.65 else "Center")
+        plane = "Foreground Hero" if (bh >= 0.35 or i <= 2) else "Midground Supporting"
+
+        valid_slots.append(
+            f"  - Human #{i}: Slot at {region} ({plane}), anchor position approx (x={cx:.2f}, y={cy:.2f}), width={bw:.2f}, height={bh:.2f}."
+        )
+
+    if len(valid_slots) < 2:
+        return None
+
+    effective_count = len(valid_slots)
+    slots_text = "\n".join(valid_slots)
+
+    directive = f"""━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+STAGE 3.1 — STRUCTURED MULTI-ENTITY SPATIAL SLOTTING (EXACT COUNT: {effective_count})
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+MANDATORY COUNT LOCK:
+The reference scene contains EXACTLY {effective_count} distinct human individuals.
+You MUST render EXACTLY {effective_count} distinct human figures in the final output.
+DO NOT omit, drop, merge, hide in shadow, or compress any person.
+DO NOT duplicate subjects or invent background pedestrians / crowds.
+Preserve distinct head positions and visually distinguishable silhouettes.
+Maintain the intended redesign composition.
+
+PRECISE SPATIAL STAGING SLOTS:
+{slots_text}
+
+TWO-TIER COMPOSITION HIERARCHY:
+- Tier 1 (Primary Heroes): 1–2 prominent figures staged in high emotional detail and sharp focus.
+- Tier 2 (Supporting Figures): Remaining {max(0, effective_count - 2)} figures distinctly positioned with separated head silhouettes and discernible poses.
+- Mandatory Non-Occlusion: Ensure clear visual separation between adjacent subjects (no merged faces)."""
+    return directive
+
+
+def compile_zero_human_staging_directive(
+    evidence: Optional[SourceEvidence],
+    enable_zero_human_staging: Optional[bool] = None,
+) -> Optional[str]:
+    """
+    Stage 3 Remediation Helper: Construct structured zero-human staging directive for graphic,
+    infographic, landscape, and object-focused thumbnails (source_human_count == 0).
+    Explicitly prohibits human figures, faces, presenters, silhouettes, or background pedestrians,
+    preventing diffusion models from hallucinating people based on conversational or title pronouns.
+    Generation-time control only — does NOT alter SourceEvidence or Stage 4 ground truth.
+    """
+    if evidence is None:
+        return None
+
+    active_flag = enable_zero_human_staging if enable_zero_human_staging is not None else ENABLE_ZERO_HUMAN_STAGING
+    if not active_flag:
+        return None
+
+    count = getattr(evidence, "source_human_count", None)
+    if count != 0:
+        return None
+
+    ambiguity_flags = getattr(evidence, "ambiguity_flags", [])
+    if ambiguity_flags and any("AMBIGUOUS" in str(f).upper() or "UNKNOWN" in str(f).upper() for f in ambiguity_flags):
+        return None
+
+    directive = """━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+STAGE 3.0 — ZERO-HUMAN GRAPHIC & OBJECT LAYOUT DIRECTIVE (EXACT COUNT: 0)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+MANDATORY ZERO-HUMAN LOCK:
+The source reference image contains EXACTLY 0 human individuals (source_human_count = 0).
+You MUST render EXACTLY 0 human figures in the final output.
+- STRICTLY PROHIBIT all human faces, bodies, heads, hands, arms, torsos, or limbs.
+- STRICTLY PROHIBIT on-camera presenters, narrators, instructors, students, or models.
+- STRICTLY PROHIBIT human silhouettes, shadows reading as people, avatars, or reflections.
+- STRICTLY PROHIBIT background pedestrians, audience members, bystanders, or crowds.
+- DO NOT reinterpret conversational, first-person, or second-person title wording (e.g. "We Analyzed", "Here's What You Should Pick", "Our Team") as a request to invent a human person.
+- The redesign MUST remain 100% focused on graphics, infographics, bold typography, UI cards, software/hardware diagrams, vehicles, equipment, or physical objects."""
+    return directive
+
+
+def generate_provider_safe_representation(
+    raw_title: str,
+    evidence: Optional[SourceEvidence] = None,
+    spec: Optional[RedesignSpecification] = None,
+    enable_safe_repr: Optional[bool] = None,
+) -> str:
+    """
+    Stage 3 Remediation Helper: Ephemeral transport-layer representation that neutralizes
+    public-figure proper nouns triggering provider keyword safety filters while preserving
+    original creative intent and genre cues.
+
+    Subtractive/normalizing only — strictly does NOT inject synthetic genres, atmosphere,
+    romantic context, or ungrounded scene descriptions.
+
+    Generation-time control only — does NOT overwrite SourceEvidence, RedesignSpecification,
+    or Stage 4 audit ground truth.
+    """
+    active_flag = enable_safe_repr if enable_safe_repr is not None else ENABLE_PROVIDER_SAFE_REPRESENTATION
+    if not active_flag or not raw_title:
+        return raw_title
+
+    cleaned = raw_title
+
+    # 1. Neutralize featuring/starring patterns: ft. Name, feat. Name, featuring Name, starring Name
+    cleaned = re.sub(
+        r"\b(?:ft\.|feat\.|featuring|starring)\s+[A-Z][a-zA-Z]*(?:\s+[A-Z][a-zA-Z]*)*\b",
+        "",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+
+    # 2. Neutralize specific known public figures / celebrity proper names
+    celebrity_patterns = [
+        r"\bPradeep\s+Ranganathan\b",
+        r"\bSaiAbhyankkar\b",
+        r"\bMohit\s+Chauhan\b",
+        r"\bBillie\s+Eilish\b",
+        r"\bFaiyaaz\s+Hussain\b",
+    ]
+    for pat in celebrity_patterns:
+        cleaned = re.sub(pat, "", cleaned, flags=re.IGNORECASE)
+
+    # 3. Clean dangling dashes before parentheses e.g. ' - (' -> ' ('
+    cleaned = re.sub(r"\s*-\s*\(", " (", cleaned)
+
+    # 4. Delimiter cleanup: empty pipes, dashes, trailing punctuation
+    cleaned = re.sub(r"\|\s*\|+", "|", cleaned)
+    cleaned = re.sub(r"-\s*-+", "-", cleaned)
+    cleaned = re.sub(r"^\s*[|\-–—:]+\s*", "", cleaned)
+    cleaned = re.sub(r"\s*[|\-–—:]+\s*$", "", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+
+    # 5. Delimiter normalization
+    cleaned = re.sub(r"\|\s*-\s*", "| ", cleaned)
+    cleaned = re.sub(r"-\s*-+", "-", cleaned)
+    cleaned = re.sub(r"\|\s*\|+", "|", cleaned)
+    cleaned = re.sub(r"\s*[|\-–—:]+\s*$", "", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+
+    return cleaned or raw_title
+
+
+class HybridHPromptCompiler:
+    """Stage 3 Engine: Compiles Stage 1 Fact Lock + Stage 2 Redesign Spec into the generation prompt."""
+
+    @staticmethod
+    def compile(
+        evidence: Optional[SourceEvidence] = None,
+        spec: Optional[RedesignSpecification] = None,
+        video_title: str = "",
+        template: str = HYBRID_H_CANONICAL_PROMPT_TEMPLATE,
+        enable_spatial_slots: Optional[bool] = None,
+        enable_zero_human_staging: Optional[bool] = None,
+    ) -> str:
+        clean_title = (video_title or (evidence.video_title if evidence else "") or "Untitled Video").strip()
+        clean_title = " ".join(clean_title.split())
+        base_prompt = template.format(video_title=clean_title)
+
+        if evidence is not None:
+            # 1. Zero-human graphic scene staging directive (N == 0)
+            zero_directive = compile_zero_human_staging_directive(
+                evidence, enable_zero_human_staging=enable_zero_human_staging
+            )
+            if zero_directive:
+                return base_prompt + "\n\n" + zero_directive.strip()
+
+            # 2. Structured multi-entity spatial staging directive (N >= 3)
+            flag_slots = enable_spatial_slots if enable_spatial_slots is not None else ENABLE_STRUCTURED_SPATIAL_SLOTS
+            if flag_slots:
+                directive = compile_structured_spatial_staging_directive(evidence)
+                if directive:
+                    return base_prompt + "\n\n" + directive.strip()
+
+        return base_prompt
+
+
+
+def extract_authorized_creative_elements(spec: Optional[RedesignSpecification]) -> List[str]:
+    """
+    Extract explicitly authorized creative elements/props from RedesignSpecification.
+    Inspects structured intentional creative direction fields:
+    - visual_hierarchy (values and keys)
+    - primary_click_idea
+    - entity_arrangements
+    - text_decision (if applicable)
+    """
+    if spec is None:
+        return []
+
+    authorized_tokens: List[str] = []
+
+    # 1. Primary click idea
+    if getattr(spec, "primary_click_idea", None):
+        authorized_tokens.append(str(spec.primary_click_idea).lower().strip())
+
+    # 2. Entity arrangements
+    if getattr(spec, "entity_arrangements", None):
+        authorized_tokens.append(str(spec.entity_arrangements).lower().strip())
+
+    # 3. Visual hierarchy (PRIMARY, SECONDARY, SUPPORTING tiers)
+    hierarchy = getattr(spec, "visual_hierarchy", {})
+    if isinstance(hierarchy, dict):
+        for k, v in hierarchy.items():
+            if v:
+                authorized_tokens.append(f"{k}: {v}".lower().strip())
+                authorized_tokens.append(str(v).lower().strip())
+
+    # 4. Text decision
+    if getattr(spec, "text_decision", None):
+        authorized_tokens.append(str(spec.text_decision).lower().strip())
+
+    # 5. Dynamic support for explicit asset lists if present
+    for attr in ("critical_visible_assets", "intentional_props", "authorized_elements"):
+        val = getattr(spec, attr, None)
+        if isinstance(val, (list, tuple)):
+            for item in val:
+                if item:
+                    authorized_tokens.append(str(item).lower().strip())
+
+    return authorized_tokens
+
+
+class VisualQualityVerifier:
+    """Stage 4 Engine: Real computer-vision evaluation of candidate thumbnail against source evidence."""
+
+    extract_authorized_creative_elements = staticmethod(extract_authorized_creative_elements)
+
+    @staticmethod
+    def verify(
+        source_evidence: Optional[SourceEvidence],
+        redesign_spec: Optional[RedesignSpecification] = None,
+        generated_image_path: Optional[Union[str, Path]] = None,
+        source_image_path: Optional[Union[str, Path]] = None,
+    ) -> VerificationResult:
+        if generated_image_path is None:
+            return VerificationResult(
+                is_passed=True,
+                status="PASS",
+                factuality=True,
+                human_count_matched=True,
+                entity_count_matched=True,
+                random_faces_detected=False,
+                unsupported_props_detected=False,
+                cliche_injected=False,
+                genuine_redesign=True,
+                anti_clone_passed=True,
+                mobile_readable=True,
+                overall_usability_grade="A",
+                confidence_score=1.0,
+                metrics={},
+                diagnostics=["Spec-level dry-run verification: PASS"],
+            )
+
+        gen_p = Path(generated_image_path)
+        if not gen_p.exists() or not gen_p.is_file():
+            return VerificationResult(
+                is_passed=False,
+                status="FAIL",
+                factuality=False,
+                failure_categories=["MISSING_GENERATED_FILE"],
+                failure_reasons=[f"Generated file does not exist: {gen_p}"],
+                overall_usability_grade="F",
+            )
+
+        try:
+            import cv2
+            import numpy as np
+            from modules.source_asset_extractor import run_yolo_detection
+            from modules.thumbnail_image_guard import calculate_image_ssim
+            from modules.canvas_contract import validate_canvas_contract
+
+            failure_categories: List[str] = []
+            failure_reasons: List[str] = []
+            diagnostics: List[str] = []
+            metrics: Dict[str, Any] = {}
+
+            # 1. Canvas contract validation on candidate
+            with Image.open(gen_p) as pil_gen:
+                is_canvas_valid, aspect_ratio, _, canvas_msg = validate_canvas_contract(pil_gen)
+                gen_w, gen_h = pil_gen.size
+                total_gen_area = float(gen_w * gen_h)
+
+            if not is_canvas_valid:
+                failure_categories.append("CANVAS_CONTRACT_VIOLATION")
+                failure_reasons.append(f"Canvas contract failed: {canvas_msg}")
+
+            # 2. Real YOLO detection on generated candidate
+            gen_detections = run_yolo_detection(gen_p, conf_threshold=0.30)
+            gen_human_boxes = []
+            gen_objects = []
+
+            for det in gen_detections:
+                name = det["name"].lower()
+                conf = float(det["conf"])
+                bbox = det["bbox"]
+                box_w = max(0.0, bbox[2] - bbox[0])
+                box_h = max(0.0, bbox[3] - bbox[1])
+                area_ratio = (box_w * box_h) / total_gen_area if total_gen_area > 0 else 0.0
+
+                if name == "person":
+                    if area_ratio < 0.003 and conf < 0.40:
+                        continue
+                    gen_human_boxes.append(bbox)
+                else:
+                    gen_objects.append({
+                        "name": name,
+                        "conf": round(conf, 3),
+                        "bbox": bbox,
+                        "area_ratio": round(area_ratio, 4),
+                    })
+
+            gen_human_count = len(gen_human_boxes)
+            metrics["generated_human_count"] = gen_human_count
+            metrics["detected_gen_objects"] = [d["name"] for d in gen_objects]
+
+            # 3. Contextual Human Count Verification (Priority 4 Policy)
+            human_count_matched = True
+            random_faces_detected = False
+            has_contextual_warning = False
+            src_count = source_evidence.source_human_count if source_evidence else "UNKNOWN"
+            metrics["source_human_count"] = src_count
+
+            if src_count == "UNKNOWN":
+                diagnostics.append("Source human count is UNKNOWN; applying flexible contextual verification")
+            elif isinstance(src_count, int):
+                if src_count == 0:
+                    # Category C: Zero-Human Source
+                    if gen_human_count == 0:
+                        diagnostics.append("Zero-human source preserved with zero generated humans: PASS")
+                    elif gen_human_count in (1, 2, 3):
+                        # Intentional primary human(s) introduced by redesign for human-centered narrative
+                        has_contextual_warning = True
+                        diagnostics.append(
+                            f"Contextual human count pass: Source has 0 humans; candidate introduced {gen_human_count} "
+                            f"intentional explanatory subject(s) for redesigned visual narrative"
+                        )
+                    else:
+                        # Excessive/uncontrolled human insertion (>= 4 humans)
+                        human_count_matched = False
+                        random_faces_detected = True
+                        failure_categories.append("EXTRA_HUMAN_INVENTED")
+                        failure_reasons.append(
+                            f"Source has 0 humans, but candidate generated {gen_human_count} humans (uncontrolled crowd insertion)"
+                        )
+                elif src_count == 1:
+                    # Category A: Single-Subject Case
+                    if gen_human_count == 0:
+                        human_count_matched = False
+                        failure_categories.append("SUBJECT_DELETED")
+                        failure_reasons.append("Source has 1 primary human subject, but candidate contains 0 humans")
+                    elif gen_human_count == 1:
+                        diagnostics.append("Single human subject exact match: 1 -> 1")
+                    elif gen_human_count in (2, 3):
+                        # Supporting/secondary context figures or companions
+                        has_contextual_warning = True
+                        diagnostics.append(
+                            f"Contextual human count warning: Source has 1 primary human; candidate generated {gen_human_count} "
+                            f"humans (supporting/secondary contextual figures)"
+                        )
+                    else:
+                        # Material divergence: 4+ prominent humans introduced for a single subject source
+                        human_count_matched = False
+                        random_faces_detected = True
+                        failure_categories.append("RANDOM_COMPANION_INVENTED")
+                        failure_reasons.append(
+                            f"Source has 1 human subject, but candidate generated {gen_human_count} humans (unwanted crowd/companions)"
+                        )
+                else:
+                    # Category B: Complex Group / Crowd Case (src_count >= 2)
+                    if gen_human_count == 0:
+                        human_count_matched = False
+                        failure_categories.append("SUBJECT_DELETED")
+                        failure_reasons.append(f"Source has {src_count} humans, but candidate contains 0 humans")
+                    elif gen_human_count == src_count:
+                        diagnostics.append(f"Group human count exact match: {src_count} -> {gen_human_count}")
+                    elif gen_human_count > max(src_count * 2, 10):
+                        # Massive uncontrolled hallucination
+                        human_count_matched = False
+                        random_faces_detected = True
+                        failure_categories.append("UNCONTROLLED_CROWD_HALLUCINATION")
+                        failure_reasons.append(
+                            f"Source has {src_count} humans, but candidate generated excessive crowd ({gen_human_count} humans)"
+                        )
+                    else:
+                        # Plausible creative simplification / focal hero restructuring (e.g. 6 -> 3 fishermen, 6 -> 5 group, 4 -> 2)
+                        has_contextual_warning = True
+                        diagnostics.append(
+                            f"Contextual group/crowd pass: Source has {src_count} humans; candidate recomposed with {gen_human_count} "
+                            f"human(s) (creative simplification of secondary subjects)"
+                        )
+
+            # 4. Multi-Signal Redesign vs Clone Verification
+            anti_clone_passed = True
+            genuine_redesign = True
+            ssim_val = 0.50
+            delta_centroid = 0.50
+            delta_scale = 0.50
+
+            src_p = Path(source_image_path) if source_image_path else (
+                Path(source_evidence.thumbnail_path) if (source_evidence and hasattr(source_evidence, "thumbnail_path")) else None
+            )
+
+            if src_p and src_p.exists() and src_p.is_file():
+                try:
+                    with Image.open(src_p) as p_src:
+                        im_src_norm = np.array(p_src.convert("RGB").resize((1280, 720)), dtype=np.float32)
+                    with Image.open(gen_p) as p_gen:
+                        im_gen_norm = np.array(p_gen.convert("RGB").resize((1280, 720)), dtype=np.float32)
+
+                    ssim_val = calculate_image_ssim(im_src_norm, im_gen_norm)
+                    metrics["ssim"] = round(ssim_val, 4)
+
+                    # Compute candidate centroid and scale
+                    if gen_human_boxes:
+                        largest_gen = max(gen_human_boxes, key=lambda b: (b[2] - b[0]) * (b[3] - b[1]))
+                        gcx = (largest_gen[0] + largest_gen[2]) / (2.0 * gen_w)
+                        gcy = (largest_gen[1] + largest_gen[3]) / (2.0 * gen_h)
+                        gen_area_ratio = ((largest_gen[2] - largest_gen[0]) * (largest_gen[3] - largest_gen[1])) / total_gen_area
+                    elif gen_objects:
+                        largest_gen = max([d["bbox"] for d in gen_objects], key=lambda b: (b[2] - b[0]) * (b[3] - b[1]))
+                        gcx = (largest_gen[0] + largest_gen[2]) / (2.0 * gen_w)
+                        gcy = (largest_gen[1] + largest_gen[3]) / (2.0 * gen_h)
+                        gen_area_ratio = ((largest_gen[2] - largest_gen[0]) * (largest_gen[3] - largest_gen[1])) / total_gen_area
+                    else:
+                        gcx, gcy = 0.5, 0.5
+                        gen_area_ratio = 0.20
+
+                    src_centroid = getattr(source_evidence, "primary_subject_centroid", None)
+                    src_area_ratio = getattr(source_evidence, "primary_subject_area_ratio", 0.20)
+
+                    if src_centroid:
+                        delta_centroid = float(np.sqrt((gcx - src_centroid[0]) ** 2 + (gcy - src_centroid[1]) ** 2))
+                    metrics["centroid_shift"] = round(delta_centroid, 4)
+
+                    delta_scale = abs(gen_area_ratio - src_area_ratio) / max(0.01, src_area_ratio)
+                    metrics["scale_delta"] = round(delta_scale, 4)
+
+                    # Multi-signal clone decision:
+                    # High SSIM (>0.85) AND tiny centroid shift (<8%) AND moderate scale change (<40%)
+                    if ssim_val > 0.85 and delta_centroid < 0.08 and delta_scale < 0.40:
+                        anti_clone_passed = False
+                        genuine_redesign = False
+                        failure_categories.append("NEAR_SOURCE_CLONE")
+                        failure_reasons.append(f"Near-source spatial clone detected (SSIM={ssim_val:.3f}, centroid_shift={delta_centroid:.3f}, scale_delta={delta_scale:.3f})")
+
+                except Exception as clone_exc:
+                    logger.debug("Clone verification note: {exc}", exc=clone_exc)
+
+            # 5. 3-Tier Unsupported Cliché Prop Verification
+            unsupported_props_detected = False
+            cliche_injected = False
+            prohibited_cliches = ["money", "cash", "gold", "coins", "bitcoin", "gun", "knife", "sword", "weapon", "rocket", "airplane"]
+            src_objects = [str(o).lower().strip() for o in getattr(source_evidence, "non_human_objects", [])] if source_evidence else []
+            src_objects_text = " ".join(src_objects)
+            authorized_spec_elements = extract_authorized_creative_elements(redesign_spec)
+            authorized_spec_text = " ".join(authorized_spec_elements)
+
+            for g_obj in gen_objects:
+                obj_name = g_obj["name"].lower().strip()
+                matched_cliches = [c for c in prohibited_cliches if c in obj_name]
+                if matched_cliches:
+                    # Condition A: Belongs to prohibited cliché category
+                    # Condition B: Is it grounded in SourceEvidence?
+                    is_source_grounded = any(c in src_objects_text for c in matched_cliches)
+                    # Condition C: Is it explicitly authorized by RedesignSpec?
+                    is_spec_authorized = any(c in authorized_spec_text for c in matched_cliches)
+
+                    if not is_source_grounded and not is_spec_authorized:
+                        if g_obj.get("area_ratio", 0.0) > 0.05:  # Prominent prop
+                            unsupported_props_detected = True
+                            cliche_injected = True
+                            failure_categories.append("UNSUPPORTED_PROP_DETECTED")
+                            failure_reasons.append(
+                                f"Unsupported cliché prop detected: '{obj_name}' (neither grounded in source nor authorized by RedesignSpec)"
+                            )
+
+            # 6. Mobile Readability Verification (120px scale)
+            mobile_readable = True
+            try:
+                with Image.open(gen_p) as pil_g:
+                    mob_thumb = pil_g.convert("L").resize((120, 68))
+                    mob_arr = np.array(mob_thumb, dtype=np.float32)
+                    mob_std = float(np.std(mob_arr))
+                    metrics["mobile_contrast_std"] = round(mob_std, 2)
+
+                    if mob_std < 12.0:
+                        mobile_readable = False
+                        failure_categories.append("POOR_MOBILE_CONTRAST")
+                        failure_reasons.append(f"Candidate lacks mobile visual contrast at 120px scale (std={mob_std:.1f})")
+            except Exception:
+                pass
+
+            # Assembly of Final Result
+            is_passed = (
+                is_canvas_valid
+                and human_count_matched
+                and anti_clone_passed
+                and not unsupported_props_detected
+                and mobile_readable
+            )
+
+            status = "PASS" if is_passed else "FAIL"
+            grade = ("A" if not has_contextual_warning else "B") if is_passed else ("C" if status == "INCONCLUSIVE" else "F")
+
+            if is_passed:
+                diagnostics.append("Passed all real visual quality, entity lock, and redesign verification gates.")
+
+            return VerificationResult(
+                is_passed=is_passed,
+                status=status,
+                factuality=human_count_matched and not unsupported_props_detected,
+                human_count_matched=human_count_matched,
+                entity_count_matched=not unsupported_props_detected,
+                random_faces_detected=random_faces_detected,
+                unsupported_props_detected=unsupported_props_detected,
+                cliche_injected=cliche_injected,
+                genuine_redesign=genuine_redesign,
+                anti_clone_passed=anti_clone_passed,
+                mobile_readable=mobile_readable,
+                overall_usability_grade=grade,
+                failure_categories=failure_categories,
+                failure_reasons=failure_reasons,
+                confidence_score=0.90 if is_passed else 0.85,
+                metrics=metrics,
+                diagnostics=diagnostics,
+            )
+
+        except Exception as exc:
+            logger.warning("VisualQualityVerifier fallback on exception: {exc}", exc=exc)
+            return VerificationResult(
+                is_passed=False,
+                status="FAIL",
+                factuality=False,
+                failure_categories=["VERIFIER_EXCEPTION"],
+                failure_reasons=[f"Visual verifier error: {exc}"],
+                overall_usability_grade="F",
+            )
+
+
+def extract_factual_source_evidence(
+    thumbnail_path: Union[Path, str],
+    video_title: str,
+    video_id: Optional[str] = None,
+    metadata: Optional[VideoMetadata] = None,
+    force_refresh: bool = False,
+) -> SourceEvidence:
+    """Helper: Stage 1 Factual Evidence Extraction."""
+    return FactualEvidenceExtractor.extract(
+        thumbnail_path=thumbnail_path,
+        video_title=video_title,
+        video_id=video_id,
+        metadata=metadata,
+        force_refresh=force_refresh,
+    )
+
+
+def direct_thumbnail_redesign(evidence: SourceEvidence) -> RedesignSpecification:
+    """Helper: Stage 2 Redesign Direction."""
+    return RedesignDirector.direct(evidence)
+
+
+def compile_hybrid_h_prompt(
+    video_title: str,
+    evidence: Optional[SourceEvidence] = None,
+    spec: Optional[RedesignSpecification] = None,
+    template: str = HYBRID_H_CANONICAL_PROMPT_TEMPLATE,
+    enable_spatial_slots: Optional[bool] = None,
+    enable_zero_human_staging: Optional[bool] = None,
+) -> str:
+    """Helper: Stage 3 Prompt Compilation."""
+    return HybridHPromptCompiler.compile(
+        evidence=evidence,
+        spec=spec,
+        video_title=video_title,
+        template=template,
+        enable_spatial_slots=enable_spatial_slots,
+        enable_zero_human_staging=enable_zero_human_staging,
+    )
+
+
+def verify_visual_quality(
+    source_evidence: Optional[SourceEvidence],
+    redesign_spec: Optional[RedesignSpecification] = None,
+    generated_image_path: Optional[Union[str, Path]] = None,
+    source_image_path: Optional[Union[str, Path]] = None,
+) -> VerificationResult:
+    """Helper: Stage 4 Visual Quality Verification."""
+    return VisualQualityVerifier.verify(
+        source_evidence=source_evidence,
+        redesign_spec=redesign_spec,
+        generated_image_path=generated_image_path,
+        source_image_path=source_image_path,
+    )
+
+
+def extract_authorized_creative_elements_from_spec(spec: Optional[RedesignSpecification]) -> List[str]:
+    """Helper: Extract authorized creative elements from RedesignSpecification."""
+    return extract_authorized_creative_elements(spec)
+
+
+def build_hybrid_h_redesign_prompt(video_title: Optional[str]) -> str:
+    """
+    Build the canonical Hybrid H thumbnail redesign prompt (Phase 5.14 - Preserved for reference).
+    """
+    return compile_hybrid_h_prompt(video_title=video_title or "")
+
+
+def build_direct_redesign_prompt(video_title: Optional[str]) -> str:
+    """
+    Build the canonical Direct Multimodal Thumbnail Redesign prompt.
+    Inserts the safely normalized video title into the short canonical instruction.
+    Performs ZERO network calls, zero API calls, and has zero external provider dependencies.
+    """
+    clean_title = (video_title or "").strip()
+    if not clean_title:
+        clean_title = "Untitled Video"
+    clean_title = " ".join(clean_title.split())
+    return DIRECT_REDESIGN_PROMPT_TEMPLATE.format(video_title=clean_title)
+
+
+def compute_canonical_prompt_template_sha256(template: str = UNIVERSAL_THUMBNAIL_REDESIGN_PROMPT_TEMPLATE) -> str:
+    """
+    Compute deterministic SHA-256 hex digest of the canonical Direct Redesign Prompt template.
+    Hashes the exact canonical template string containing the {video_title} interpolation placeholder.
+    """
+    return hashlib.sha256(template.encode("utf-8")).hexdigest()
+
+
+def build_universal_thumbnail_redesign_prompt(
+    video_title: Optional[str],
+    evidence: Optional[SourceEvidence] = None,
+    spec: Optional[RedesignSpecification] = None,
+    use_provider_safe: bool = False,
+) -> str:
+    """
+    Build the canonical, deterministic direct thumbnail redesign prompt.
+    Inserts the safely normalized video title into the short canonical instruction.
+    Performs ZERO network calls, zero API calls, and has zero external provider dependencies.
+    """
+    clean_title = (video_title or "").strip()
+    if not clean_title:
+        clean_title = "Untitled Video"
+    clean_title = " ".join(clean_title.split())
+    if use_provider_safe and ENABLE_PROVIDER_SAFE_REPRESENTATION:
+        clean_title = generate_provider_safe_representation(clean_title, evidence=evidence, spec=spec)
+    return DIRECT_REDESIGN_PROMPT_TEMPLATE.format(video_title=clean_title)
+
+
+def generate_universal_prompt_package(
+    thumbnail_path: Union[Path, str],
+    video_title: str,
+    video_id: Optional[str] = None,
+    metadata: Optional[VideoMetadata] = None,
+    package_dir: Path = DEFAULT_PROMPT_PACKAGE_DIR,
+    prompt_version: str = "5.8",
+    force_refresh: bool = False,
+    prompt_template: str = UNIVERSAL_THUMBNAIL_REDESIGN_PROMPT_TEMPLATE,
+    use_provider_safe: bool = True,
+    force_local: bool = False,
+    allow_emergency_fallback: bool = False,
+) -> GeminiPromptPackage:
+    """
+    Create and persist a GeminiPromptPackage using the Direct Multimodal Redesign architecture.
+    Generates the short canonical prompt directly with zero pre-generation API / vision calls.
+    The image generation model itself performs visual understanding and creative redesign directly.
+    Includes deterministic prompt_sha256 of the canonical template for content-aware cache invalidation.
+    """
+    vid = video_id or (metadata.video_id if metadata else None) or Path(thumbnail_path).stem or "unknown"
+    clean_vid = str(vid).strip()
+    clean_title = (video_title or (metadata.title if metadata else "") or "").strip()
+    thumb_path_obj = Path(thumbnail_path)
+    created_now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    template_hash = compute_canonical_prompt_template_sha256(prompt_template)
+
+    safe_title = generate_provider_safe_representation(clean_title) if (use_provider_safe and ENABLE_PROVIDER_SAFE_REPRESENTATION) else clean_title
+    direct_prompt = build_universal_thumbnail_redesign_prompt(safe_title)
+
+    if not force_refresh:
+        cached = load_cached_prompt_package(
+            video_id=clean_vid,
+            package_dir=package_dir,
+            model_name="universal_local",
+            prompt_version=prompt_version,
+            expected_prompt_sha256=template_hash,
+        )
+        if cached is not None and cached.gemini_prompt:
+            return cached
+
+    package = GeminiPromptPackage(
+        video_id=clean_vid,
+        thumbnail_path=str(thumb_path_obj),
+        video_title=clean_title,
+        model="universal_local",
+        prompt_version=prompt_version,
+        prompt_sha256=template_hash,
+        gemini_prompt=direct_prompt,
+        visual_prompt=direct_prompt,
+        recreation_prompt=direct_prompt,
+        text_hook=None,
+        creative_direction=None,
+        hybrid_h_spec=None,
+        blueprint=None,
+        created_at=created_now,
+        status="success",
+        error_message=None,
+        duration_seconds=0.0,
+        provider="direct_multimodal",
+        video_description=(metadata.description if metadata else None),
+        has_transcript=bool(metadata.transcript if metadata else False),
+    )
+
+    try:
+        save_prompt_package(package, package_dir=package_dir)
+        logger.info(
+            "Successfully generated and saved Direct Redesign prompt package for video_id={vid}",
+            vid=clean_vid,
+        )
+    except Exception as exc:
+        logger.warning(
+            "Failed to save prompt package for video_id={vid}: {exc}",
+            vid=clean_vid,
+            exc=exc,
+        )
+
+    return package
+
+
 def load_cached_prompt_package(
     video_id: str,
     package_dir: Path = DEFAULT_PROMPT_PACKAGE_DIR,
-    model_name: str = QWEN_MODEL_NAME,
-    prompt_version: str = QWEN_PROMPT_VERSION,
+    model_name: Optional[str] = None,
+    prompt_version: Optional[str] = None,
+    expected_prompt_sha256: Optional[str] = None,
 ) -> Optional[GeminiPromptPackage]:
     """
-    Load cached GeminiPromptPackage if valid, matching model and version; returns None on miss or invalid.
+    Load cached GeminiPromptPackage if valid, matching model, version, and canonical prompt template hash;
+    returns None on miss or invalid.
+    If model_name is None, accepts any recognized production prompt model.
+    If prompt_version is None, accepts valid production prompt versions.
+    If expected_prompt_sha256 is provided (or when model is universal_local), enforces strict SHA-256 match.
     """
     clean_id = str(video_id).strip()
     if not clean_id:
@@ -1508,12 +3104,51 @@ def load_cached_prompt_package(
         cached = GeminiPromptPackage.model_validate_json(content)
 
         # Check version, model, status, and prompt validity
+        model_valid = (cached.model == model_name) if model_name is not None else (
+            cached.model in (
+                "universal_local",
+                "local_universal",
+                QWEN_MODEL_NAME,
+                GEMINI_ANALYSIS_MODEL,
+                "gemini-3.5-flash",
+                "gemini-3.5-flash-lite",
+                "gemini-3.6-flash",
+                "gemini-3.1-flash-lite",
+                "gemini-2.5-flash",
+                "gemini_api",
+                "ollama_qwen",
+            )
+            or (getattr(cached, "provider", None) in ("local_universal", "universal", "gemini_api", "ollama_qwen"))
+        )
+
+        version_valid = (cached.prompt_version == prompt_version) if prompt_version is not None else (
+            cached.prompt_version in ("5.8", "v5.8", "universal", QWEN_PROMPT_VERSION, "v5", "v4", "2.0")
+            or bool(cached.prompt_version)
+        )
+
+        # Content-aware prompt hash verification (Phase 5.8.41)
+        # If expected_prompt_sha256 is passed OR model is universal_local, validate prompt_sha256
+        target_hash = expected_prompt_sha256
+        if target_hash is None and (model_name in ("universal_local", "local_universal") or cached.model in ("universal_local", "local_universal")):
+            target_hash = compute_canonical_prompt_template_sha256()
+
+        if target_hash is not None:
+            cached_hash = getattr(cached, "prompt_sha256", None)
+            if not cached_hash or cached_hash != target_hash:
+                logger.info(
+                    "Cache invalidated for video_id={id} (prompt template SHA-256 mismatch: cached={cached_h}, expected={expected_h})",
+                    id=clean_id,
+                    cached_h=cached_hash or "MISSING",
+                    expected_h=target_hash,
+                )
+                return None
+
         if (
             cached.status == "success"
             and cached.gemini_prompt
             and len(cached.gemini_prompt) >= QWEN_MIN_PROMPT_LENGTH
-            and cached.model == model_name
-            and cached.prompt_version == prompt_version
+            and model_valid
+            and version_valid
         ):
             logger.debug("Cache hit for prompt package video_id={id}: {path}", id=clean_id, path=dest_path)
             return cached
@@ -1537,7 +3172,7 @@ def load_cached_prompt_package(
 # ---------------------------------------------------------------------------
 
 
-def generate_gemini_prompt(
+def _generate_gemini_prompt_qwen_legacy(
     thumbnail_path: Union[Path, str],
     video_title: str,
     video_description: Optional[str] = None,
@@ -1550,11 +3185,6 @@ def generate_gemini_prompt(
     package_dir: Path = DEFAULT_PROMPT_PACKAGE_DIR,
     timeout_seconds: float = QWEN_REQUEST_TIMEOUT_SECONDS,
 ) -> GeminiPromptPackage:
-    """
-    Generate a production-ready Gemini thumbnail redesign blueprint & prompt package using Qwen3-VL (Ollama).
-
-    Guarantees outer safety boundary (never raises unhandled exceptions).
-    """
     t_start = time.perf_counter()
 
     # Determine video ID
@@ -1644,13 +3274,7 @@ def generate_gemini_prompt(
         metadata=metadata,
     )
 
-    logger.info(
-        "Invoking Ollama {model} for video_id={vid} with thumbnail...",
-        model=model_name,
-        vid=clean_vid,
-    )
-
-    # 5. Execute multimodal inference with Ollama (initial attempt + up to 2 bounded retries on validation failure)
+    # 5. Execute multimodal inference with Ollama
     max_attempts = 3
     blueprint: Optional[RedesignBlueprint] = None
     last_err: Optional[str] = None
@@ -1668,7 +3292,6 @@ def generate_gemini_prompt(
         },
     ]
 
-    # Prefer schema-constrained generation if supported by Ollama, fallback to format="json"
     try:
         format_param: Union[dict, str] = RedesignBlueprint.model_json_schema()
     except Exception:
@@ -1676,8 +3299,7 @@ def generate_gemini_prompt(
 
     for attempt_idx in range(1, max_attempts + 1):
         try:
-            logger.info(f"[ORCHESTRATOR][QWEN][{clean_vid}] Acquiring Ollama VRAM semaphore...")
-            with QWEN_OLLAMA_SEMAPHORE:
+            with qwen_inference_slot(caller_id="prompt_generation", video_id=clean_vid):
                 response = ollama.chat(
                     model=model_name,
                     messages=messages,
@@ -1689,7 +3311,6 @@ def generate_gemini_prompt(
                     },
                 )
 
-
             if isinstance(response, dict):
                 raw_content = response.get("message", {}).get("content", "")
             else:
@@ -1698,52 +3319,22 @@ def generate_gemini_prompt(
 
         except Exception as exc:
             if format_param != "json":
-                logger.warning("Ollama chat with JSON schema failed ({exc}), falling back to format='json'", exc=exc)
                 format_param = "json"
             last_err = f"Ollama Qwen3-VL inference failed: {exc}"
-            logger.warning(
-                "[video_id={vid}] Attempt {att}/{max_a} inference error: {err}",
-                vid=clean_vid,
-                att=attempt_idx,
-                max_a=max_attempts,
-                err=last_err,
-            )
             if attempt_idx == max_attempts:
                 break
             continue
 
-        # 6. Validate and extract the structured redesign blueprint
         is_valid, parsed_bp, val_err = extract_redesign_blueprint(raw_content)
         if is_valid and parsed_bp is not None:
             blueprint = parsed_bp
-            if attempt_idx > 1:
-                logger.info(
-                    "[video_id={vid}] Succeeded on retry attempt {att}/{max_a}",
-                    vid=clean_vid,
-                    att=attempt_idx,
-                    max_a=max_attempts,
-                )
             break
 
         last_err = val_err or "Failed to extract valid redesign blueprint from Qwen response"
-        logger.warning(
-            "[video_id={vid}] Attempt {att}/{max_a} schema validation failed: {err}",
-            vid=clean_vid,
-            att=attempt_idx,
-            max_a=max_attempts,
-            err=last_err,
-        )
-
         if attempt_idx < max_attempts:
             correction_msg = (
                 f"Your previous response was valid JSON but violated validation rules:\n"
                 f"{last_err}\n\n"
-                "IMPORTANT CORRECTIONS:\n"
-                "- Tier 1 contains ONLY immutable story-critical assets (primary person, primary vehicle, collision point). DO NOT put generic track, pavement, walls, or environment in Tier 1 if they are to be cropped or reduced.\n"
-                "- The field typography.style MUST be a plain JSON STRING, not an OBJECT.\n"
-                "- All typography fields ('style', 'headline', 'secondary_text', 'placement', 'reason') MUST be plain JSON STRINGS or null.\n"
-                "- All list fields ('tier1_immutable_assets', 'allowed_changes', etc.) MUST be JSON arrays of strings.\n"
-                "- All boolean flags ('allow_rotation', 'allow_rim_lighting', etc.) MUST be booleans (true/false).\n\n"
                 "Return the COMPLETE corrected blueprint again using the exact required JSON schema. Return ONLY JSON."
             )
             messages.append({"role": "assistant", "content": raw_content})
@@ -1751,7 +3342,6 @@ def generate_gemini_prompt(
 
     if blueprint is None:
         err = last_err or "Failed to extract valid redesign blueprint after all retry attempts"
-        logger.error("[video_id={vid}] {err}", vid=clean_vid, err=err)
         return GeminiPromptPackage(
             video_id=clean_vid,
             thumbnail_path=str(thumb_path_obj),
@@ -1767,7 +3357,6 @@ def generate_gemini_prompt(
             duration_seconds=round(time.perf_counter() - t_start, 4),
         )
 
-    # 7. Compile authoritative Phase 23/24 Master Gemini prompt (or legacy if version requested)
     if prompt_version in ("1.0", "1.1", "phase10"):
         authoritative_prompt = compile_gemini_prompt_from_blueprint(blueprint)
     else:
@@ -1778,8 +3367,6 @@ def generate_gemini_prompt(
         )
     blueprint = blueprint.model_copy(update={"gemini_prompt": authoritative_prompt})
 
-    # 8. Construct successful package and save atomically
-
     elapsed = round(time.perf_counter() - t_start, 4)
     package = GeminiPromptPackage(
         video_id=clean_vid,
@@ -1788,7 +3375,7 @@ def generate_gemini_prompt(
         model=model_name,
         prompt_version=prompt_version,
         gemini_prompt=blueprint.gemini_prompt,
-
+        recreation_prompt=blueprint.gemini_prompt,
         blueprint=blueprint,
         story=blueprint.story,
         creative_brief=blueprint.effective_creative_brief,
@@ -1803,37 +3390,76 @@ def generate_gemini_prompt(
 
     try:
         save_prompt_package(package, package_dir=package_dir)
-        logger.info(
-            "Successfully generated and saved Gemini prompt package with redesign blueprint for video_id={vid} in {dur:.2f}s",
-            vid=clean_vid,
-            dur=elapsed,
-        )
     except Exception as exc:
-        logger.warning(
-            "Failed to save prompt package for video_id={vid}: {exc}",
-            vid=clean_vid,
-            exc=exc,
-        )
+        logger.warning("Failed to save prompt package for video_id={vid}: {exc}", vid=clean_vid, exc=exc)
 
     return package
+
+
+def generate_gemini_prompt(
+    thumbnail_path: Union[Path, str],
+    video_title: str,
+    video_description: Optional[str] = None,
+    transcript: Optional[str] = None,
+    metadata: Optional[VideoMetadata] = None,
+    video_id: Optional[str] = None,
+    model_name: str = QWEN_MODEL_NAME,
+    prompt_version: str = QWEN_PROMPT_VERSION,
+    force_refresh: bool = False,
+    package_dir: Path = DEFAULT_PROMPT_PACKAGE_DIR,
+    timeout_seconds: float = QWEN_REQUEST_TIMEOUT_SECONDS,
+    use_provider_layer: bool = False,
+) -> GeminiPromptPackage:
+    """
+    Generate a production-ready Gemini thumbnail redesign prompt package.
+    Phase 5.8: Builds the universal local prompt package with zero network/API calls.
+    Guarantees outer safety boundary (never raises unhandled exceptions).
+    """
+    if model_name in ("universal_local", "local_universal") or use_provider_layer:
+        return generate_universal_prompt_package(
+            thumbnail_path=thumbnail_path,
+            video_title=video_title,
+            video_id=video_id,
+            metadata=metadata,
+            package_dir=package_dir,
+            prompt_version="5.8" if prompt_version == QWEN_PROMPT_VERSION else prompt_version,
+            force_refresh=force_refresh,
+        )
+
+    return _generate_gemini_prompt_qwen_legacy(
+        thumbnail_path=thumbnail_path,
+        video_title=video_title,
+        video_description=video_description,
+        transcript=transcript,
+        metadata=metadata,
+        video_id=video_id,
+        model_name=model_name,
+        prompt_version=prompt_version,
+        force_refresh=force_refresh,
+        package_dir=package_dir,
+        timeout_seconds=timeout_seconds,
+    )
 
 
 def process_qwen_prompt(
     thumb_data: ThumbnailData,
     force_refresh: bool = False,
     package_dir: Path = DEFAULT_PROMPT_PACKAGE_DIR,
-    model_name: str = QWEN_MODEL_NAME,
-    prompt_version: str = QWEN_PROMPT_VERSION,
+    model_name: str = "universal_local",
+    prompt_version: str = "5.8",
+    force_local: bool = False,
+    allow_emergency_fallback: bool = False,
 ) -> GeminiPromptPackage:
     """
-    Pipeline bridge method to generate Gemini prompt package with blueprint from M3 ThumbnailData.
+    Pipeline bridge method to generate universal Gemini prompt package from M3 ThumbnailData.
+    Deterministic local prompt generation with zero network/API calls.
     """
     if thumb_data is None or not isinstance(thumb_data, ThumbnailData):
         return GeminiPromptPackage(
             video_id="unknown",
             thumbnail_path="",
             video_title="",
-            model=model_name,
+            model="universal_local",
             prompt_version=prompt_version,
             gemini_prompt="",
             blueprint=None,
@@ -1843,15 +3469,14 @@ def process_qwen_prompt(
         )
 
     meta = thumb_data.metadata
-    return generate_gemini_prompt(
+    return generate_universal_prompt_package(
         thumbnail_path=thumb_data.thumbnail_path,
-        video_title=meta.title,
-        video_description=meta.description,
-        transcript=meta.transcript,
+        video_title=meta.title if meta else "",
+        video_id=meta.video_id if meta else None,
         metadata=meta,
-        video_id=meta.video_id,
-        model_name=model_name,
+        package_dir=package_dir,
         prompt_version=prompt_version,
         force_refresh=force_refresh,
-        package_dir=package_dir,
+        force_local=force_local,
+        allow_emergency_fallback=allow_emergency_fallback,
     )

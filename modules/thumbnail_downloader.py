@@ -317,9 +317,14 @@ def download_thumbnail(
     return data
 
 
-def validate_image(image_path: Path) -> None:
+def validate_image(
+    image_path: Path,
+    min_std: float = 0.0,
+    min_width: int = 1,
+    min_height: int = 1,
+) -> None:
     """
-    Verify that ``image_path`` contains a valid, non-empty image.
+    Verify that ``image_path`` contains a valid, non-empty, non-dummy image.
 
     Validation steps, in order:
 
@@ -330,13 +335,20 @@ def validate_image(image_path: Path) -> None:
        and most forms of corruption that ``verify()`` can miss).
     3. The reported image format must be in
        :data:`~config.THUMBNAIL_ACCEPTED_IMAGE_FORMATS`.
+    4. Image dimensions must meet minimum thresholds if specified.
+    5. Image content must not be a flat/uniform solid color dummy placeholder if min_std > 0.
 
     Args:
         image_path: Path to the image file to validate.
+        min_std: Minimum pixel standard deviation to reject uniform/solid dummy images (default 0.0).
+        min_width: Minimum width in pixels (default 1).
+        min_height: Minimum height in pixels (default 1).
 
     Raises:
         ImageValidationError: If any of the above checks fail.
     """
+    import numpy as np
+
     # --- size check ---
     try:
         size = image_path.stat().st_size
@@ -353,11 +365,23 @@ def validate_image(image_path: Path) -> None:
             f"{THUMBNAIL_MIN_FILE_SIZE_BYTES} bytes): {image_path}"
         )
 
-    # --- Pillow decode check ---
+    # --- Pillow decode & content check ---
     try:
         with Image.open(image_path) as img:
             img.load()  # Forces full pixel-data decode; catches corruption.
             image_format: Optional[str] = img.format
+            w, h = img.size
+            if (min_width > 1 and w < min_width) or (min_height > 1 and h < min_height):
+                raise ImageValidationError(
+                    f"Image dimensions too small ({w}x{h} < min {min_width}x{min_height}): {image_path}"
+                )
+            arr = np.array(img.convert("RGB"), dtype=np.float32)
+            # Compute per-channel spatial variance (to correctly identify solid/flat images across space)
+            spatial_std = float(np.mean([np.std(arr[:, :, 0]), np.std(arr[:, :, 1]), np.std(arr[:, :, 2])]))
+            if min_std > 0.0 and spatial_std < min_std:
+                raise ImageValidationError(
+                    f"Image content appears blank or uniform solid dummy (spatial_std={spatial_std:.2f} < min {min_std}): {image_path}"
+                )
     except UnidentifiedImageError as exc:
         raise ImageValidationError(
             f"Pillow cannot identify image format: {image_path}"
@@ -375,11 +399,134 @@ def validate_image(image_path: Path) -> None:
         )
 
     logger.debug(
-        "Image validated: {path} ({fmt}, {size} bytes)",
+        "Image validated: {path} ({fmt}, {w}x{h}, {size} bytes, std={std:.1f})",
         path=image_path,
         fmt=image_format,
+        w=w,
+        h=h,
         size=size,
+        std=spatial_std,
     )
+
+
+def is_generated_duplicate_of_source(
+    source_path: Union[Path, str],
+    generated_path: Union[Path, str],
+    threshold: float = 10.0,
+) -> bool:
+    """
+    Determines whether a candidate generated thumbnail is an identical or format-converted
+    pseudo-redesign copy of the source thumbnail.
+    
+    Guarantees:
+    - Byte-level exact duplicate rejection
+    - SHA256 exact hash duplicate rejection
+    - Cross-format perceptual/spatial pixel variance difference check (detects JPG -> PNG copies)
+    - Returns True if files are duplicates or near-identical (difference score < threshold).
+    - Returns False if candidate is a genuine distinct AI redesigned asset.
+    """
+    try:
+        s_p = Path(source_path)
+        g_p = Path(generated_path)
+        if not s_p.exists() or not g_p.exists():
+            return False
+        if not s_p.is_file() or not g_p.is_file():
+            return False
+        if s_p.stat().st_size == 0 or g_p.stat().st_size == 0:
+            return False
+
+        # Fast byte check
+        if s_p.read_bytes() == g_p.read_bytes():
+            return True
+
+        import hashlib
+        if hashlib.sha256(s_p.read_bytes()).hexdigest() == hashlib.sha256(g_p.read_bytes()).hexdigest():
+            return True
+
+        # Perceptual RGB difference check
+        from PIL import Image, ImageChops, ImageStat
+        with Image.open(s_p) as im_s, Image.open(g_p) as im_g:
+            im_s_rgb = im_s.convert("RGB").resize((320, 180))
+            im_g_rgb = im_g.convert("RGB").resize((320, 180))
+            diff = ImageChops.difference(im_s_rgb, im_g_rgb)
+            stat = ImageStat.Stat(diff)
+            score = float(sum(stat.mean))
+            return score < threshold
+    except Exception:
+        return False
+
+
+def ensure_source_thumbnail(
+    video_id: str,
+    thumbnail_dir: Path = DEFAULT_THUMBNAIL_DIR,
+    thumbnail_url: Optional[str] = None,
+) -> Path:
+    """
+    Ensure a valid, high-resolution original source thumbnail exists locally for ``video_id``.
+    
+    If the local file is missing, corrupt, or a solid dummy placeholder, it automatically downloads
+    the real thumbnail from YouTube CDN candidates (maxresdefault -> sddefault -> hqdefault -> mqdefault) or the
+    supplied thumbnail_url.
+    
+    Args:
+        video_id: The YouTube video ID.
+        thumbnail_dir: Directory where thumbnails are cached.
+        thumbnail_url: Optional explicit URL to download from first.
+        
+    Returns:
+        Path to the verified source thumbnail.
+        
+    Raises:
+        ImageValidationError: If the resolved image fails validation.
+        ThumbnailDownloadError: If all download attempts fail.
+    """
+    clean_id = video_id.strip()
+    dest = _thumbnail_path(clean_id, thumbnail_dir)
+    
+    # 1. Check existing cached file
+    if dest.exists():
+        try:
+            validate_image(dest, min_std=5.0)
+            logger.info(f"[THUMBNAIL_DOWNLOADER] Verified valid source thumbnail on disk: {dest}")
+            return dest
+        except ImageValidationError as val_err:
+            logger.warning(
+                f"[THUMBNAIL_DOWNLOADER] Cached source thumbnail for {clean_id} failed validation ({val_err}). "
+                f"Purging dummy/invalid cache and re-downloading from YouTube CDN."
+            )
+            dest.unlink(missing_ok=True)
+            
+    # 2. Build candidate URLs
+    candidate_urls: List[str] = []
+    if thumbnail_url and thumbnail_url.strip():
+        candidate_urls.append(thumbnail_url.strip())
+    candidate_urls.extend([
+        f"https://i.ytimg.com/vi/{clean_id}/maxresdefault.jpg",
+        f"https://i.ytimg.com/vi/{clean_id}/sddefault.jpg",
+        f"https://i.ytimg.com/vi/{clean_id}/hqdefault.jpg",
+        f"https://i.ytimg.com/vi/{clean_id}/mqdefault.jpg",
+        f"https://img.youtube.com/vi/{clean_id}/maxresdefault.jpg",
+        f"https://img.youtube.com/vi/{clean_id}/hqdefault.jpg",
+    ])
+    
+    last_exc = None
+    for url in candidate_urls:
+        try:
+            logger.info(f"[THUMBNAIL_DOWNLOADER] Fetching source thumbnail for {clean_id} from {url}")
+            data = download_thumbnail(url)
+            save_thumbnail(data, dest)
+            validate_image(dest, min_std=5.0)
+            logger.info(f"[THUMBNAIL_DOWNLOADER] Successfully downloaded & verified source thumbnail from {url}")
+            return dest
+        except Exception as exc:
+            last_exc = exc
+            dest.unlink(missing_ok=True)
+            logger.warning(f"[THUMBNAIL_DOWNLOADER] Failed to download/validate {url}: {exc}")
+            continue
+            
+    err_msg = f"Failed to resolve valid source thumbnail for {clean_id} across all CDN candidates: {last_exc}"
+    logger.error(f"[THUMBNAIL_DOWNLOADER] {err_msg}")
+    raise ThumbnailDownloadError(err_msg)
 
 
 def save_thumbnail(image_data: bytes, thumbnail_path: Path) -> None:

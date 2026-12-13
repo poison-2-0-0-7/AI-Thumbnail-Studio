@@ -77,6 +77,8 @@ data/logs/
 data/creators.csv
 data/creators.csv.lock
 data/*.db
+data/*.db-shm
+data/*.db-wal
 data/*.sqlite
 data/*.json
 data/*.lock

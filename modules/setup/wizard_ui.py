@@ -241,6 +241,15 @@ class SetupWizardGUI:
 
     def _handle_launch_tai(self) -> None:
         if self.root:
-            self.root.destroy()
+            r = self.root
+            self.root = None
+            try:
+                r.withdraw()
+                r.quit()
+                r.destroy()
+            except Exception:
+                pass
+            import gc
+            gc.collect()
         if self.on_setup_complete_callback:
             self.on_setup_complete_callback()

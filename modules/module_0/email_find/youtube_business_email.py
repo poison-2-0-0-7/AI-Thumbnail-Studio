@@ -39,6 +39,7 @@ from modules.config import (
     MODULE0_PAGE_NAV_TIMEOUT_SECONDS,
     MODULE0_VERIFICATION_TIMEOUT_SECONDS,
 )
+from modules.control_center.pipeline_state import sanitize_browser_profile_locks_and_crash_state
 from modules.models import CandidateVideo, CreatorContact
 from modules.module_0.email_find.public_email_finder import (
     EMAIL_EXTRACT_REGEX,
@@ -235,19 +236,26 @@ class YouTubeBusinessEmailResolver:
 
         profile_dir = self._get_active_profile_dir()
         self._clean_profile_locks(profile_dir)
+        sanitize_browser_profile_locks_and_crash_state(profile_dir)
 
         thread_id = threading.get_ident()
         pw = sync_playwright().start()
 
         launch_args = [
-            "--disable-blink-features=AutomationControlled",
             "--disable-infobars",
             "--disable-dev-shm-usage",
+            "--disable-session-crashed-bubble",
+            "--hide-crash-restore-bubble",
         ]
+
+        ignore_flags = ["--enable-automation"]
+        if sys.platform == "win32" and os.getenv("TAI_NO_SANDBOX") != "1":
+            ignore_flags.append("--no-sandbox")
 
         fallback_dir = profile_dir.parent / f"{profile_dir.name}_fallback"
         fallback_dir.mkdir(parents=True, exist_ok=True)
         self._clean_profile_locks(fallback_dir)
+        sanitize_browser_profile_locks_and_crash_state(fallback_dir)
 
         try:
             ctx = pw.chromium.launch_persistent_context(
@@ -255,7 +263,7 @@ class YouTubeBusinessEmailResolver:
                 headless=self.headless,
                 channel="chrome",
                 args=launch_args,
-                ignore_default_args=["--enable-automation"],
+                ignore_default_args=ignore_flags,
                 viewport={"width": 1280, "height": 800},
             )
             logger.info(
@@ -270,7 +278,7 @@ class YouTubeBusinessEmailResolver:
                     user_data_dir=str(fallback_dir),
                     headless=self.headless,
                     args=launch_args,
-                    ignore_default_args=["--enable-automation"],
+                    ignore_default_args=ignore_flags,
                     viewport={"width": 1280, "height": 800},
                 )
             except Exception as exc2:
@@ -318,19 +326,29 @@ class YouTubeBusinessEmailResolver:
         Strategy D: Regex scan across DOM text
         """
         try:
-            # Strategy B: mailto: links
-            mailto_elements = page.locator("a[href^='mailto:']").all()
-            for elem in mailto_elements:
+            import urllib.parse
+
+            # Strategy B: mailto: links & redirect query emails
+            all_links = page.locator("a[href]").all()
+            for elem in all_links:
                 try:
                     href = elem.get_attribute("href") or ""
                     if "mailto:" in href.lower():
                         raw = href.split("mailto:")[1].split("?")[0].strip()
                         if is_valid_creator_email(raw):
                             return raw.lower()
+                    elif "redirect?" in href.lower() or "q=" in href.lower():
+                        parsed = urllib.parse.urlparse(href)
+                        qs = urllib.parse.parse_qs(parsed.query)
+                        if "q" in qs:
+                            for q_val in qs["q"]:
+                                unquoted_q = urllib.parse.unquote(q_val).strip()
+                                if is_valid_creator_email(unquoted_q):
+                                    return unquoted_q.lower()
                 except Exception:
                     continue
 
-            # Strategy A & C: Modal / Dialog specific text elements
+            # Strategy A & C: Modal / Dialog specific text elements & Link View Models
             modal_locators = [
                 "#details-container",
                 "#business-email",
@@ -341,6 +359,10 @@ class YouTubeBusinessEmailResolver:
                 "#email-btn",
                 "#view-email-button",
                 "tp-yt-paper-dialog",
+                "yt-channel-external-link-view-model",
+                "ytd-channel-external-link-renderer",
+                "#links-section",
+                "#link-list-container",
             ]
             for loc in modal_locators:
                 try:
@@ -976,7 +998,8 @@ def launch_profile_login_session(account_number: int = 1) -> None:
             "https://accounts.google.com",
         ]
         logger.info(f"[YOUTUBE_BUSINESS_EMAIL] Launching system Chrome for Account #{account_number}: {chrome_path}")
-        proc = subprocess.Popen(cmd)
+        creationflags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+        proc = subprocess.Popen(cmd, creationflags=creationflags)
         proc.wait()
     else:
         # Fallback to Playwright launch if system Chrome binary not in standard location

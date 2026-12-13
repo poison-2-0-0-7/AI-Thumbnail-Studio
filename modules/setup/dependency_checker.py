@@ -59,6 +59,18 @@ def inspect_and_verify_dependencies() -> Dict[str, Any]:
             res["checks"].append({"name": f"Module: {mod_name}", "status": "✗", "detail": f"Package '{pkg_name}' missing", "type": "fail"})
             res["passed"] = False
 
+    # Verify Node.js & npx / gwr CLI for Gemini Watermark Remover
+    import shutil
+    has_node = bool(shutil.which("node"))
+    has_npx = bool(shutil.which("npx"))
+    has_pnpm = bool(shutil.which("pnpm"))
+    has_gwr = bool(shutil.which("gwr"))
+
+    if has_gwr or (has_node and (has_npx or has_pnpm)):
+        res["checks"].append({"name": "Gemini Watermark Remover CLI", "status": "✓", "detail": "Node.js / npx / gwr available", "type": "pass"})
+    else:
+        res["checks"].append({"name": "Gemini Watermark Remover CLI", "status": "⚠", "detail": "Node.js / npx missing (Install Node.js for automated watermark removal)", "type": "warn"})
+
     return res
 
 

@@ -347,11 +347,12 @@ class TestEmailDrafterModule:
 
         assert "Afsar" in plain_text
         assert "iafsar2007@gmail.com" not in plain_text
-        assert "https://drive.google.com/drive/folders/1Y38v9rz3R0rZm_J7GSl0SneZZSkYkQn1" in plain_text
+        assert "aithumbnailstudio.in" in plain_text
+        assert "drive.google.com" not in plain_text
 
         assert "iafsar2007@gmail.com" not in html_text
-        assert 'href="https://drive.google.com/drive/folders/1Y38v9rz3R0rZm_J7GSl0SneZZSkYkQn1"' in html_text
-        assert "Portfolio</a>" in html_text
+        assert 'href="https://aithumbnailstudio.in"' in html_text
+        assert "drive.google.com" not in html_text
 
     def test_24_duplicate_signature_normalization(self) -> None:
         """24. Verify generic LLM closing is normalized so signature appears exactly once."""
@@ -360,12 +361,12 @@ class TestEmailDrafterModule:
         raw = "Hi Spurthi,\n\nCheck out the redesign!\n\nBest,\nAI Thumbnail Studio Team"
         norm = normalize_and_append_signature(raw)
 
-        assert norm.count("Best,") == 1
+        assert norm.count("Best regards,") == 1
         assert norm.count("Afsar") == 1
         assert "iafsar2007@gmail.com" not in norm
 
-    def test_25_portfolio_link_exact_href_and_visible_text(self) -> None:
-        """25. Verify Portfolio HTML link has exact Drive URL href and 'Portfolio' visible text."""
+    def test_25_studio_link_exact_href_and_visible_text(self) -> None:
+        """25. Verify the studio footer links to the public studio website."""
         msg_res = _make_sample_msg_result()
         mime_msg, _, _, _ = build_mime_message(msg_res)
 
@@ -375,8 +376,8 @@ class TestEmailDrafterModule:
         html_part = alt_part.get_payload()[1]
         html_text = html_part.get_payload(decode=True).decode("utf-8")
 
-        drive_url = "https://drive.google.com/drive/folders/1Y38v9rz3R0rZm_J7GSl0SneZZSkYkQn1"
-        expected_html_snippet = f'<a href="{drive_url}" target="_blank" rel="noopener noreferrer" style="color:#0066cc;text-decoration:none;font-weight:500;">Portfolio</a>'
+        studio_url = "https://aithumbnailstudio.in"
+        expected_html_snippet = f'<a href="{studio_url}" target="_blank" rel="noopener noreferrer" style="color:#0066cc;text-decoration:none;font-weight:500;">aithumbnailstudio.in</a>'
         
         assert expected_html_snippet in html_text
         assert "Portfolio: Portfolio" not in html_text

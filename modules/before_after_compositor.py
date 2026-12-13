@@ -31,7 +31,53 @@ from typing import Optional, Tuple, Union
 from loguru import logger
 from PIL import Image, ImageDraw, ImageFont
 
-from modules.config import DEFAULT_QA_DIR, DEFAULT_REFERENCE_TEMPLATE_PATH
+from modules.config import DEFAULT_FONTS_DIR, DEFAULT_QA_DIR, DEFAULT_REFERENCE_TEMPLATE_PATH
+
+LABEL_FONT_SIZE = 42
+
+
+def _resolve_label_font(font_size: int = LABEL_FONT_SIZE) -> ImageFont.ImageFont:
+    """
+    Resolve typography font for before/after labels following strict priority:
+    1. Bundled repository fonts (assets/fonts/)
+    2. Existing supported OS fonts
+    3. Safe default fallback
+    """
+    # 1. Bundled repository fonts
+    bundled_candidates = [
+        DEFAULT_FONTS_DIR / "Roboto-Bold.ttf",
+        DEFAULT_FONTS_DIR / "DejaVuSans-Bold.ttf",
+        DEFAULT_FONTS_DIR / "DejaVuSans.ttf",
+        DEFAULT_FONTS_DIR / "arialbd.ttf",
+    ]
+    for p in bundled_candidates:
+        if p.exists():
+            try:
+                return ImageFont.truetype(str(p), font_size)
+            except Exception:
+                continue
+
+    # 2. Existing supported OS fonts
+    os_candidates = [
+        "arialbd.ttf",
+        "arial.ttf",
+        "calibrib.ttf",
+        "segoeuib.ttf",
+        "DejaVuSans-Bold.ttf",
+        "C:/Windows/Fonts/arialbd.ttf",
+        "C:/Windows/Fonts/arial.ttf",
+        "C:/Windows/Fonts/seguibl.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    ]
+    for font_name in os_candidates:
+        try:
+            return ImageFont.truetype(font_name, font_size)
+        except Exception:
+            continue
+
+    # 3. Safe fallback
+    logger.warning("[BEFORE_AFTER_COMPOSITOR] TrueType font not found, falling back to default font")
+    return ImageFont.load_default()
 
 
 def _crop_to_fit(image: Image.Image, target_size: Tuple[int, int]) -> Image.Image:
@@ -79,6 +125,7 @@ def compose_before_after(
     output_dir: Optional[Union[str, Path]] = None,
     reference_template_path: Optional[Union[str, Path]] = None,
     force_refresh: bool = False,
+    validate_content: bool = False,
 ) -> Path:
     """
     Combine original thumbnail and final generated thumbnail into a 1280x720 Before/After comparison PNG.
@@ -120,9 +167,25 @@ def compose_before_after(
     out_dir.mkdir(parents=True, exist_ok=True)
     out_file = out_dir / f"{video_id}_before_after.png"
 
+    PANEL_Y = 154
+    PANEL_WIDTH = 600
+    PANEL_HEIGHT = 352
+    LEFT_PANEL_X = 20
+    RIGHT_PANEL_X = 660
+
     if out_file.exists() and not force_refresh:
-        logger.info(f"[BEFORE_AFTER_COMPOSITOR] Using cached output: {out_file}")
-        return out_file
+        try:
+            with Image.open(out_file) as im_cached:
+                arr_cached = np.array(im_cached)
+                left_panel_cached = arr_cached[PANEL_Y:PANEL_Y+PANEL_HEIGHT, LEFT_PANEL_X:LEFT_PANEL_X+PANEL_WIDTH]
+                cached_left_std = float(np.mean([np.std(left_panel_cached[:,:,0]), np.std(left_panel_cached[:,:,1]), np.std(left_panel_cached[:,:,2])]))
+                if cached_left_std >= 5.0:
+                    logger.info(f"[BEFORE_AFTER_COMPOSITOR] Using valid cached output: {out_file} (left_std={cached_left_std:.1f})")
+                    return out_file
+                else:
+                    logger.warning(f"[BEFORE_AFTER_COMPOSITOR] Cached composite {out_file} contains dummy blue panel (std={cached_left_std:.1f}). Re-generating...")
+        except Exception:
+            pass
 
     logger.info(f"[BEFORE_AFTER_COMPOSITOR] Generating Before/After composite for video={video_id}")
 
@@ -130,17 +193,53 @@ def compose_before_after(
     orig_mtime_before = orig_path.stat().st_mtime
     gen_mtime_before = gen_path.stat().st_mtime
 
-    # 2. Open & Load Source Images
+    # 2. Open & Load Source Images with Content Integrity Verification
+    import numpy as np
+    from modules.thumbnail_downloader import ensure_source_thumbnail, validate_image
+
     try:
         orig_img = Image.open(orig_path).convert("RGB")
+        orig_arr = np.array(orig_img, dtype=np.float32)
+        orig_spatial_std = float(np.mean([np.std(orig_arr[:, :, 0]), np.std(orig_arr[:, :, 1]), np.std(orig_arr[:, :, 2])]))
+        
+        is_dummy_blue = (
+            orig_spatial_std < 2.0
+            and abs(float(np.mean(orig_arr[:, :, 0])) - 39.0) < 10.0
+            and abs(float(np.mean(orig_arr[:, :, 2])) - 70.0) < 10.0
+        )
+        is_blank_screen = (orig_spatial_std < 1.0 and float(np.mean(orig_arr)) < 5.0)
+
+        if is_dummy_blue or is_blank_screen or (validate_content and orig_spatial_std < 5.0):
+            logger.warning(
+                f"[BEFORE_AFTER_COMPOSITOR] Original thumbnail {orig_path} failed spatial variance check "
+                f"(spatial_std={orig_spatial_std:.2f}). Attempting auto-heal from YouTube CDN..."
+            )
+            try:
+                healed_path = ensure_source_thumbnail(video_id)
+                orig_img = Image.open(healed_path).convert("RGB")
+                orig_arr = np.array(orig_img, dtype=np.float32)
+                orig_spatial_std = float(np.mean([np.std(orig_arr[:, :, 0]), np.std(orig_arr[:, :, 1]), np.std(orig_arr[:, :, 2])]))
+            except Exception as heal_err:
+                logger.error(f"[BEFORE_AFTER_COMPOSITOR] Auto-heal failed: {heal_err}")
+
+            if is_dummy_blue or is_blank_screen or (validate_content and orig_spatial_std < 5.0):
+                raise ValueError(
+                    f"Original thumbnail {orig_path} is blank or uniform solid dummy placeholder (spatial_std={orig_spatial_std:.2f})"
+                )
     except Exception as exc:
-        logger.error(f"[BEFORE_AFTER_COMPOSITOR] Failed to open original thumbnail {orig_path}: {exc}")
+        logger.error(f"[BEFORE_AFTER_COMPOSITOR] Failed to open/validate original thumbnail {orig_path}: {exc}")
         raise IOError(f"Failed to open original thumbnail {orig_path}: {exc}") from exc
 
     try:
         gen_img = Image.open(gen_path).convert("RGB")
+        gen_arr = np.array(gen_img, dtype=np.float32)
+        gen_spatial_std = float(np.mean([np.std(gen_arr[:, :, 0]), np.std(gen_arr[:, :, 1]), np.std(gen_arr[:, :, 2])]))
+        if validate_content and gen_spatial_std < 5.0:
+            raise ValueError(
+                f"Generated thumbnail {gen_path} is blank or uniform solid image (spatial_std={gen_spatial_std:.2f} < 5.0)"
+            )
     except Exception as exc:
-        logger.error(f"[BEFORE_AFTER_COMPOSITOR] Failed to open generated thumbnail {gen_path}: {exc}")
+        logger.error(f"[BEFORE_AFTER_COMPOSITOR] Failed to open/validate generated thumbnail {gen_path}: {exc}")
         raise IOError(f"Failed to open generated thumbnail {gen_path}: {exc}") from exc
 
     # 3. Geometry & Layout Constants (Measured from docs/YT thumbnail sample before vs after.png)
@@ -188,17 +287,7 @@ def compose_before_after(
     )
 
     # 6. Load Typography Font
-    font = None
-    for font_name in ["arialbd.ttf", "arial.ttf", "calibrib.ttf", "segoeuib.ttf", "DejaVuSans-Bold.ttf"]:
-        try:
-            font = ImageFont.truetype(font_name, LABEL_FONT_SIZE)
-            break
-        except Exception:
-            continue
-
-    if font is None:
-        logger.warning("[BEFORE_AFTER_COMPOSITOR] TrueType font not found, falling back to default font")
-        font = ImageFont.load_default()
+    font = _resolve_label_font(LABEL_FONT_SIZE)
 
     # 7. Render "BEFORE" & "AFTER" Labels Centered Below Each Panel
     # BEFORE Label (centered at LEFT_PANEL_X + PANEL_WIDTH // 2 = 320)

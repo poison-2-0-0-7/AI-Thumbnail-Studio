@@ -20,7 +20,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 ASSETS_DIR = PROJECT_ROOT / "modules" / "module_0" / "prospect_0b" / "assets"
@@ -158,6 +158,32 @@ class TestOverlayReconciliation:
             return { initialCount, finalCount };
         }""")
         assert res["initialCount"] == res["finalCount"]
+
+    def test_recycled_card_rejects_previous_videos_button(self, browser_page):
+        previous = browser_page.locator('.tai-select-btn[data-tai-video-id="vid11111111"]')
+        previous.evaluate("""button => {
+            document.querySelector("#card-1 #thumbnail").href = "/watch?v=vid44444444";
+            button.click();
+        }""")
+        assert browser_page.evaluate("window.__taiCandidates") == []
+
+        replacement = browser_page.locator('.tai-select-btn[data-tai-video-id="vid44444444"]')
+        replacement.click()
+        assert browser_page.evaluate("window.__taiCandidates.map(candidate => candidate.video_id)") == [
+            "vid44444444",
+        ]
+
+    def test_navigation_hides_overlay_until_destination_is_ready(self, browser_page):
+        button = browser_page.locator('.tai-select-btn[data-tai-video-id="vid11111111"]')
+        button.click()
+        browser_page.evaluate("""() => {
+            window.dispatchEvent(new Event("yt-navigate-start"));
+            window.__taiReconcileOverlays();
+        }""")
+        expect(browser_page.locator(".tai-select-btn")).to_have_count(0)
+
+        browser_page.evaluate('window.dispatchEvent(new Event("yt-navigate-finish"))')
+        expect(button).to_have_text("✓ SELECTED")
 
     def test_04_mutation_observer_repeated_100_times(self, browser_page):
         """4. 100 rapid DOM mutations do not create duplicate buttons."""

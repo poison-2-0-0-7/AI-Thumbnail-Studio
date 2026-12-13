@@ -4,6 +4,29 @@ AI Thumbnail Studio is an automated YouTube thumbnail analysis, redesign, and cr
 
 ---
 
+## Control Center setup on Windows
+
+From a fresh clone, use Python 3.10 or later. The full desktop workflow also requires Google Chrome.
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e .
+.\.venv\Scripts\python.exe -m playwright install chromium
+```
+
+Launch the desktop app with `Launch_TAI.bat`. Configure the required accounts in the Control Center. A fresh installation starts without authenticated browser profiles or Titan credentials.
+
+To check the dashboard and queue without starting a pipeline run, launch the local server directly.
+
+```powershell
+$env:TAI_STOP_BEFORE_OUTREACH = "1"
+.\.venv\Scripts\python.exe -m modules.control_center.server 8765
+```
+
+Open [the local Control Center](http://127.0.0.1:8765/). The dashboard should load and report that accounts need setup. Stop the server with Ctrl+C when finished.
+
+---
+
 ## 1. Project Overview
 
 The system processes YouTube creator leads from CSV input, extracts video metadata and transcripts, downloads original thumbnail images, and uses a local multimodal AI model (**Qwen3-VL 8B Instruct** via Ollama) to analyze the thumbnail and generate production-ready **Gemini image-editing prompts**.

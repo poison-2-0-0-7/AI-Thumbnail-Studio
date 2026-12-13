@@ -31,13 +31,96 @@ Exact Reference Geometry:
 from __future__ import annotations
 
 import os
+import re
+from functools import lru_cache
 from pathlib import Path
 from typing import List, Optional, Tuple, Union
 
 from loguru import logger
 from PIL import Image, ImageDraw, ImageFont
 
-from modules.config import DEFAULT_QA_DIR, DEFAULT_REFERENCE_MOCKUP_PATH
+from modules.config import DEFAULT_FONTS_DIR, DEFAULT_QA_DIR, DEFAULT_REFERENCE_MOCKUP_PATH
+
+
+# Keep modifiers, flags, and joined emoji together for font shaping.
+_EMOJI_SYMBOL = r"[\U0001F300-\U0001FAFF\u2600-\u27BF](?:\uFE0F)?[\U0001F3FB-\U0001F3FF]?"
+_EMOJI_RUN = re.compile(
+    rf"(?:[\U0001F1E6-\U0001F1FF]{{2}}|[0-9#*]\uFE0F?\u20E3|{_EMOJI_SYMBOL}(?:\u200D{_EMOJI_SYMBOL})*)"
+)
+
+
+@lru_cache(maxsize=16)
+def _resolve_emoji_font(size: int) -> Optional[ImageFont.FreeTypeFont]:
+    for name in ("seguiemj.ttf", "NotoEmoji-Regular.ttf", "NotoColorEmoji.ttf", "Apple Color Emoji.ttc"):
+        for path in (DEFAULT_FONTS_DIR / name, name):
+            try:
+                return ImageFont.truetype(str(path), size)
+            except OSError:
+                continue
+    return None
+
+
+def _title_runs(text: str, font: ImageFont.ImageFont, size: int):
+    matches = list(_EMOJI_RUN.finditer(text))
+    emoji_font = _resolve_emoji_font(size) if matches else None
+    if emoji_font is None:
+        yield text, font, False
+        return
+    start = 0
+    for match in matches:
+        if match.start() > start:
+            yield text[start:match.start()], font, False
+        yield match.group(), emoji_font, True
+        start = match.end()
+    if start < len(text):
+        yield text[start:], font, False
+
+
+def _title_width(text: str, font: ImageFont.ImageFont, size: int) -> float:
+    return sum(run_font.getlength(run) for run, run_font, _ in _title_runs(text, font, size))
+
+
+def _resolve_mockup_font(size: int) -> ImageFont.ImageFont:
+    """
+    Resolve typography font for YouTube home mockup following strict priority:
+    1. Bundled repository fonts (assets/fonts/)
+    2. Existing supported OS fonts
+    3. Safe default fallback
+    """
+    # 1. Bundled repository fonts
+    bundled_candidates = [
+        DEFAULT_FONTS_DIR / "Roboto-Bold.ttf",
+        DEFAULT_FONTS_DIR / "DejaVuSans-Bold.ttf",
+        DEFAULT_FONTS_DIR / "DejaVuSans.ttf",
+        DEFAULT_FONTS_DIR / "arialbd.ttf",
+    ]
+    for p in bundled_candidates:
+        if p.exists():
+            try:
+                return ImageFont.truetype(str(p), size)
+            except Exception:
+                continue
+
+    # 2. Existing supported OS fonts
+    os_candidates = [
+        "arialbd.ttf",
+        "arial.ttf",
+        "calibrib.ttf",
+        "segoeuib.ttf",
+        "DejaVuSans-Bold.ttf",
+        "C:/Windows/Fonts/arialbd.ttf",
+        "C:/Windows/Fonts/arial.ttf",
+        "C:/Windows/Fonts/seguibl.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    ]
+    for fname in os_candidates:
+        try:
+            return ImageFont.truetype(fname, size)
+        except Exception:
+            continue
+
+    # 3. Safe fallback
+    return ImageFont.load_default()
 
 
 def _crop_to_fit(image: Image.Image, target_size: Tuple[int, int]) -> Image.Image:
@@ -118,17 +201,7 @@ def fit_title_to_box(
         return font, [], 14, preferred_size
 
     for size in range(preferred_size, min_size - 1, -1):
-        font = None
-        for fname in ["arialbd.ttf", "arial.ttf", "calibrib.ttf", "segoeuib.ttf", "DejaVuSans-Bold.ttf"]:
-            try:
-                font = ImageFont.truetype(fname, size)
-                break
-            except Exception:
-                continue
-
-        if font is None:
-            font = ImageFont.load_default()
-
+        font = _resolve_mockup_font(size)
         line_height = int(size * 1.25)
 
         # For longer titles (>25 chars), prefer balanced 2-line layout
@@ -138,8 +211,8 @@ def fit_title_to_box(
             for split_idx in range(1, len(words)):
                 l1 = " ".join(words[:split_idx])
                 l2 = " ".join(words[split_idx:])
-                w1 = font.getbbox(l1)[2] - font.getbbox(l1)[0]
-                w2 = font.getbbox(l2)[2] - font.getbbox(l2)[0]
+                w1 = _title_width(l1, font, size)
+                w2 = _title_width(l2, font, size)
                 if w1 <= max_w and w2 <= max_w:
                     diff = abs(w1 - w2)
                     if diff < best_diff:
@@ -152,8 +225,7 @@ def fit_title_to_box(
             curr = ""
             for w in words:
                 test = f"{curr} {w}".strip()
-                bbox = font.getbbox(test)
-                if bbox[2] - bbox[0] <= max_w:
+                if _title_width(test, font, size) <= max_w:
                     curr = test
                 else:
                     if curr:
@@ -164,16 +236,12 @@ def fit_title_to_box(
 
         total_h = len(lines) * line_height
         if len(lines) <= 2 and total_h <= max_h:
-            all_fit = all(font.getbbox(l)[2] - font.getbbox(l)[0] <= max_w for l in lines)
+            all_fit = all(_title_width(line, font, size) <= max_w for line in lines)
             if all_fit:
                 return font, lines, line_height, size
 
     # Fallback
-    try:
-        fallback_font = ImageFont.truetype("arialbd.ttf", min_size)
-    except Exception:
-        fallback_font = ImageFont.load_default()
-
+    fallback_font = _resolve_mockup_font(min_size)
     return fallback_font, [clean_text], int(min_size * 1.25), min_size
 
 
@@ -284,7 +352,17 @@ def create_youtube_home_mockup(
 
     curr_y = ty1
     for line in lines[:2]:
-        draw.text((tx1, curr_y), line, fill=(15, 15, 15), font=font)
+        runs = list(_title_runs(line, font, font_size))
+        if len(runs) == 1 and not runs[0][2]:
+            draw.text((tx1, curr_y), line, fill=(15, 15, 15), font=font)
+        else:
+            x = tx1
+            for run, run_font, is_emoji in runs:
+                draw.text(
+                    (x, curr_y + font_size), run, fill=(15, 15, 15),
+                    font=run_font, anchor="ls", embedded_color=is_emoji,
+                )
+                x += run_font.getlength(run)
         curr_y += line_h
 
     # 6. Atomic Save

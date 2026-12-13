@@ -81,10 +81,10 @@ class TestTitanUnicodeEmail:
         raw_mime = mime_msg.as_bytes()
 
         # Mock IMAP session returning the raw UTF-8 mime bytes
-        mock_imap = MagicMock(spec=imaplib.IMAP4_SSL)
+        mock_imap = MagicMock()
         mock_imap.select.return_value = ("OK", [b"1"])
         mock_imap.search.return_value = ("OK", [b"1"])
-        mock_imap.fetch.return_value = ("OK", [(b"1 (RFC822 {1000})", raw_mime), b")"])
+        mock_imap.uid.return_value = ("OK", [(rb"1 (UID 1 FLAGS (\Draft)", raw_mime), b")"])
 
         # Post-append verification should pass cleanly without raising UnicodeEncodeError
         ver_ok, ver_msg, metrics = verify_titan_draft_post_append(
@@ -92,6 +92,7 @@ class TestTitanUnicodeEmail:
             drafts_folder="Drafts",
             subject=unicode_message_result.subject_line,
             video_id=unicode_message_result.video_id,
+            expected_uid="1",
         )
 
         assert ver_ok is True
@@ -103,12 +104,16 @@ class TestTitanUnicodeEmail:
     def test_03_existing_draft_check_prevents_duplicate_append(self, unicode_message_result):
         """3. Verify check_existing_titan_draft detects existing draft and prevents duplicate append."""
         mime_msg, _, _, _ = build_mime_message(unicode_message_result)
+        if "Message-ID" in mime_msg:
+            mime_msg.replace_header("Message-ID", "<draft-unicodetest1@example.com>")
+        else:
+            mime_msg["Message-ID"] = "<draft-unicodetest1@example.com>"
         raw_mime = mime_msg.as_bytes()
 
-        mock_imap = MagicMock(spec=imaplib.IMAP4_SSL)
+        mock_imap = MagicMock()
         mock_imap.select.return_value = ("OK", [b"1"])
         mock_imap.search.return_value = ("OK", [b"42"])
-        mock_imap.fetch.return_value = ("OK", [(b"42 (RFC822 {1000})", raw_mime), b")"])
+        mock_imap.fetch.return_value = ("OK", [(rb"42 (FLAGS (\Draft)", raw_mime), b")"])
 
         match = check_existing_titan_draft(
             mail=mock_imap,
@@ -126,19 +131,23 @@ class TestTitanUnicodeEmail:
     def test_04_provider_reuses_existing_titan_draft(self, unicode_message_result):
         """4. Verify TitanImapDraftProvider reuses existing draft without calling mail.append()."""
         mime_msg, _, _, _ = build_mime_message(unicode_message_result)
+        if "Message-ID" in mime_msg:
+            mime_msg.replace_header("Message-ID", "<draft-unicodetest1@example.com>")
+        else:
+            mime_msg["Message-ID"] = "<draft-unicodetest1@example.com>"
         raw_mime = mime_msg.as_bytes()
 
-        mock_imap = MagicMock(spec=imaplib.IMAP4_SSL)
+        mock_imap = MagicMock()
         mock_imap.login.return_value = ("OK", [b"Logged in"])
         mock_imap.select.return_value = ("OK", [b"1"])
         mock_imap.search.return_value = ("OK", [b"105"])
-        mock_imap.fetch.return_value = ("OK", [(b"105 (RFC822 {1000})", raw_mime), b")"])
+        mock_imap.fetch.return_value = ("OK", [(rb"105 (FLAGS (\Draft)", raw_mime), b")"])
 
         provider = TitanImapDraftProvider()
 
         with patch("imaplib.IMAP4_SSL", return_value=mock_imap), \
              patch.dict("os.environ", {"TITAN_PASSWORD": "dummy_password"}):
-            res = provider.create_draft(input_data=unicode_message_result, force_refresh=False)
+            res = provider.create_draft(input_data=unicode_message_result, force_refresh=False, skip_attachment_gate=True)
 
         assert res.status == "SUCCESS"
         assert "105" in res.draft_id

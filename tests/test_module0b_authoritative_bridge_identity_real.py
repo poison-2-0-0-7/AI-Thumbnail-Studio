@@ -11,18 +11,17 @@ Real Playwright end-to-end regression test proving:
 from __future__ import annotations
 
 import time
-from pathlib import Path
 from unittest.mock import MagicMock
 import pytest
 from playwright.sync_api import sync_playwright
 
-from modules.config import MODULE0B_BROWSER_PROFILE_DIR, MODULE0B_SELECTION_STATE_PATH, PROJECT_ROOT
+from modules.control_center import pipeline_manager
+from modules.module_0.prospect_0b import intake_bridge
 from modules.module_0.prospect_0b.injector import inject_selector_overlay, get_overlay_js
 from modules.module_0.prospect_0b.intake_bridge import (
     Module0BIntakeBridge,
     reset_active_module0b_bridge,
     get_active_module0b_bridge,
-    set_active_module0b_bridge,
 )
 
 
@@ -48,16 +47,28 @@ def _print_bridge_state(step_name: str, bridge: Module0BIntakeBridge):
     print(f"  VIDEO_IDS:        {v_ids}\n")
 
 
-def test_real_playwright_authoritative_bridge_identity_3_videos():
+@pytest.fixture
+def isolated_bridge(tmp_path, monkeypatch):
     reset_active_module0b_bridge()
-    if MODULE0B_SELECTION_STATE_PATH.exists():
-        MODULE0B_SELECTION_STATE_PATH.unlink()
-
     mock_dedup = MagicMock()
     mock_dedup.is_duplicate.return_value = MagicMock(is_duplicate=False)
+    mock_pipeline = MagicMock()
+    mock_pipeline.handle_creator_selected.return_value = (True, "", None)
+    monkeypatch.setattr(pipeline_manager, "get_pipeline_manager", lambda: mock_pipeline)
+    monkeypatch.setattr(intake_bridge, "post_module0b_handoff", lambda *_: True)
+    bridge = get_active_module0b_bridge(
+        dedup_engine=mock_dedup,
+        csv_path=tmp_path / "creators.csv",
+        state_path=tmp_path / "selections.json",
+        dry_run=True,
+    )
+    yield bridge, tmp_path / "chrome-profile"
+    reset_active_module0b_bridge()
 
+
+def test_real_playwright_authoritative_bridge_identity_3_videos(isolated_bridge):
     # 1. Start Module 0B session & record bridge identity
-    bridge = get_active_module0b_bridge(dedup_engine=mock_dedup, dry_run=True)
+    bridge, profile_dir = isolated_bridge
     initial_bridge_id = id(bridge)
     _print_bridge_state("1. SESSION START", bridge)
 
@@ -70,9 +81,6 @@ def test_real_playwright_authoritative_bridge_identity_3_videos():
     assert len(bridge.selected_candidates) == 2
     assert bridge.selection_version == 2
     _print_bridge_state("2. SELECT A+B", bridge)
-
-    profile_dir = MODULE0B_BROWSER_PROFILE_DIR.resolve()
-    profile_dir.mkdir(parents=True, exist_ok=True)
 
     with sync_playwright() as p:
         ctx = p.chromium.launch_persistent_context(
@@ -151,18 +159,9 @@ def test_real_playwright_authoritative_bridge_identity_3_videos():
 
         ctx.close()
 
-    reset_active_module0b_bridge()
 
-
-def test_real_playwright_5_videos_multi_navigation_stress():
-    reset_active_module0b_bridge()
-    if MODULE0B_SELECTION_STATE_PATH.exists():
-        MODULE0B_SELECTION_STATE_PATH.unlink()
-
-    mock_dedup = MagicMock()
-    mock_dedup.is_duplicate.return_value = MagicMock(is_duplicate=False)
-
-    bridge = get_active_module0b_bridge(dedup_engine=mock_dedup, dry_run=True)
+def test_real_playwright_5_videos_multi_navigation_stress(isolated_bridge):
+    bridge, profile_dir = isolated_bridge
     initial_bridge_id = id(bridge)
 
     # 1. Select A, B, C, D, E
@@ -173,9 +172,6 @@ def test_real_playwright_5_videos_multi_navigation_stress():
     assert len(bridge.selected_candidates) == 5
     assert bridge.selection_version == 5
     _print_bridge_state("5-VIDEOS INITIAL SELECT", bridge)
-
-    profile_dir = MODULE0B_BROWSER_PROFILE_DIR.resolve()
-    profile_dir.mkdir(parents=True, exist_ok=True)
 
     with sync_playwright() as p:
         ctx = p.chromium.launch_persistent_context(
@@ -235,5 +231,3 @@ def test_real_playwright_5_videos_multi_navigation_stress():
         print("==========================================================")
 
         ctx.close()
-
-    reset_active_module0b_bridge()
