@@ -3971,7 +3971,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
             <!-- Populated dynamically -->
           </div>
           <div id="modal-step-2-alert" style="font-size: 12px; color: var(--accent-amber); margin-bottom: 18px; display: flex; align-items: center; gap: 8px; background: rgba(245, 158, 11, 0.08); padding: 8px 12px; border-radius: 6px; border: 1px solid rgba(245, 158, 11, 0.25);">
-            <span>⚠️</span> <span id="modal-step-2-alert-text" aria-live="polite">Please select a Titan Mail sender before continuing.</span>
+            <span id="modal-step-2-alert-text" aria-live="polite">Please select a Titan Mail sender before continuing.</span>
           </div>
           <div style="display: flex; justify-content: space-between;">
             <button class="btn btn-outline" id="btn-modal-step2-back" onclick="goToModalStep(1)">◀ Back</button>

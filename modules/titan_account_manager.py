@@ -1069,10 +1069,8 @@ class TitanAccountManager:
 
             finally:
                 if mail:
-                    try:
-                        mail.close()
-                    except Exception:
-                        pass
+                    # LOGOUT ends the selected-mailbox session on its own.
+                    # A separate CLOSE adds a round trip and can expunge messages.
                     try:
                         mail.logout()
                     except Exception:
