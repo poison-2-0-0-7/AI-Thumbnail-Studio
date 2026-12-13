@@ -4639,6 +4639,9 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
     let _startNewRunInFlight = false;
     let _cachedReadinessData = null;
     let _cachedTitanAccounts = [];
+    let _preferredTitanSender = '';
+    let _warmTitanVerification = null;
+    let _confirmReadiness = null;
     let _titanSenderLoadState = 'idle';
     let _titanSenderLoad = null;
     let _modalSelectedMode = null;
@@ -4752,6 +4755,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       const modal = document.getElementById('new-run-modal');
       if (modal) modal.classList.add('active');
       goToModalStep(1);
+      warmPreferredTitanSender();
 
       // STARTUP_DIALOG_OPEN: Do not expose another actionable Start Pipeline button
       if (startBtn) {
@@ -4760,6 +4764,9 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
     }
 
     function closeStartPipelineDialog() {
+      _warmTitanVerification?.controller.abort();
+      _warmTitanVerification = null;
+      _confirmReadiness = null;
       if (_senderVerificationAbortController) {
         _senderVerificationAbortController.abort();
         _senderVerificationAbortController = null;
@@ -4842,6 +4849,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
         updateModalStep2();
       } else if (step === 3) {
         renderModalStep3();
+        _confirmReadiness = { startedAt: performance.now(), result: fetchJSON('/api/readiness') };
       }
       if (document.getElementById('new-run-modal').classList.contains('active')) focusWizardStep();
     }
@@ -4939,6 +4947,29 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
     let _activeTitanVerificationCorrId = null;
     let _titanVerificationSeq = 0;
 
+    function requestModalTitanVerification(sender, correlationId, signal) {
+      return postJSON('/api/titan/verify-sender', {
+        sender, timeout: 12, correlation_id: correlationId,
+      }, 15000, signal);
+    }
+
+    function warmPreferredTitanSender() {
+      _warmTitanVerification?.controller.abort();
+      const attempt = { controller: new AbortController(), sender: '', startedAt: 0 };
+      _warmTitanVerification = attempt;
+      attempt.result = (async () => {
+        if (!_preferredTitanSender) await loadTitanSenders();
+        if (attempt.controller.signal.aborted || _modalSelectedSender) return null;
+        const preferred = _cachedTitanAccounts.find(account =>
+          account.email === _preferredTitanSender && account.is_usable && isModalSenderAvailable(account));
+        if (!preferred) return null;
+        attempt.sender = preferred.email;
+        attempt.startedAt = performance.now();
+        const corrId = `corr_titan_${Date.now()}_${++_titanVerificationSeq}`;
+        return requestModalTitanVerification(preferred.email, corrId, attempt.controller.signal);
+      })().catch(() => null);
+    }
+
     async function selectModalTitanSender(sender) {
       if (['STARTING', 'RUNNING', 'PAUSED'].includes(_pipelineRunState)) return;
       if (!sender) return;
@@ -4991,7 +5022,15 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       updateModalState();
 
       try {
-        const res = await postJSON('/api/titan/verify-sender', { sender: sender, timeout: 12, correlation_id: corrId }, 15000, signal);
+        const warm = _warmTitanVerification;
+        const reuseWarm = warm?.sender === sender && performance.now() - warm.startedAt < 45000;
+        if (reuseWarm) {
+          _warmTitanVerification = null;
+          signal.addEventListener('abort', () => warm.controller.abort(), { once: true });
+        }
+        const res = reuseWarm
+          ? await warm.result
+          : await requestModalTitanVerification(sender, corrId, signal);
         const durationMs = Math.round(performance.now() - t0);
         console.log(`[TITAN_VERIFY][${corrId}] Verification response received after ${durationMs}ms:`, res);
 
@@ -5313,7 +5352,12 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
 
       try {
         // Wait for startup before posting a request that creates a run.
-        const startupDeadline = performance.now() + 90000;
+        const now = performance.now();
+        const readiness = _confirmReadiness && now - _confirmReadiness.startedAt < 5000
+          ? _confirmReadiness
+          : { startedAt: now, result: fetchJSON('/api/readiness') };
+        _confirmReadiness = null;
+        const startupDeadline = now + 90000;
         while (true) {
           const startup = await fetchJSON('/api/launcher/pipeline-ready', 3000);
           if (startup?.ready) break;
@@ -5325,7 +5369,8 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
         if (confirmBtn) confirmBtn.textContent = 'Starting…';
 
         // Re-run final preflight check (fail-closed) respecting configured min_healthy_gemini
-        const ready = await fetchJSON('/api/readiness');
+        const ready = (performance.now() - readiness.startedAt < 5000 ? await readiness.result : null)
+          || await fetchJSON('/api/readiness');
         const reqHealthy = ready ? (ready.min_healthy_gemini ?? ready.total_configured_gemini ?? 4) : 4;
         if (!ready || !ready.can_start_pipeline || (((ready.eligible_gemini_count ?? ready.healthy_gemini_count) || 0) < reqHealthy)) {
           const blockMsg = (ready && ready.message) ? ready.message : `At least ${reqHealthy} Gemini account(s) must be authenticated, unquarantined, and generation-eligible before starting.`;
@@ -6857,6 +6902,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
         _cachedTitanAccounts = accounts;
         _titanSenderLoadState = 'loaded';
         const selectedEmail = (data.selected_sender && typeof data.selected_sender === 'object') ? (data.selected_sender.email || '') : (data.selected_sender || '');
+        _preferredTitanSender = selectedEmail;
         const accountsSig = JSON.stringify([selectedEmail, accounts.map(a => [
           a.email, a.display_name, a.status, a.enabled, a.is_usable, a.is_selectable, a.last_verification_result,
         ])]);
