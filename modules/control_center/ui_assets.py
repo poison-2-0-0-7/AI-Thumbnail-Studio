@@ -2049,6 +2049,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
             </dl>
             <div id="start-run-results" class="start-results" hidden>
               <button class="btn btn-outline" onclick="switchTab('results')">View results</button>
+              <button id="btn-review-completed-drafts" class="btn btn-emerald" onclick="switchTab('outreach')" hidden>Review &amp; Create Titan Draft</button>
             </div>
             <div id="start-titan-sender-warning" class="start-sender-warning" style="display: none;">
               <span id="start-titan-sender-warning-text"></span>
@@ -5646,10 +5647,12 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
         const startBtnContainer = document.getElementById('start-run-btn-container');
         const startRunFacts = document.getElementById('start-run-facts');
         const startResults = document.getElementById('start-run-results');
+        const reviewDrafts = document.getElementById('btn-review-completed-drafts');
 
         if (startBtnContainer) startBtnContainer.style.display = showRun ? 'none' : 'flex';
         if (startRunFacts) startRunFacts.hidden = !showRun || currentRunId === 'No active run';
         if (startResults) startResults.hidden = !isTerminal;
+        if (reviewDrafts) reviewDrafts.hidden = runState !== 'COMPLETED' || !(effectiveData.outreach?.drafts_awaiting > 0);
         if (startStateBadge) startStateBadge.hidden = !showRun;
         if (startSenderWarning && showRun) startSenderWarning.style.display = 'none';
         if (startRunDescElem) {

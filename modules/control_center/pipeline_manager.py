@@ -8709,7 +8709,7 @@ class PipelineManager:
                     "SKIPPED",
                 )
                 and j.get("outreach_status") != "OIS_OUTREACH_INELIGIBLE"
-                and j.get("outreach_draft_status") in ("NOT_STARTED", "QUEUED", "PENDING", "GENERATING_CONTENT", "DRAFT_CREATION_PENDING")
+                and j.get("outreach_draft_status") in ("NOT_STARTED", "QUEUED", "PENDING", "GENERATING_CONTENT", "DRAFT_CREATION_PENDING", "SKIPPED_OPERATOR_DIRECTIVE")
                 and not str(j.get("titan_draft_status", "")).startswith("DRAFT_FAILED")
                 and not (j.get("titan_draft_status") in ("DRAFT_CREATED", "CREATED") and j.get("titan_draft_id"))
                 and j.get("failure_stage") != "Titan Draft"
@@ -10983,7 +10983,7 @@ class PipelineManager:
                 "SKIPPED",
             )
             and j.get("outreach_status") != "OIS_OUTREACH_INELIGIBLE"
-            and j.get("outreach_draft_status") in ("NOT_STARTED", "QUEUED", "PENDING", "GENERATING_CONTENT", "DRAFT_CREATION_PENDING")
+            and j.get("outreach_draft_status") in ("NOT_STARTED", "QUEUED", "PENDING", "GENERATING_CONTENT", "DRAFT_CREATION_PENDING", "SKIPPED_OPERATOR_DIRECTIVE")
             and not str(j.get("titan_draft_status", "")).startswith("DRAFT_FAILED")
             and not (j.get("titan_draft_status") in ("DRAFT_CREATED", "CREATED") and j.get("titan_draft_id"))
             and j.get("failure_stage") != "Titan Draft"
