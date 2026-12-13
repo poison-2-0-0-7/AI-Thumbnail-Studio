@@ -1866,10 +1866,6 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       <div class="nav-item active" id="nav-start" onclick="switchTab('start')">
         <span class="nav-icon">⚡</span> <span>Start Center</span>
       </div>
-      <div class="nav-item" id="nav-creators" onclick="switchTab('creators')">
-        <span class="nav-icon">📋</span> <span>Creator Queue</span>
-        <span class="nav-badge" id="badge-creators">0</span>
-      </div>
       <div class="nav-item" id="nav-email-research" onclick="switchTab('email-research')">
         <span class="nav-icon">🔍</span> <span>Email Research</span>
         <span class="nav-badge" id="badge-email-research">0</span>
@@ -1988,11 +1984,6 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
           <div class="step-item dash-tab active" id="step-start" onclick="switchTab('start')" title="Start Center Dashboard">
             <span class="dash-tab-icon">⚡</span>
             <span class="dash-tab-label">Start Center</span>
-          </div>
-          <div class="step-item dash-tab" id="step-creators" onclick="switchTab('creators')" title="Creator Queue Dashboard">
-            <span class="dash-tab-icon">📋</span>
-            <span class="dash-tab-label">Creator Queue</span>
-            <span class="dash-tab-badge" id="header-badge-creators">0</span>
           </div>
           <div class="step-item dash-tab" id="step-email-research" onclick="switchTab('email-research')" title="Email Research Dashboard">
             <span class="dash-tab-icon">🔍</span>
@@ -2155,12 +2146,9 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
         </div>
       </section>
 
-      <!-- ============================================================== -->
-      <!-- 2. CREATOR SELECTION PAGE (Section 7)                          -->
-      <!-- ============================================================== -->
-      <section class="view-panel" id="view-creators">
-        <!-- Module 0B / YouTube Prospecting (Primary Action, satisfies test 37) -->
-        <div class="section-card">
+      <!-- Email Research and Module 0B -->
+      <section class="view-panel" id="view-email-research">
+        <div class="section-card" style="margin-bottom: 20px;">
           <div class="section-header">
             <div>
               <div class="section-title">Module 0B / Prospecting</div>
@@ -2215,145 +2203,6 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
           </div>
         </div>
 
-        <!-- Supervised CSV / Video Candidate Intake (Enables testing without blocking on Module 0B) -->
-        <div class="section-card" id="supervised-csv-intake-card" style="margin-bottom: 20px;">
-          <div class="section-header">
-            <div>
-              <div class="section-title">Supervised CSV & Video Candidate Intake</div>
-              <div class="section-subtitle">Select a FRESH candidate from data/creators.csv or enter a YouTube Video ID to admit directly into the active run.</div>
-            </div>
-            <button class="btn btn-outline" id="btn-refresh-csv-candidates" onclick="loadCsvCandidates()" style="font-size: 12px; padding: 6px 12px;">↻ Load creators.csv</button>
-          </div>
-          <div style="display: grid; grid-template-columns: 1.3fr 0.7fr; gap: 12px; align-items: end; margin-bottom: 12px;">
-            <div>
-              <label for="csv-candidate-select" style="display: block; font-size: 11px; color: var(--text-dim); margin-bottom: 4px;">Candidate from data/creators.csv</label>
-              <select id="csv-candidate-select" class="input-field" style="width: 100%; padding: 8px; background: var(--bg-card); color: var(--text-main); border: 1px solid var(--border-subtle); border-radius: 6px;">
-                <option value="">-- Click "Load creators.csv" to inspect candidates --</option>
-              </select>
-            </div>
-            <button class="btn btn-emerald" id="btn-admit-csv-candidate" onclick="admitSupervisedCandidate()" style="padding: 9px 14px; font-weight: 700;">+ Admit to Pipeline</button>
-          </div>
-          <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; font-size: 12px;">
-            <input id="manual-candidate-video-id" type="text" placeholder="Or YouTube Video ID / URL" style="padding: 7px 10px; background: var(--bg-card); color: var(--text-main); border: 1px solid var(--border-subtle); border-radius: 6px;">
-            <input id="manual-candidate-channel" type="text" placeholder="Channel Name (optional)" style="padding: 7px 10px; background: var(--bg-card); color: var(--text-main); border: 1px solid var(--border-subtle); border-radius: 6px;">
-            <input id="manual-candidate-title" type="text" placeholder="Video Title (optional)" style="padding: 7px 10px; background: var(--bg-card); color: var(--text-main); border: 1px solid var(--border-subtle); border-radius: 6px;">
-            <input id="manual-candidate-email" type="text" placeholder="Email (optional)" style="padding: 7px 10px; background: var(--bg-card); color: var(--text-main); border: 1px solid var(--border-subtle); border-radius: 6px;">
-          </div>
-          <div id="csv-candidate-status-msg" style="margin-top: 8px; font-size: 12px; color: var(--text-dim);"></div>
-        </div>
-
-        <!-- Selected Creators Table (Strictly current Module 0B session) -->
-        <div class="section-card">
-          <div class="section-header">
-            <div>
-              <div class="section-title">Selected Creators</div>
-              <div class="section-subtitle">Current session selections from Module 0B. Email research begins automatically for confirmed selections.</div>
-            </div>
-            <div style="display: flex; gap: 12px; align-items: center;">
-              <span id="creators-summary-count" style="font-weight: 600; font-size: 13px; color: var(--text-main);">0 creators, 0 videos</span>
-            </div>
-          </div>
-
-          <div class="table-scroll-container">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Creator / Channel</th>
-                <th>Videos</th>
-                <th>Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody id="creators-table-body">
-              <tr><td colspan="4" style="text-align: center; color: var(--text-dim); padding: 32px;">No creators selected yet. Click "SELECT CREATORS" above to begin.</td></tr>
-            </tbody>
-          </table>
-          </div>
-        </div>
-
-        <!-- Live Authoritative Creator Queue (Persistent Unified Queue) -->
-        <div class="section-card" id="card-creator-queue" style="margin-top: 24px;">
-          <div class="section-header" style="flex-wrap: wrap; gap: 12px;">
-            <div>
-              <div class="section-title">Authoritative Creator Queue</div>
-              <div class="section-subtitle">Real-time unified queue tracking intake, email discovery, and Gemini generation across all admitted creators.</div>
-            </div>
-            <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-              <span id="queue-total-badge" class="badge badge-queued">0 items</span>
-              <button class="btn btn-outline" style="padding: 4px 10px; font-size: 11px;" onclick="loadCreatorQueue()">🔄 Refresh Queue</button>
-            </div>
-          </div>
-
-          <!-- Empty-State UI (Shown when 0 creators are selected) -->
-          <div id="queue-empty-state" style="display: none; text-align: center; padding: 48px 24px; background: var(--bg-card); border-radius: 8px; border: 1px dashed var(--border-subtle); margin-bottom: 16px;">
-            <div style="font-size: 36px; margin-bottom: 12px;">🎯</div>
-            <div style="font-size: 16px; font-weight: 700; color: var(--text-main); margin-bottom: 6px;">No creators selected yet.</div>
-            <div style="font-size: 13px; color: var(--text-dim); max-width: 440px; margin: 0 auto 18px;">Open Module 0B and select creators to add them to TAI.</div>
-            <button class="btn btn-primary" onclick="launchProspectingBrowser()" style="font-size: 12px; padding: 7px 18px;">Open Module 0B</button>
-          </div>
-
-          <!-- Search & Filter Bar -->
-          <div id="queue-search-filter-bar" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; background: var(--bg-card); padding: 12px 14px; border-radius: 8px; border: 1px solid var(--border-subtle);">
-            <div style="display: flex; align-items: center; gap: 8px; flex: 1; min-width: 260px;">
-              <span style="font-size: 14px; color: var(--text-dim);">🔍</span>
-              <input type="text" id="queue-search-input" placeholder="Search creator, handle, title, or video ID..."
-                     oninput="onQueueSearchChanged()" 
-                     style="width: 100%; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 6px; padding: 7px 12px; color: var(--text-main); font-size: 12px; outline: none;">
-            </div>
-            <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
-              <span style="font-size: 11px; font-weight: 700; color: var(--text-dim); text-transform: uppercase; margin-right: 4px;">Status:</span>
-              <button class="filter-pill active" id="filter-pill-all" onclick="setQueueFilter('ALL')">ALL (<span id="count-pill-all">0</span>)</button>
-              <button class="filter-pill" id="filter-pill-provisional" onclick="setQueueFilter('PROVISIONAL')">VERIFYING (<span id="count-pill-provisional">0</span>)</button>
-              <button class="filter-pill" id="filter-pill-intake" onclick="setQueueFilter('INTAKE')">QUEUED FOR RESEARCH (<span id="count-pill-intake">0</span>)</button>
-              <button class="filter-pill" id="filter-pill-researching" onclick="setQueueFilter('RESEARCHING')">RESEARCHING (<span id="count-pill-researching">0</span>)</button>
-              <button class="filter-pill" id="filter-pill-queued" onclick="setQueueFilter('QUEUED')">READY TO GENERATE (<span id="count-pill-queued">0</span>)</button>
-              <button class="filter-pill" id="filter-pill-generating" onclick="setQueueFilter('GENERATING')">GENERATING (<span id="count-pill-generating">0</span>)</button>
-              <button class="filter-pill" id="filter-pill-completed" onclick="setQueueFilter('COMPLETED')">COMPLETED (<span id="count-pill-completed">0</span>)</button>
-              <button class="filter-pill" id="filter-pill-failed" onclick="setQueueFilter('FAILED')">FAILED / NO EMAIL (<span id="count-pill-failed">0</span>)</button>
-            </div>
-          </div>
-
-          <!-- Bulk Actions Toolbar -->
-          <div id="queue-bulk-bar" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding: 8px 12px; background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 6px; font-size: 12px;">
-            <div style="display: flex; align-items: center; gap: 8px;">
-              <span id="queue-selected-count" style="font-weight: 700; color: var(--accent-blue);">0 items selected</span>
-            </div>
-            <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-              <button class="btn btn-outline" id="btn-bulk-priority-high" style="font-size: 11px; padding: 4px 10px;" onclick="bulkSetPriority(1)" disabled>⚡ Priority: High</button>
-              <button class="btn btn-outline" id="btn-bulk-priority-normal" style="font-size: 11px; padding: 4px 10px;" onclick="bulkSetPriority(0)" disabled>Priority: Normal</button>
-              <button class="btn btn-outline" id="btn-bulk-retry" style="font-size: 11px; padding: 4px 10px; color: var(--accent-emerald); border-color: rgba(16, 185, 129, 0.4);" onclick="bulkRetryQueueItems()" disabled>🔄 Retry Eligible</button>
-              <button class="btn btn-outline" id="btn-bulk-remove" style="font-size: 11px; padding: 4px 10px; color: var(--accent-rose); border-color: rgba(239, 68, 68, 0.4);" onclick="bulkRemoveQueueItems()" disabled>🗑 Remove Eligible</button>
-            </div>
-          </div>
-
-          <!-- Queue Table -->
-          <div class="table-scroll-container" id="queue-table-container">
-            <table class="data-table" id="creator-queue-table">
-              <thead>
-                <tr>
-                  <th class="col-cb" style="width: 36px; text-align: center;"><input type="checkbox" id="queue-select-all" onchange="toggleSelectAllQueue(this.checked)"></th>
-                  <th class="col-num" style="width: 48px;">#</th>
-                  <th class="col-creator" style="min-width: 170px;">Creator & Channel</th>
-                  <th style="min-width: 180px;">Video</th>
-                  <th style="min-width: 150px;">Email Status & Discovery</th>
-                  <th style="min-width: 120px;">Pipeline Stage</th>
-                  <th style="min-width: 80px;">Priority</th>
-                  <th style="min-width: 100px;">Run ID</th>
-                  <th style="min-width: 140px; text-align: right;">Actions</th>
-                </tr>
-              </thead>
-              <tbody id="creator-queue-tbody">
-                <tr><td colspan="9" style="text-align: center; color: var(--text-dim); padding: 32px;">No creators in the queue. Click "SELECT CREATORS" to begin.</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      <!-- ============================================================== -->
-      <!-- 3. EMAIL RESEARCH PAGE                                         -->
-      <!-- ============================================================== -->
-      <section class="view-panel" id="view-email-research">
         <div class="section-card">
           <div class="section-header">
             <div>
@@ -4224,8 +4073,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
           }
           lastWorkflowState = 'READY';
           updatePipelineStepper('READY');
-          switchTab('creators');
-          await loadCreators();
+          switchTab('email-research');
           await startProspecting();
         } else {
           showToast('Cannot start new run: ' + (res ? (res.error || res.message) : 'Readiness locked'), 'error');
@@ -4255,7 +4103,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
 
     // Workflow Navigation Locks (Issue 3 & Required Lifecycle Behaviour)
     function updateNavigationLockState(isUnlocked) {
-      const lockedWorkflowTabs = ['creators', 'email-research', 'generation', 'outreach'];
+      const lockedWorkflowTabs = ['email-research', 'generation', 'outreach'];
       lockedWorkflowTabs.forEach(tab => {
         const navEl = document.getElementById('nav-' + tab);
         const stepEl = document.getElementById('step-' + tab);
@@ -4285,11 +4133,11 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       console.log("[SWITCH_TAB CALLED]", tabId);
       if (tabId === 'dashboard') tabId = 'start';
       if (tabId === 'pipeline' || tabId === 'thumbnails' || tabId === 'emails' || tabId === 'queue' || tabId === 'approvals') tabId = 'outreach';
-      if (tabId === 'email-scraper') tabId = 'email-research';
+      if (tabId === 'email-scraper' || tabId === 'creators') tabId = 'email-research';
       if (tabId === 'analytics') tabId = 'results';
       if (tabId === 'system') tabId = 'resources';
 
-      const lockedWorkflowTabs = ['creators', 'email-research', 'generation', 'outreach'];
+      const lockedWorkflowTabs = ['email-research', 'generation', 'outreach'];
       if (lockedWorkflowTabs.includes(tabId) && !_hasRunStarted) {
         showToast('Start the pipeline to access this section.', 'warning');
         return;
@@ -4328,7 +4176,6 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       const titleElem = document.getElementById('page-title');
       const titleMap = {
         'start': 'Start Center',
-        'creators': 'Creator Queue',
         'email-research': 'Email Research',
         'generation': 'Generation',
         'outreach': 'Outreach & Drafts',
@@ -4344,7 +4191,6 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       updatePipelineStepper();
 
       if (tabId === 'start' && !deferStartLoad) loadStart(true);
-      if (tabId === 'creators') loadCreators();
       if (tabId === 'email-research') loadEmailResearch();
       if (tabId === 'generation') loadGeneration();
       if (tabId === 'outreach') loadOutreachPipeline();
@@ -4360,7 +4206,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
 
     // Operational Dashboard Tab Active Indicator Sync (Strictly Non-Sequential)
     function updatePipelineStepper(wfState) {
-      const stateOrder = ['start', 'creators', 'email-research', 'generation', 'outreach', 'results'];
+      const stateOrder = ['start', 'email-research', 'generation', 'outreach', 'results'];
       stateOrder.forEach((s) => {
         const item = document.getElementById('step-' + s);
         const icon = document.getElementById('step-icon-' + s);
@@ -5420,7 +5266,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
           const startSenderElem = document.getElementById('start-run-titan-sender');
           if (startSenderElem) startSenderElem.textContent = currentTitanSender;
 
-          switchTab('creators');
+          switchTab('email-research');
           if (res.prospecting?.success === false) {
             showToast('Module 0B could not open. ' + res.prospecting.message, 'error');
           }
@@ -5756,8 +5602,6 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
           ? ((effectiveData.generation.running || 0) + (effectiveData.generation.queued || 0) + (effectiveData.generation.completed || 0) + (effectiveData.generation.failed || 0))
           : (activeWorkers || 0));
 
-      const bCreators = document.getElementById('badge-creators');
-      if (bCreators) bCreators.textContent = total;
       const bEmailResearch = document.getElementById('badge-email-research');
       if (bEmailResearch) bEmailResearch.textContent = (effectiveData.email_research && effectiveData.email_research.total) || 0;
       const bGen = document.getElementById('badge-generation');
@@ -5770,8 +5614,6 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       if (bErrors) bErrors.textContent = (data && data.issues && data.issues.length) || 0;
 
       // Update Row B Operational Navigation tab badges
-      const bHdrCreators = document.getElementById('header-badge-creators');
-      if (bHdrCreators) bHdrCreators.textContent = total;
       const bHdrEmail = document.getElementById('header-badge-email-research');
       if (bHdrEmail) bHdrEmail.textContent = (effectiveData.email_research && effectiveData.email_research.total) || 0;
       const bHdrGen = document.getElementById('header-badge-generation');
@@ -5808,9 +5650,6 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
         }
       }).catch(() => {});
 
-      if (activeTab === 'creators') {
-        loadCreatorQueue().catch(() => {});
-      }
       } finally {
         _isSyncing = false;
       }
@@ -6985,9 +6824,8 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
     // ================================================================
     // 2. CREATOR SELECTION PAGE (Module 0B)
     // ================================================================
-    async function loadCreators() {
+    async function loadModule0BStatus() {
       const pData = await fetchJSON('/api/module0b/status', 5000);
-      const cData = await fetchJSON('/api/creators');
 
       const mBdg = document.getElementById('module0b-badge');
       const mEmpty = document.getElementById('module0b-empty');
@@ -7358,529 +7196,6 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
         button_text_after_write
       });
 
-      const creators = (cData && cData.creators) || [];
-      const totalCount = creators.length;
-      const sumElem = document.getElementById('creators-summary-count');
-      if (sumElem) sumElem.textContent = `${totalCount} creator${totalCount === 1 ? '' : 's'}, ${totalCount} video${totalCount === 1 ? '' : 's'}`;
-
-      const tbody = document.getElementById('creators-table-body');
-      if (tbody) {
-        tbody.innerHTML = '';
-        if (creators.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="4" style="text-align: center; color: var(--text-dim); padding: 32px;">No creators selected yet. Click "SELECT CREATORS" above to begin.</td></tr>';
-        } else {
-          creators.forEach(c => {
-            const tr = document.createElement('tr');
-            const stText = c.stage || c.status || 'Selected';
-            const badgeCls = (stText === 'RESEARCHING' || stText === 'RUNNING') ? 'badge-running' : ((stText === 'COMPLETED' || stText === 'FOUND') ? 'badge-completed' : (stText.includes('FAIL') ? 'badge-failed' : 'badge-queued'));
-            tr.innerHTML = `
-              <td>
-                <div style="font-weight: 700; color: var(--text-main);">${escapeHtml(c.channel_name || 'Unknown')}</div>
-                <div style="font-size: 11px; color: var(--text-dim);">${escapeHtml(c.video_title || 'Untitled Video')}</div>
-              </td>
-              <td style="font-weight: 600;">1 video</td>
-              <td><span class="badge ${badgeCls}">${escapeHtml(stText)}</span></td>
-              <td>
-                <button class="btn btn-outline" style="padding: 4px 8px; font-size: 11px;" onclick="openCreatorDetail('${escapeHtml(c.video_id)}')">Inspect</button>
-              </td>
-            `;
-            tbody.appendChild(tr);
-          });
-        }
-      }
-      await loadCreatorQueue();
-    }
-
-    // ================================================================
-    // LIVE AUTHORITATIVE CREATOR QUEUE ENGINE (Phase 2 & Phase 4)
-    // ================================================================
-    let _queueItems = [];
-    let _queueFilter = 'ALL';
-    let _queueSearch = '';
-    const _queueSelectedIds = new Set();
-    let _provisionalTicker = null;
-
-    function startProvisionalTicker() {
-      if (_provisionalTicker) return;
-      _provisionalTicker = setInterval(() => {
-        let hasVerifying = false;
-        let needsRefresh = false;
-        if (_queueItems && _queueItems.length > 0) {
-          _queueItems.forEach(item => {
-            if (item.stage === 'VERIFYING' || item.status === 'PENDING_VERIFICATION' || item.is_provisional || item.stage === 'PROVISIONAL') {
-              hasVerifying = true;
-              if (item.remaining_seconds !== undefined && item.remaining_seconds > 0) {
-                item.remaining_seconds--;
-                const badge = document.getElementById(`queue-badge-${item.video_id}`);
-                if (badge) {
-                  badge.textContent = `⏳ VERIFYING (${item.remaining_seconds}s)`;
-                }
-                if (item.remaining_seconds <= 0) {
-                  needsRefresh = true;
-                }
-              }
-            }
-          });
-        }
-        if (needsRefresh) {
-          loadCreatorQueue();
-        }
-        if (!hasVerifying) {
-          clearInterval(_provisionalTicker);
-          _provisionalTicker = null;
-        }
-      }, 1000);
-    }
-
-    async function loadCreatorQueue() {
-      try {
-        startProvisionalTicker();
-        const qUrl = '/api/queue';
-        const data = await fetchJSON(qUrl);
-        if (!data) return;
-
-        _queueItems = data.queue || [];
-        const counts = data.counts || {};
-
-        const elAll = document.getElementById('count-pill-all');
-        const elProv = document.getElementById('count-pill-provisional');
-        const elIntake = document.getElementById('count-pill-intake');
-        const elRes = document.getElementById('count-pill-researching');
-        const elQueued = document.getElementById('count-pill-queued');
-        const elGen = document.getElementById('count-pill-generating');
-        const elComp = document.getElementById('count-pill-completed');
-        const elFail = document.getElementById('count-pill-failed');
-        const elTotalBadge = document.getElementById('queue-total-badge');
-
-        if (elAll) elAll.textContent = counts.videos_selected !== undefined ? counts.videos_selected : (counts.total || _queueItems.length);
-        if (elProv) elProv.textContent = counts.awaiting_confirmation !== undefined ? counts.awaiting_confirmation : (counts.provisional || 0);
-        if (elIntake) elIntake.textContent = counts.queued_for_research !== undefined ? counts.queued_for_research : (counts.intake || 0);
-        if (elRes) elRes.textContent = counts.researching_email !== undefined ? counts.researching_email : (counts.researching || 0);
-        if (elQueued) elQueued.textContent = counts.queued || 0;
-        if (elGen) elGen.textContent = counts.generating || 0;
-        if (elComp) elComp.textContent = counts.completed || 0;
-        if (elFail) elFail.textContent = (counts.email_not_found || counts.skipped || 0) + (counts.research_failed || counts.failed || 0);
-        if (elTotalBadge) elTotalBadge.textContent = `${counts.videos_selected !== undefined ? counts.videos_selected : _queueItems.length} videos`;
-
-        renderCreatorQueueTable();
-      } catch (err) {
-        console.error('[LOAD_CREATOR_QUEUE_ERROR]', err);
-      }
-    }
-
-    function setQueueFilter(filter) {
-      _queueFilter = filter;
-      const pills = [
-        { id: 'filter-pill-all', key: 'ALL' },
-        { id: 'filter-pill-provisional', key: 'PROVISIONAL' },
-        { id: 'filter-pill-intake', key: 'INTAKE' },
-        { id: 'filter-pill-researching', key: 'RESEARCHING' },
-        { id: 'filter-pill-queued', key: 'QUEUED' },
-        { id: 'filter-pill-generating', key: 'GENERATING' },
-        { id: 'filter-pill-completed', key: 'COMPLETED' },
-        { id: 'filter-pill-failed', key: 'FAILED' }
-      ];
-      pills.forEach(p => {
-        const btn = document.getElementById(p.id);
-        if (btn) {
-          if (p.key === filter) btn.classList.add('active');
-          else btn.classList.remove('active');
-        }
-      });
-      renderCreatorQueueTable();
-    }
-
-    function onQueueSearchChanged() {
-      const input = document.getElementById('queue-search-input');
-      _queueSearch = input ? input.value.trim().toLowerCase() : '';
-      renderCreatorQueueTable();
-    }
-
-    function renderCreatorQueueTable() {
-      const tbody = document.getElementById('creator-queue-tbody');
-      if (!tbody) return;
-
-      const emptyStateEl = document.getElementById('queue-empty-state');
-      const tableContainerEl = document.getElementById('queue-table-container');
-      const searchFilterBar = document.getElementById('queue-search-filter-bar');
-      const bulkBar = document.getElementById('queue-bulk-bar');
-
-      // Requirement 1: Empty-State UI when no creators have been selected
-      if (_queueItems.length === 0) {
-        if (emptyStateEl) emptyStateEl.style.display = 'block';
-        if (tableContainerEl) tableContainerEl.style.display = 'none';
-        if (searchFilterBar) searchFilterBar.style.display = 'none';
-        if (bulkBar) bulkBar.style.display = 'none';
-        tbody.innerHTML = '';
-        return;
-      }
-
-      // Creators are selected -> render table normally
-      if (emptyStateEl) emptyStateEl.style.display = 'none';
-      if (tableContainerEl) tableContainerEl.style.display = 'block';
-      if (searchFilterBar) searchFilterBar.style.display = 'flex';
-
-      let filtered = _queueItems.slice();
-
-      // Apply Search Filter
-      if (_queueSearch) {
-        filtered = filtered.filter(item => {
-          const cName = (item.channel_name || '').toLowerCase();
-          const handle = (item.channel_handle || '').toLowerCase();
-          const vTitle = (item.video_title || '').toLowerCase();
-          const vId = (item.video_id || '').toLowerCase();
-          const email = (item.discovered_email || item.email || '').toLowerCase();
-          return cName.includes(_queueSearch) || handle.includes(_queueSearch) || vTitle.includes(_queueSearch) || vId.includes(_queueSearch) || email.includes(_queueSearch);
-        });
-      }
-
-      // Apply Status Filter
-      if (_queueFilter !== 'ALL') {
-        filtered = filtered.filter(item => {
-          const st = (item.stage || '').toUpperCase();
-          const genSt = (item.generation_status || '').toUpperCase();
-          if (_queueFilter === 'PROVISIONAL') return item.is_provisional || st === 'PROVISIONAL';
-          if (_queueFilter === 'INTAKE') return st === 'INTAKE' || st === 'EMAIL_PENDING';
-          if (_queueFilter === 'RESEARCHING') return st === 'RESEARCHING';
-          if (_queueFilter === 'QUEUED') return st === 'QUEUED' || st === 'READY_TO_GENERATE';
-          if (_queueFilter === 'GENERATING') return st === 'GENERATING' || genSt === 'RUNNING';
-          if (_queueFilter === 'COMPLETED') return st === 'COMPLETED';
-          if (_queueFilter === 'FAILED') return st.includes('FAILED') || st.includes('TIMEOUT') || st === 'SKIPPED' || st === 'CANCELLED';
-          return true;
-        });
-      }
-
-      tbody.innerHTML = '';
-      if (filtered.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="9" style="text-align: center; color: var(--text-dim); padding: 32px;">No matching creators found for this filter.</td></tr>';
-        updateQueueBulkToolbar();
-        return;
-      }
-
-      filtered.forEach((item, idx) => {
-        const tr = document.createElement('tr');
-        const isChecked = _queueSelectedIds.has(item.video_id);
-
-        let stageBadgeCls = 'badge-queued';
-        let stageText = item.stage_display || item.stage || 'QUEUED';
-        if (item.stage === 'VERIFYING' || item.status === 'PENDING_VERIFICATION' || item.is_provisional || item.stage === 'PROVISIONAL') {
-          stageBadgeCls = 'badge-queued';
-          const sec = (item.remaining_seconds !== undefined && item.remaining_seconds !== null && item.remaining_seconds > 0) ? item.remaining_seconds : 15;
-          stageText = `⏳ VERIFYING (${sec}s)`;
-        } else if (item.stage === 'COMPLETED') {
-          stageBadgeCls = 'badge-completed';
-          stageText = '✓ COMPLETED';
-        } else if (item.stage === 'GENERATING' || item.stage === 'RUNNING') {
-          stageBadgeCls = 'badge-running';
-          stageText = '● GENERATING';
-        } else if (item.stage === 'RESEARCHING') {
-          stageBadgeCls = 'badge-running';
-          stageText = '🔍 RESEARCHING';
-        } else if (item.stage === 'CANCELLED') {
-          stageBadgeCls = 'badge-failed';
-          stageText = 'CANCELLED';
-        } else if (item.stage === 'AUTH_REQUIRED' || item.stage === 'RESEARCH_BLOCKED' || (item.email_status && item.email_status.includes('AUTH'))) {
-          stageBadgeCls = 'badge-warning';
-          stageText = '⚠ AUTH REQUIRED';
-        } else if (item.stage && item.stage.includes('FAILED')) {
-          stageBadgeCls = 'badge-failed';
-          stageText = '✗ FAILED';
-        } else if (item.stage && item.stage.includes('TIMEOUT')) {
-          stageBadgeCls = 'badge-failed';
-          stageText = '⏱ TIMEOUT';
-        } else if (item.stage === 'SKIPPED' || item.stage === 'EMAIL_NOT_FOUND' || item.email_status === 'NOT_FOUND') {
-          stageBadgeCls = 'badge-skipped';
-          stageText = '⚠ NOT FOUND';
-        } else if (item.stage === 'INTAKE' || item.stage === 'EMAIL_PENDING' || item.stage === 'QUEUED_FOR_RESEARCH') {
-          stageBadgeCls = 'badge-queued';
-          stageText = '⏳ QUEUED FOR RESEARCH';
-        }
-
-        let emailHTML = '';
-        const effEmail = item.discovered_email || item.email;
-        if (item.stage === 'VERIFYING' || item.status === 'PENDING_VERIFICATION' || item.is_provisional || item.stage === 'PROVISIONAL') {
-          emailHTML = `<span class="badge" style="background: rgba(56, 189, 248, 0.15); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3); font-size: 10px;">Verifying Selection</span>`;
-        } else if (effEmail) {
-          emailHTML = `
-            <div style="font-weight: 600; color: var(--accent-emerald); font-size: 11px;" title="${escapeHtml(effEmail)}">✉ ${escapeHtml(effEmail)}</div>
-            <div style="font-size: 10px; color: var(--text-dim);" title="${escapeHtml(item.discovery_method || 'Verified')}">${escapeHtml(item.discovery_method || 'Verified')} ${item.search_account ? '(' + escapeHtml(item.search_account) + ')' : ''}</div>
-          `;
-        } else if (item.stage === 'AUTH_REQUIRED' || item.stage === 'RESEARCH_BLOCKED' || (item.email_status && item.email_status.includes('AUTH'))) {
-          emailHTML = `
-            <span class="badge" style="background: rgba(245, 158, 11, 0.15); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.3); font-size: 10px;" title="${escapeHtml(item.failure_reason || 'Authentication required')}">Auth Required</span>
-            ${item.failure_reason ? `<div style="font-size: 10px; color: #f59e0b; margin-top: 2px; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(item.failure_reason)}">${escapeHtml(item.failure_reason)}</div>` : ''}
-          `;
-        } else if (item.stage === 'RESEARCHING') {
-          emailHTML = `<span class="badge badge-running" style="font-size: 10px;">🔍 Discovering...</span>`;
-        } else if (item.stage === 'INTAKE' || item.stage === 'EMAIL_PENDING' || item.stage === 'QUEUED_FOR_RESEARCH') {
-          emailHTML = `<span class="badge badge-queued" style="font-size: 10px;">Queued for Research</span>`;
-        } else {
-          emailHTML = `
-            <span class="badge badge-failed" style="font-size: 10px;" title="${escapeHtml(item.failure_reason || 'No public contact email disclosed')}">Not Found</span>
-            ${item.failure_reason ? `<div style="font-size: 10px; color: var(--accent-rose); margin-top: 2px; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(item.failure_reason)}">${escapeHtml(item.failure_reason)}</div>` : ''}
-          `;
-        }
-
-        const priorityBadge = (item.priority && item.priority > 0)
-          ? `<span class="badge" style="background: rgba(245, 158, 11, 0.2); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.4); font-size: 10px;" title="High Priority Queue Entry">⚡ HIGH</span>`
-          : `<span class="badge badge-queued" style="font-size: 10px;" title="Normal Priority">NORMAL</span>`;
-
-        const isGroup = /(\band\s+\d+\s+more|\+\s*\d+\s*more)/i.test(item.channel_name || '');
-        const groupBadge = isGroup ? `<span class="badge" style="background: rgba(139, 92, 246, 0.15); color: #a78bfa; border: 1px solid rgba(139, 92, 246, 0.3); font-size: 10px; margin-left: 4px;" title="Collaborative Multi-Creator Group Entry">👥 GROUP COLLAB</span>` : '';
-
-        let actionBtns = `
-          <button class="btn btn-outline" id="queue-btn-toggle-${escapeHtml(item.video_id)}" style="padding: 2px 6px; font-size: 10px;" onclick="toggleQueueRowDetail('${escapeHtml(item.video_id)}')">Details ▾</button>
-          <button class="btn btn-outline" style="padding: 2px 6px; font-size: 10px; margin-left: 4px;" onclick="openCreatorDetail('${escapeHtml(item.video_id)}')">Inspect</button>
-        `;
-        if (item.stage === 'VERIFYING' || item.status === 'PENDING_VERIFICATION' || item.is_provisional || item.stage === 'PROVISIONAL') {
-          actionBtns += `
-            <button class="btn btn-outline" style="color: var(--accent-rose); border-color: rgba(239, 68, 68, 0.3); padding: 2px 6px; font-size: 10px; margin-left: 4px;" onclick="deselectQueueItem('${escapeHtml(item.video_id)}')">Deselect</button>
-          `;
-        } else if (item.can_remove) {
-          actionBtns += `
-            <button class="btn btn-outline" style="color: var(--accent-rose); border-color: rgba(239, 68, 68, 0.3); padding: 2px 6px; font-size: 10px; margin-left: 4px;" onclick="removeQueueItem('${escapeHtml(item.video_id)}')">Remove</button>
-          `;
-        }
-        if (item.can_retry) {
-          actionBtns += `
-            <button class="btn btn-outline" style="color: var(--accent-emerald); border-color: rgba(16, 185, 129, 0.3); padding: 2px 6px; font-size: 10px; margin-left: 4px;" onclick="retryQueueItem('${escapeHtml(item.video_id)}')">Retry</button>
-          `;
-        }
-        if (!item.is_provisional && item.stage !== 'PROVISIONAL') {
-          actionBtns += `
-            <button class="btn btn-outline" style="padding: 2px 6px; font-size: 10px; margin-left: 4px;" onclick="togglePriority('${escapeHtml(item.video_id)}', ${item.priority > 0 ? 0 : 1})" title="Toggle Priority">${item.priority > 0 ? 'Normal' : '⚡ High'}</button>
-          `;
-        }
-
-        tr.innerHTML = `
-          <td class="col-cb" style="text-align: center;">
-            <input type="checkbox" class="queue-row-cb" value="${escapeHtml(item.video_id)}" onchange="onQueueRowSelected(this)" ${isChecked ? 'checked' : ''}>
-          </td>
-          <td class="col-num" style="font-weight: 600; color: var(--text-dim); font-size: 11px;" title="Original Queue Position #${item.queue_position !== undefined ? item.queue_position : (idx + 1)}">#${idx + 1}</td>
-          <td class="col-creator" style="max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(item.channel_name || 'Unknown')}">
-            <div style="font-weight: 700; color: var(--text-main); font-size: 12px; display: flex; align-items: center; gap: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-              <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(item.channel_name || 'Unknown')}</span>
-              ${groupBadge}
-            </div>
-            ${item.channel_handle ? `<div style="font-size: 10px; color: var(--text-dim);">${escapeHtml(item.channel_handle)}</div>` : ''}
-            <div style="font-size: 10px; color: var(--text-dim); font-family: monospace;" title="Video ID: ${escapeHtml(item.video_id)}">${escapeHtml(item.video_id)}</div>
-          </td>
-          <td>
-            <div style="font-size: 11px; color: var(--text-main); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(item.video_title || 'Untitled Video')}">
-              ${escapeHtml(item.video_title || 'Untitled Video')}
-            </div>
-          </td>
-          <td>${emailHTML}</td>
-          <td>
-            <span class="badge ${stageBadgeCls}" id="queue-badge-${escapeHtml(item.video_id)}" style="font-size: 10px;" title="Stage: ${escapeHtml(stageText)}">${stageText}</span>
-            ${item.generation_status ? `<div style="font-size: 10px; color: var(--text-dim); margin-top: 2px;">${escapeHtml(item.generation_status)}</div>` : ''}
-          </td>
-          <td>${priorityBadge}</td>
-          <td>
-            <span style="font-family: monospace; font-size: 10px; color: var(--text-dim);" title="Run ID: ${escapeHtml(item.run_id || '—')}">${escapeHtml(item.run_id || '—')}</span>
-          </td>
-          <td style="text-align: right; white-space: nowrap;">${actionBtns}</td>
-        `;
-        tbody.appendChild(tr);
-
-        // Expandable Detail Drawer Row
-        const detailTr = document.createElement('tr');
-        detailTr.className = 'queue-detail-row';
-        detailTr.id = `queue-detail-${escapeHtml(item.video_id)}`;
-        detailTr.style.display = 'none';
-        detailTr.style.background = 'rgba(15, 23, 42, 0.65)';
-        detailTr.innerHTML = `
-          <td colspan="9" style="padding: 12px 18px; border-bottom: 1px solid var(--border-subtle);">
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; font-size: 11px;">
-              <div>
-                <div style="font-weight: 700; color: var(--text-main); margin-bottom: 4px;">Channel & Video Details</div>
-                <div style="color: var(--text-dim); margin-bottom: 2px;">Channel: <strong style="color: var(--text-main);">${escapeHtml(item.channel_name || 'Unknown')}</strong> ${groupBadge}</div>
-                <div style="color: var(--text-dim); margin-bottom: 2px;">Video Title: <span style="color: var(--text-main);">${escapeHtml(item.video_title || 'Untitled')}</span></div>
-                <div style="color: var(--text-dim); margin-bottom: 2px;">Video ID: <code style="color: var(--accent-blue);">${escapeHtml(item.video_id)}</code></div>
-                <div style="margin-top: 4px;"><a href="${escapeHtml(item.video_url || 'https://www.youtube.com/watch?v=' + item.video_id)}" target="_blank" rel="noopener noreferrer" style="color: var(--accent-cyan); text-decoration: underline;">Watch on YouTube ↗</a></div>
-              </div>
-              <div>
-                <div style="font-weight: 700; color: var(--text-main); margin-bottom: 4px;">Email Research & Verification</div>
-                <div style="color: var(--text-dim); margin-bottom: 2px;">Contact Status: <strong style="color: ${effEmail ? 'var(--accent-emerald)' : ((item.stage && item.stage.includes('AUTH')) ? '#f59e0b' : 'var(--text-muted)')};">${escapeHtml(item.email_status || item.stage || '—')}</strong></div>
-                <div style="color: var(--text-dim); margin-bottom: 2px;">Discovered Email: <strong style="color: var(--accent-emerald); font-family: monospace;">${escapeHtml(effEmail || 'None')}</strong></div>
-                <div style="color: var(--text-dim); margin-bottom: 2px;">Discovery Platform: <span>${escapeHtml(item.discovery_method || '—')}</span></div>
-                <div style="color: var(--text-dim); margin-bottom: 2px;">Search Account: <span style="color: var(--accent-blue);">${escapeHtml(item.search_account || 'N/A')}</span></div>
-              </div>
-              <div>
-                <div style="font-weight: 700; color: var(--text-main); margin-bottom: 4px;">Diagnostics & Pipeline Lifecycle</div>
-                <div style="color: var(--text-dim); margin-bottom: 2px;">Pipeline Stage: <strong>${escapeHtml(item.stage_display || item.stage || 'QUEUED')}</strong></div>
-                <div style="color: var(--text-dim); margin-bottom: 2px;">Priority: <strong>${item.priority > 0 ? 'High' : 'Normal'}</strong> | Original Queue Pos: <strong>#${item.queue_position !== undefined ? item.queue_position : (idx + 1)}</strong></div>
-                <div style="color: var(--text-dim); margin-bottom: 2px;">Run ID: <code style="color: var(--text-dim);">${escapeHtml(item.run_id || '—')}</code></div>
-                ${item.failure_reason ? `<div style="margin-top: 6px; padding: 6px 10px; background: rgba(239, 68, 68, 0.1); border-left: 3px solid var(--accent-rose); border-radius: 3px; color: var(--accent-rose); font-size: 11px; word-break: break-word;"><strong>Diagnostics:</strong> ${escapeHtml(item.failure_reason)}</div>` : ''}
-              </div>
-            </div>
-          </td>
-        `;
-        tbody.appendChild(detailTr);
-      });
-
-      updateQueueBulkToolbar();
-    }
-
-    async function deselectQueueItem(videoId) {
-      try {
-        const res = await postJSON('/api/queue/deselect', { video_id: videoId });
-        if (res && res.success) {
-          showToast('Creator deselected cleanly.', 'info');
-          _queueSelectedIds.delete(videoId);
-          await loadCreatorQueue();
-        } else {
-          showToast((res && res.error) || 'Could not deselect creator.', 'warning');
-        }
-      } catch (err) {
-        console.error('[DESELECT_QUEUE_ITEM_ERROR]', err);
-        showToast('Network error while deselecting.', 'error');
-      }
-    }
-
-    function toggleSelectAllQueue(checked) {
-      const cbs = document.querySelectorAll('.queue-row-cb');
-      cbs.forEach(cb => {
-        cb.checked = checked;
-        if (checked) _queueSelectedIds.add(cb.value);
-        else _queueSelectedIds.delete(cb.value);
-      });
-      updateQueueBulkToolbar();
-    }
-
-    function toggleQueueRowDetail(vid) {
-      const row = document.getElementById(`queue-detail-${vid}`);
-      const btn = document.getElementById(`queue-btn-toggle-${vid}`);
-      if (!row) return;
-      const isHidden = row.style.display === 'none';
-      row.style.display = isHidden ? 'table-row' : 'none';
-      if (btn) btn.textContent = isHidden ? 'Details ▴' : 'Details ▾';
-    }
-
-    function onQueueRowSelected(cb) {
-      if (cb.checked) {
-        _queueSelectedIds.add(cb.value);
-      } else {
-        _queueSelectedIds.delete(cb.value);
-        const selAll = document.getElementById('queue-select-all');
-        if (selAll) selAll.checked = false;
-      }
-      updateQueueBulkToolbar();
-    }
-
-    function updateQueueBulkToolbar() {
-      const countElem = document.getElementById('queue-selected-count');
-      const count = _queueSelectedIds.size;
-      if (countElem) countElem.textContent = `${count} items selected`;
-
-      const btnHigh = document.getElementById('btn-bulk-priority-high');
-      const btnNorm = document.getElementById('btn-bulk-priority-normal');
-      const btnRetry = document.getElementById('btn-bulk-retry');
-      const btnRemove = document.getElementById('btn-bulk-remove');
-
-      const hasSel = count > 0;
-      if (btnHigh) btnHigh.disabled = !hasSel;
-      if (btnNorm) btnNorm.disabled = !hasSel;
-      if (btnRetry) btnRetry.disabled = !hasSel;
-      if (btnRemove) btnRemove.disabled = !hasSel;
-    }
-
-    async function removeQueueItem(videoId) {
-      try {
-        const res = await postJSON('/api/queue/remove', { video_ids: [videoId] });
-        if (res && res.success) {
-          showToast('Job removed from queue.', 'info');
-          _queueSelectedIds.delete(videoId);
-          await loadCreatorQueue();
-        } else {
-          showToast((res && res.error) || 'Could not remove job (ineligible).', 'warning');
-        }
-      } catch (err) {
-        showToast('Remove error: ' + err.message, 'error');
-      }
-    }
-
-    async function retryQueueItem(videoId) {
-      try {
-        const res = await postJSON('/api/queue/retry', { video_ids: [videoId] });
-        if (res && res.success) {
-          showToast('Job re-queued for generation.', 'success');
-          await loadCreatorQueue();
-        } else {
-          showToast((res && res.error) || 'Could not retry job.', 'warning');
-        }
-      } catch (err) {
-        showToast('Retry error: ' + err.message, 'error');
-      }
-    }
-
-    async function togglePriority(videoId, newPriority) {
-      try {
-        const res = await postJSON('/api/queue/priority', { video_ids: [videoId], priority: newPriority });
-        if (res && res.success) {
-          showToast(`Priority set to ${newPriority > 0 ? 'HIGH' : 'NORMAL'}.`, 'info');
-          await loadCreatorQueue();
-        } else {
-          showToast((res && res.error) || 'Failed to update priority.', 'warning');
-        }
-      } catch (err) {
-        showToast('Priority error: ' + err.message, 'error');
-      }
-    }
-
-    async function bulkRemoveQueueItems() {
-      const ids = Array.from(_queueSelectedIds);
-      if (ids.length === 0) return;
-      try {
-        const res = await postJSON('/api/queue/remove', { video_ids: ids });
-        if (res && res.success) {
-          showToast(`Removed ${res.removed_count || ids.length} items from queue.`, 'info');
-          _queueSelectedIds.clear();
-          await loadCreatorQueue();
-        } else {
-          showToast((res && res.error) || 'Remove failed.', 'warning');
-        }
-      } catch (err) {
-        showToast('Bulk remove error: ' + err.message, 'error');
-      }
-    }
-
-    async function bulkRetryQueueItems() {
-      const ids = Array.from(_queueSelectedIds);
-      if (ids.length === 0) return;
-      try {
-        const res = await postJSON('/api/queue/retry', { video_ids: ids });
-        if (res && res.success) {
-          const retriedCnt = res.retried_count || 0;
-          if (retriedCnt > 0) {
-            showToast(`Retried ${retriedCnt} eligible failed jobs.`, 'success');
-          } else {
-            showToast('Selected jobs were blocked by safety interlocks or submission-ledger protections.', 'warning');
-          }
-          _queueSelectedIds.clear();
-          await loadCreatorQueue();
-        } else {
-          showToast((res && (res.message || res.error)) || 'Retry failed: Safety interlock or submission ledger rejection.', 'warning');
-        }
-      } catch (err) {
-        showToast('Bulk retry error: ' + err.message, 'error');
-      }
-    }
-
-    async function bulkSetPriority(priority) {
-      const ids = Array.from(_queueSelectedIds);
-      if (ids.length === 0) return;
-      try {
-        const res = await postJSON('/api/queue/priority', { video_ids: ids, priority: priority });
-        if (res && res.success) {
-          showToast(`Updated priority to ${priority > 0 ? 'HIGH' : 'NORMAL'} for ${res.updated_count || ids.length} items.`, 'info');
-          await loadCreatorQueue();
-        } else {
-          showToast((res && res.error) || 'Priority update failed.', 'warning');
-        }
-      } catch (err) {
-        showToast('Bulk priority error: ' + err.message, 'error');
-      }
     }
 
     // ================================================================
@@ -8044,10 +7359,10 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
         } else {
           showToast((res && (res.error || res.message)) || 'Module 0B window could not be focused.', 'warning');
         }
-        await loadCreators();
+        await loadModule0BStatus();
       } catch (err) {
         showToast('Error focusing window: ' + err, 'error');
-        await loadCreators();
+        await loadModule0BStatus();
       } finally {
         window.__tai_focusing_module0b = false;
         if (btn && btn.disabled && btn.textContent === '⏳ FOCUSING MODULE 0B...') {
@@ -8096,7 +7411,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
         });
         if (res && res.success) {
           showToast('Module 0B launch initiated. Waiting for browser window...', 'info');
-          loadCreators();
+          loadModule0BStatus();
         } else {
           const msg = (res && (res.error || res.message)) || 'Module 0B failed to open.';
           showToast('Module 0B notice: ' + msg, 'error');
@@ -8110,7 +7425,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
             errorMsg.textContent = msg;
             errorMsg.style.display = 'block';
           }
-          loadCreators();
+          loadModule0BStatus();
         }
       } catch (err) {
         if (btn) {
@@ -8143,7 +7458,6 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
             btn.disabled = false;
             btn.textContent = '▶ START EMAIL RESEARCH';
           }
-          await loadCreatorQueue();
           switchTab('email-research');
           await loadEmailResearch();
         } else {
@@ -8153,8 +7467,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
             btn.disabled = false;
             btn.textContent = '▶ START EMAIL RESEARCH';
           }
-          await loadCreatorQueue();
-          await loadCreators();
+          await loadModule0BStatus();
         }
       } catch (err) {
         showToast('Error starting Email Research: ' + err, 'error');
@@ -8162,8 +7475,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
           btn.disabled = false;
           btn.textContent = '▶ START EMAIL RESEARCH';
         }
-        await loadCreatorQueue();
-        await loadCreators();
+        await loadModule0BStatus();
       }
     }
 
@@ -8198,7 +7510,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
     // ================================================================
     async function loadEmailResearch() {
       console.log("[LOAD_EMAIL_RESEARCH CALLED]");
-      const data = await fetchJSON('/api/email-scraper');
+      const [data] = await Promise.all([fetchJSON('/api/email-scraper'), loadModule0BStatus()]);
       console.log("[EMAIL RESEARCH UI TRACE]", data);
       if (!data) return;
 
@@ -11145,27 +10457,13 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       openModal();
     }
 
-    let _cachedCsvCandidates = [];
     async function loadCsvCandidates() {
       const data = await fetchJSON('/api/creators/csv-candidates');
       if (!data || !Array.isArray(data.candidates)) return;
-      _cachedCsvCandidates = data.candidates;
-
-      const sel = document.getElementById('csv-candidate-select');
-      if (sel) {
-        sel.innerHTML = '<option value="">-- Select candidate from data/creators.csv --</option>';
-        _cachedCsvCandidates.forEach(c => {
-          const opt = document.createElement('option');
-          opt.value = c.video_id;
-          opt.textContent = `[${c.freshness}] ${c.channel_name} — ${c.video_title} (${c.video_id})`;
-          sel.appendChild(opt);
-        });
-      }
-
       const canarySel = document.getElementById('canary-csv-select');
       if (canarySel) {
         canarySel.innerHTML = '<option value="">-- Select FRESH candidate for ACCOUNT_1 --</option>';
-        _cachedCsvCandidates.filter(c => c.eligible_for_submission).forEach(c => {
+        data.candidates.filter(c => c.eligible_for_submission).forEach(c => {
           const opt = document.createElement('option');
           opt.value = c.video_id;
           opt.textContent = `[FRESH] ${c.channel_name} — ${c.video_title} (${c.video_id})`;
@@ -11173,52 +10471,6 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
         });
       }
 
-      const msgEl = document.getElementById('csv-candidate-status-msg');
-      if (msgEl) msgEl.textContent = `Loaded ${data.count} creator(s) from data/creators.csv (${data.fresh_count} FRESH).`;
-    }
-
-    async function admitSupervisedCandidate() {
-      const selVid = (document.getElementById('csv-candidate-select')?.value || '').trim();
-      const manualVidRaw = (document.getElementById('manual-candidate-video-id')?.value || '').trim();
-      const vidOrUrl = manualVidRaw || selVid;
-      if (!vidOrUrl) {
-        showToast('Select a CSV candidate or enter a Video ID/URL first.', 'error');
-        return;
-      }
-      const match = _cachedCsvCandidates.find(c => c.video_id === selVid);
-      let candidate;
-      if (match && !manualVidRaw) {
-        candidate = {
-          video_id: match.video_id,
-          channel_name: match.channel_name,
-          video_title: match.video_title,
-          video_url: match.video_url,
-          email: match.email || '',
-        };
-      } else {
-        const ch = (document.getElementById('manual-candidate-channel')?.value || '').trim();
-        const tt = (document.getElementById('manual-candidate-title')?.value || '').trim();
-        const em = (document.getElementById('manual-candidate-email')?.value || '').trim();
-        const extracted = vidOrUrl.includes('v=') ? vidOrUrl.split('v=')[1].split('&')[0] : vidOrUrl.split('/').pop();
-        candidate = {
-          video_id: extracted,
-          channel_name: ch || `Creator ${extracted.slice(0, 6)}`,
-          video_title: tt || `Video ${extracted}`,
-          video_url: vidOrUrl.startsWith('http') ? vidOrUrl : `https://www.youtube.com/watch?v=${extracted}`,
-          email: em,
-        };
-      }
-      const res = await postJSON('/api/queue/add-creators', { candidates: [candidate] });
-      const msgEl = document.getElementById('csv-candidate-status-msg');
-      if (res && res.success) {
-        if (msgEl) msgEl.textContent = `Admitted ${candidate.video_id} cleanly: ${res.message}`;
-        showToast(res.message || 'Candidate admitted.', 'info');
-        await loadCreators();
-      } else {
-        const err = (res && (res.error || res.message)) || 'Candidate admission rejected.';
-        if (msgEl) msgEl.textContent = `Rejected: ${err}`;
-        showToast(err, 'error');
-      }
     }
 
     async function runSupervisedCanaryCandidate() {
@@ -11296,7 +10548,6 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
         try {
           await syncGlobalStatus();
           if (activeTab === 'start') await loadStart(false, true);
-          else if (activeTab === 'creators') await loadCreators();
           else if (activeTab === 'email-research') await loadEmailResearch();
           else if (activeTab === 'generation') await loadGeneration();
           else if (activeTab === 'outreach') await loadOutreachPipeline();
