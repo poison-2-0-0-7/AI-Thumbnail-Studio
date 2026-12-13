@@ -1829,8 +1829,13 @@ class Module0BLifecycleManager:
                 self._hwnd = None
                 self._state = Module0BLifecycleState.STOPPED
             else:
-                # 1. Check if existing active session genuinely exists and passes authoritative health
-                rec = self.reconcile_state()
+                # A new manager with no browser holding the profile does not
+                # need the full window and session reconciliation before launch.
+                rec = (
+                    self.reconcile_state()
+                    if self._process or self._current_session_id or self._is_browser_running(self.profile_dir)
+                    else {}
+                )
                 if rec.get("is_valid") or rec.get("proc_alive") or (rec.get("win_exists") and (rec.get("win_vis") or rec.get("win_min"))):
                     logger.info("[MODULE0B_LIFECYCLE] Existing valid session window found. Focusing window...")
                     focused = False
@@ -1869,23 +1874,16 @@ class Module0BLifecycleManager:
                     pass
                 self._process = None
 
-            # Clean stale procs and locks before launch
-            try:
-                self._cleanup_stale_procs(self.profile_dir)
-                self._cleanup_stale_locks(self.profile_dir)
-            except Exception:
-                pass
-
-        # 2. Acquire startup mutex to prevent duplicate concurrent launches
-        acquired = self._startup_mutex.acquire(blocking=False)
-        if not acquired:
-            logger.info("[MODULE0B_LIFECYCLE] Startup mutex locked by concurrent launch. Attaching...")
-            return (
-                True,
-                "Module 0B launch in progress.",
-                self._process.pid if self._process else None,
-                Module0BLifecycleState.STARTING,
-            )
+            # The browser runner cleans the profile immediately before opening
+            # Chrome. Keep the pre-launch decision and mutex acquisition together.
+            if not self._startup_mutex.acquire(blocking=False):
+                logger.info("[MODULE0B_LIFECYCLE] Startup mutex locked by concurrent launch. Attaching...")
+                return (
+                    True,
+                    "Module 0B launch in progress.",
+                    self._process.pid if self._process else None,
+                    Module0BLifecycleState.STARTING,
+                )
 
         try:
             with self._lock:

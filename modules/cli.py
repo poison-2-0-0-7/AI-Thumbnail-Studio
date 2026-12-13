@@ -601,10 +601,8 @@ def _run_cli(args: list[str] | None = None) -> int:
             print("Proceeding to Module 0B (Human YouTube Prospecting session - Standalone)...\n")
             print_tai_pipeline_header()
             from modules.module_0b_close_guarantee import (
-                cleanup_stale_module0b_locks,
                 execute_module0b_session_with_guarantee,
             )
-            cleanup_stale_module0b_locks()
             try:
                 summary = execute_module0b_session_with_guarantee(
                     headless=headless,
@@ -986,12 +984,8 @@ def _run_cli(args: list[str] | None = None) -> int:
             print("Proceeding to Module 0B (Human YouTube Prospecting session - Standalone)...\n")
             print_tai_pipeline_header()
             from modules.module_0b_close_guarantee import (
-                cleanup_stale_module0b_locks,
-                cleanup_stale_module0b_processes,
                 execute_module0b_session_with_guarantee,
             )
-            cleanup_stale_module0b_processes(protected_pids={os.getpid()})
-            cleanup_stale_module0b_locks()
             try:
                 summary = execute_module0b_session_with_guarantee(
                     headless=headless,
