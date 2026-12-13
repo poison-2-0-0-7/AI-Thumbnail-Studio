@@ -692,8 +692,13 @@
       e.stopPropagation();
       e.stopImmediatePropagation();
 
-      const meta = window.__taiOverlaysByVideoId.get(videoId)?.meta;
-      if (!meta) return;
+      const record = window.__taiOverlaysByVideoId.get(videoId);
+      // A YouTube renderer can be recycled before the next reconciliation.
+      const meta = record?.card?.isConnected && extractMetadata(record.card);
+      if (!meta || meta.video_id !== videoId) {
+        reconcileOverlays();
+        return;
+      }
       window.__taiSelectionVersion += 1;
       const isCurrentlySelected = window.__taiSelectedVideoIds.has(videoId);
 
@@ -844,8 +849,10 @@
   // ---------------------------------------------------------------------------
   // 6. STABLE RECONCILIATION ENGINE
   // ---------------------------------------------------------------------------
+  let youtubeNavigationInProgress = false;
+
   function reconcileOverlays() {
-    if (!document.body) return { cardsFound: 0, controlsInjected: 0 };
+    if (!document.body || youtubeNavigationInProgress) return { cardsFound: 0, controlsInjected: 0 };
     if (!window.__taiHydrated && typeof syncStateFromPython === "function") {
       syncStateFromPython();
     }
@@ -1013,7 +1020,16 @@
         setTimeout(reconcileOverlays, 300);
       }
 
-      window.addEventListener("yt-navigate-finish", triggerNavigationSync);
+      window.addEventListener("yt-navigate-start", () => {
+        youtubeNavigationInProgress = true;
+        for (const { button } of window.__taiOverlaysByVideoId.values()) button?.remove();
+        window.__taiOverlaysByVideoId.clear();
+      });
+      window.addEventListener("yt-navigate-finish", () => {
+        youtubeNavigationInProgress = false;
+        triggerNavigationSync();
+        scheduleReconciliation();
+      });
       window.addEventListener("yt-page-data-updated", triggerNavigationSync);
       window.addEventListener("popstate", triggerNavigationSync);
 
