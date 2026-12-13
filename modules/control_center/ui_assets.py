@@ -4638,6 +4638,8 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
     let _startNewRunInFlight = false;
     let _cachedReadinessData = null;
     let _cachedTitanAccounts = [];
+    let _titanSenderLoadState = 'idle';
+    let _titanSenderLoad = null;
     let _modalSelectedMode = null;
     let _modalSelectedSender = null;
     let _modalSenderVerified = false;
@@ -4832,6 +4834,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
         renderModalModeCards();
         updateModalStep1();
       } else if (step === 2) {
+        loadTitanSenders();
         renderModalSenderOptions();
         updateModalStep2();
       } else if (step === 3) {
@@ -5128,8 +5131,21 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       if (!available.length) {
         const notice = document.createElement('p');
         notice.className = 'start-message';
-        notice.textContent = 'No Titan sender is available. Verify an account in Titan Email Configuration.';
+        notice.setAttribute('role', 'status');
+        notice.textContent = _titanSenderLoadState === 'loaded'
+          ? 'No Titan sender is available. Verify an account in Titan Email Configuration.'
+          : _titanSenderLoadState === 'error'
+            ? 'Could not load Titan sender accounts.'
+            : 'Loading Titan sender accounts…';
         list.appendChild(notice);
+        if (_titanSenderLoadState === 'error') {
+          const retry = document.createElement('button');
+          retry.type = 'button';
+          retry.className = 'btn btn-outline btn-sm';
+          retry.textContent = 'Retry loading accounts';
+          retry.onclick = loadTitanSenders;
+          list.appendChild(retry);
+        }
       }
       available.forEach(acc => {
         const isSelected = (_modalSelectedSender === acc.email);
@@ -6788,14 +6804,27 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
       }
     }
 
-    async function loadTitanSenders() {
+    function loadTitanSenders() {
+      if (!_titanSenderLoad) {
+        _titanSenderLoadState = 'loading';
+        if (_modalCurrentStep === 2 && !_cachedTitanAccounts.length) renderModalSenderOptions();
+        _titanSenderLoad = fetchTitanSenders().finally(() => {
+          _titanSenderLoad = null;
+          renderModalSenderOptions();
+        });
+      }
+      return _titanSenderLoad;
+    }
+
+    async function fetchTitanSenders() {
       const selects = [
         document.getElementById('titan-sender-select'),
         document.getElementById('settings-titan-sender-select')
       ];
       try {
         const data = await fetchJSON('/api/titan/accounts');
-        if (!data || !data.accounts) {
+        if (!Array.isArray(data?.accounts)) {
+          _titanSenderLoadState = 'error';
           selects.forEach(sel => {
             if (sel && sel.options.length <= 1) {
               sel.innerHTML = '<option value="">Unable to load accounts (retry later)</option>';
@@ -6804,15 +6833,15 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
           return;
         }
 
-        const accounts = data.accounts || [];
+        const accounts = data.accounts;
         _cachedTitanAccounts = accounts;
+        _titanSenderLoadState = 'loaded';
         const selectedEmail = (data.selected_sender && typeof data.selected_sender === 'object') ? (data.selected_sender.email || '') : (data.selected_sender || '');
         const accountsSig = JSON.stringify([selectedEmail, accounts.map(a => [
           a.email, a.display_name, a.status, a.enabled, a.is_usable, a.is_selectable, a.last_verification_result,
         ])]);
         if (window._cachedTitanAccountsSignature !== accountsSig) {
           window._cachedTitanAccountsSignature = accountsSig;
-          renderModalSenderOptions();
           selects.forEach(sel => {
             if (!sel) return;
             sel.innerHTML = '';
@@ -6849,6 +6878,7 @@ CONTROL_CENTER_HTML = r"""<!DOCTYPE html>
           }
         }
       } catch (err) {
+        _titanSenderLoadState = 'error';
         console.error('[LOAD_TITAN_SENDERS_ERROR]', err);
         selects.forEach(sel => {
           if (sel) sel.innerHTML = '<option value="">Error loading accounts</option>';
