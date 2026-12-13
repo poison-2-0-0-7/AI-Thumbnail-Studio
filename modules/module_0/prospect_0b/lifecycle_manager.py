@@ -424,14 +424,6 @@ def find_browser_window_authoritative(
             profile_pids = find_chrome_pids_for_profile(profile_dir)
             target_pids.update(profile_pids)
 
-        for pid in list(target_pids):
-            if psutil.pid_exists(pid):
-                try:
-                    proc = psutil.Process(pid)
-                    target_pids.update([c.pid for c in proc.children(recursive=True)])
-                except Exception:
-                    pass
-
         if not target_pids:
             return None
 
@@ -529,16 +521,29 @@ def find_browser_window_authoritative(
         EnumDesktopWindows.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.LPARAM]
         EnumDesktopWindows.restype = wintypes.BOOL
 
-        for dname in ["Default", "default"]:
-            hd = OpenDesktopW(dname, 0, False, 0x01FF)
+        def scan_windows() -> None:
+            callback = WNDENUMPROC(inspect_hwnd)
+            hd = OpenDesktopW("Default", 0, False, 0x01FF)
             if hd:
-                EnumDesktopWindows(hd, WNDENUMPROC(inspect_hwnd), 0)
-                user32.CloseDesktop(hd)
-                if candidates:
-                    break
+                try:
+                    EnumDesktopWindows(hd, callback, 0)
+                finally:
+                    user32.CloseDesktop(hd)
+            if not candidates:
+                user32.EnumWindows(callback, 0)
 
-        if not candidates:
-            user32.EnumWindows(WNDENUMPROC(inspect_hwnd), 0)
+        scan_windows()
+        if not candidates and known_pids is not None:
+            # Top-level Chrome already supplies its profile PID. Expand only
+            # when an explicit PID refers to a launcher with a browser child.
+            original_pids = set(target_pids)
+            for pid in original_pids:
+                try:
+                    target_pids.update(child.pid for child in psutil.Process(pid).children(recursive=True))
+                except (psutil.NoSuchProcess, psutil.AccessDenied):
+                    continue
+            if target_pids != original_pids:
+                scan_windows()
 
         if not candidates:
             return None
@@ -1686,7 +1691,7 @@ class Module0BLifecycleManager:
                 "cached": False,
             }
             self._cached_status = res
-            self._last_status_time = now
+            self._last_status_time = time.time()
             return res
 
     def get_selected_candidates(self) -> List[Dict[str, Any]]:
@@ -1983,6 +1988,7 @@ class Module0BLifecycleManager:
                         "PYTHONUNBUFFERED": "1",
                         "TAI_PROCESS_ROLE": "MODULE_0B_STANDALONE",
                         "TAI_STANDALONE_MODULE0B": "1",
+                        "TAI_MODULE0B_MANAGED_WINDOW": "1",
                         "TAI_MODULE0B_SESSION_ID": session_id,
                     }
                     from modules.control_center.module0b_handoff import set_module0b_child_environment
@@ -2189,12 +2195,15 @@ class Module0BLifecycleManager:
                     self._version_token += 1
                     self._hwnd = hwnd
 
-                # Place and activate on same virtual desktop as Control Center
-                self._place_window(hwnd, target_desktop=cc_desk)
+                # A visible Chrome window can already be used. The Win32 focus
+                # escalation can block on other desktop apps, so reserve it
+                # for windows that actually need restoring.
+                if not win_info.get("vis") or win_info.get("minimized") or win_info.get("desktop") not in (None, cc_desk):
+                    self._place_window(hwnd, target_desktop=cc_desk)
 
                 # Wait for YouTube readiness
-                yt_start = time.time()
-                while time.time() - yt_start < 25.0:
+                yt_deadline = time.monotonic() + 25.0
+                while True:
                     if proc.poll() is not None:
                         err_code = proc.poll()
                         err_text = self._read_launcher_log_error()
@@ -2205,40 +2214,31 @@ class Module0BLifecycleManager:
                             self._failure_reason = self._last_error
                         return
 
-                    health = check_module0b_authoritative_health(
+                    final_health = check_module0b_authoritative_health(
                         profile_dir=self.profile_dir,
                         target_desktop=cc_desk,
                         tracked_session_id=self._current_session_id,
                         tracked_proc=proc,
-                        allow_grace_period=True,
+                        allow_grace_period=False,
                         started_at=self._started_at,
                     )
-                    if health["checks"]["10_youtube_ready"]:
+                    if final_health["is_healthy"] or time.monotonic() >= yt_deadline:
                         break
                     time.sleep(0.3)
 
                 # -----------------------------------------------------------------
                 # PHASE 3: ACTIVE
                 # -----------------------------------------------------------------
-                final_health = check_module0b_authoritative_health(
-                    profile_dir=self.profile_dir,
-                    target_desktop=cc_desk,
-                    tracked_session_id=self._current_session_id,
-                    tracked_proc=proc,
-                    allow_grace_period=False,
-                    started_at=self._started_at,
-                )
-
                 with self._lock:
                     if final_health["is_healthy"]:
                         self._state = Module0BLifecycleState.SELECTION_ACTIVE
                         self._version_token += 1
-                        self._hwnd = hwnd
+                        self._hwnd = hwnd = final_health["hwnd"]
                         self._window_visible = True
                         self._window_minimized = False
                         self._virtual_desktop = cc_desk
-                        self._browser_pid = win_info.get("pid")
-                        self._window_title = win_info.get("title", "")
+                        self._browser_pid = final_health["browser_pid"]
+                        self._window_title = final_health["window_title"]
                         self._last_readiness_check = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
                         self._failure_reason = None
                         logger.info(f"[MODULE0B_LIFECYCLE] Window verified READY: HWND=0x{hwnd:08X} on Desktop {cc_desk}")
@@ -2263,7 +2263,7 @@ class Module0BLifecycleManager:
                             "desktop": cc_desk,
                             "hwnd": hwnd,
                             "pid": proc.pid,
-                            "title": win_info.get("title", ""),
+                            "title": self._window_title,
                         },
                     )
                 else:

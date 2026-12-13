@@ -419,7 +419,7 @@ def launch_module0b_prospecting_session(
 
         final_stage = "ACTIVE" if (yt_ready and interface_ready) else "PAGE_LOADING"
         _write_session_heartbeat(final_stage, youtube_ready=yt_ready, interface_ready=interface_ready)
-        if not headless:
+        if not headless and os.getenv("TAI_MODULE0B_MANAGED_WINDOW") != "1":
             focus_and_restore_module0b_window(profile_dir, target_desktop=target_desktop)
 
         # Debug screenshots only taken if MODULE0B_DEBUG_SCREENSHOTS=1
