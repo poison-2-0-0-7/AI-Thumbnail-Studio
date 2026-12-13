@@ -436,8 +436,18 @@ class GeminiGenerationOrchestrator:
         account_session: Optional[CreatorAccountSession] = None
         eff_prof_dir: Optional[Path] = None
         eff_acc_id: Optional[str] = None
+        browser_attempt_started = False
 
         def _update(st: GeminiWorkerState, pct: int, label: str, err: Optional[str] = None) -> None:
+            # Profile scans can block on Windows. Before the engine is called
+            # there is no worker browser to inspect, and a scan must never hold
+            # the lock shared by the other workers and the dashboard.
+            window_diag = {}
+            if browser_attempt_started and eff_prof_dir:
+                try:
+                    window_diag = verify_window_isolation_state(eff_prof_dir, eff_mode.value)
+                except Exception:
+                    pass
             with self._lock:
                 snapshot.state = st
                 snapshot.progress_percent = pct
@@ -447,19 +457,15 @@ class GeminiGenerationOrchestrator:
                 if err:
                     snapshot.last_error = err
                 snapshot.duration_seconds = round(time.time() - t0, 1)
-                if eff_prof_dir:
-                    try:
-                        w_diag = verify_window_isolation_state(eff_prof_dir, eff_mode.value)
-                        if w_diag.get("pids"):
-                            snapshot.browser_pid = w_diag["pids"][0]
-                        if w_diag.get("hwnds"):
-                            snapshot.window_hwnd = w_diag["hwnds"][0]
-                        snapshot.window_isolation_state = w_diag.get("isolation_state", "IDLE_READY")
-                        snapshot.foreground_status = "THEFT_DETECTED" if w_diag.get("is_foreground") else "PROTECTED"
-                        if w_diag.get("unexpected_visibility"):
-                            snapshot.unexpected_visibility_count += 1
-                    except Exception:
-                        pass
+                if window_diag:
+                    if window_diag.get("pids"):
+                        snapshot.browser_pid = window_diag["pids"][0]
+                    if window_diag.get("hwnds"):
+                        snapshot.window_hwnd = window_diag["hwnds"][0]
+                    snapshot.window_isolation_state = window_diag.get("isolation_state", "IDLE_READY")
+                    snapshot.foreground_status = "THEFT_DETECTED" if window_diag.get("is_foreground") else "PROTECTED"
+                    if window_diag.get("unexpected_visibility"):
+                        snapshot.unexpected_visibility_count += 1
             self._notify_progress(snapshot)
             if on_state_change:
                 try:
@@ -797,6 +803,7 @@ class GeminiGenerationOrchestrator:
                         _p5_kwargs["generation_timeout_seconds"] = eff_p5_timeout
                 except (TypeError, ValueError):
                     pass
+                browser_attempt_started = True
                 gen_ok, p1, fin, gen_msg, p5_audit, attempt_logs = generate_p5_thumbnail(**_p5_kwargs)
                 verdict_raw = getattr(p5_audit, "final_audit_verdict", None)
                 verdict_str = getattr(verdict_raw, "value", str(verdict_raw)) if verdict_raw is not None else ""
@@ -811,6 +818,7 @@ class GeminiGenerationOrchestrator:
                     snapshot.image_generation_submissions = 1 if gen_ok else 0
             elif is_legacy_mocked:
                 _update(GeminiWorkerState.GENERATING_PASS_1, 48, "Generating Pass 1 (Creative Visual Redesign)")
+                browser_attempt_started = True
                 gen_ok, p1, p2, fin, gen_msg, _ = _tp_fn(
                     video_id=vid,
                     source_thumbnail_path=src_thumb_path if src_thumb_path.exists() else None,
@@ -871,6 +879,7 @@ class GeminiGenerationOrchestrator:
                         pkg_path.write_text(pkg.model_dump_json(indent=2), encoding="utf-8")
                         raw_target = out_d / f"{vid}_raw_generated.png"
 
+                        browser_attempt_started = True
                         gen_ok, fin, gen_msg = generate_thumbnail_via_gemini_web(
                             thumbnail_path=src_thumb_path,
                             prompt_package_path=pkg_path,
@@ -901,6 +910,7 @@ class GeminiGenerationOrchestrator:
                         st_enum = st_map.get(stage_name, GeminiWorkerState.GENERATING_THUMBNAIL)
                         _update(st_enum, pct, label)
 
+                    browser_attempt_started = True
                     gen_ok, fin, analysis_txt, gen_msg, telemetry = generate_video_aware_thumbnail(
                         video_id=vid,
                         youtube_video_url=eff_video_url,
