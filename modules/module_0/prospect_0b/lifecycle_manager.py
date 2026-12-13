@@ -284,6 +284,8 @@ def cleanup_stale_browser_processes(
                     continue
                 name = (proc.info.get("name") if hasattr(proc, "info") and isinstance(proc.info, dict) else getattr(proc, "name", "")) or ""
                 name = name.lower()
+                if "python" not in name and "node" not in name:
+                    continue
                 cmdline = _get_proc_cmdline(proc)
                 if not cmdline:
                     continue

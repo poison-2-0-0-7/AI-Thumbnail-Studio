@@ -169,6 +169,7 @@ def launch_module0b_prospecting_session(
     session_state_file.parent.mkdir(parents=True, exist_ok=True)
 
     target_page: Optional[Page] = None
+    browser_launched = False
 
     def _write_session_heartbeat(
         stage: str,
@@ -178,7 +179,7 @@ def launch_module0b_prospecting_session(
     ) -> None:
         try:
             from modules.module_0.prospect_0b.lifecycle_manager import find_chrome_pids_for_profile
-            browser_pids = find_chrome_pids_for_profile(profile_dir)
+            browser_pids = find_chrome_pids_for_profile(profile_dir) if browser_launched else []
             t_title = ""
             t_url = ""
             if target_page:
@@ -295,8 +296,8 @@ def launch_module0b_prospecting_session(
                     viewport={"width": 1440, "height": 900},
                 )
 
+        browser_launched = True
         _write_session_heartbeat("WINDOW_DISCOVERY", False, False)
-        focus_and_restore_module0b_window(profile_dir)
 
         # Pre-inject JS into every page, tab, and frame automatically from moment zero
         js_content = get_overlay_js()
@@ -418,6 +419,8 @@ def launch_module0b_prospecting_session(
 
         final_stage = "ACTIVE" if (yt_ready and interface_ready) else "PAGE_LOADING"
         _write_session_heartbeat(final_stage, youtube_ready=yt_ready, interface_ready=interface_ready)
+        if not headless:
+            focus_and_restore_module0b_window(profile_dir, target_desktop=target_desktop)
 
         # Debug screenshots only taken if MODULE0B_DEBUG_SCREENSHOTS=1
         if os.getenv("MODULE0B_DEBUG_SCREENSHOTS") == "1":

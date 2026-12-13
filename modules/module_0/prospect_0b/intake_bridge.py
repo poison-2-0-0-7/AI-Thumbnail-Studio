@@ -32,8 +32,14 @@ from modules.module_0.dedup import CandidateDeduplicationEngine
 from modules.module_0.dedup.prospect_store import ProspectStoreManager
 from modules.module_0.email_find import PublicEmailFinder, is_valid_creator_email
 from modules.module_0.persistence import CreatorsCsvExporter
-from modules.pipeline import run_pipeline
 _ACTIVE_MODULE0B_BRIDGE: Optional[Module0BIntakeBridge] = None
+
+
+def run_pipeline(*args: Any, **kwargs: Any) -> Any:
+    """Load the downstream pipeline only when the bridge actually runs it."""
+    from modules.pipeline import run_pipeline as execute_pipeline
+
+    return execute_pipeline(*args, **kwargs)
 
 
 def get_active_module0b_bridge(create_if_missing: bool = True, **kwargs) -> Optional[Module0BIntakeBridge]:
