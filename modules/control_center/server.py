@@ -19,6 +19,7 @@ Security Model & Threat Assumptions:
 from __future__ import annotations
 
 import datetime
+import hmac
 import io
 import json
 import os
@@ -70,6 +71,37 @@ def _is_trusted_origin(origin_or_referer: Optional[str], server_port: Optional[i
         return True
     except Exception:
         return False
+
+
+def is_control_center_authorized(headers: Optional[Dict[str, str]], auth_token: str, csrf_token: str) -> bool:
+    """
+    Verifies Control Center request authorization:
+    1. Explicit bearer / X-TAI-Auth-Token header matching per-process CSPRNG secret, OR
+    2. Cookie-authenticated CSRF double-submit (tai_csrf cookie == X-CSRF-Token header == csrf_token).
+    """
+    if not headers or not isinstance(headers, dict):
+        return False
+    norm = {str(k).lower(): str(v).strip() for k, v in headers.items() if k is not None and v is not None}
+
+    token_hdr = norm.get("x-tai-auth-token", "")
+    if token_hdr and hmac.compare_digest(token_hdr, auth_token):
+        return True
+
+    auth_hdr = norm.get("authorization", "")
+    if auth_hdr.lower().startswith("bearer "):
+        bearer_val = auth_hdr[7:].strip()
+        if bearer_val and hmac.compare_digest(bearer_val, auth_token):
+            return True
+
+    csrf_hdr = norm.get("x-csrf-token", "")
+    cookie_hdr = norm.get("cookie", "")
+    if csrf_hdr and cookie_hdr and hmac.compare_digest(csrf_hdr, csrf_token):
+        for part in cookie_hdr.split(";"):
+            if "=" in part:
+                ck, cv = part.strip().split("=", 1)
+                if ck.strip() == "tai_csrf" and hmac.compare_digest(cv.strip(), csrf_token):
+                    return True
+    return False
 
 
 def _get_prepared_html_bytes() -> bytes:
@@ -165,6 +197,25 @@ def _read_first_screen_data(path: str) -> Optional[Tuple[int, str, bytes]]:
         payload = {"accounts": accounts, "selected_sender": selected.email if selected else None}
         return 200, "application/json", json.dumps(payload).encode("utf-8")
     return None
+
+
+def _verify_titan_sender_during_startup(body: bytes, headers: Dict[str, str]) -> Tuple[int, str, bytes]:
+    def error(code: int, message: str) -> Tuple[int, str, bytes]:
+        return code, "application/json", json.dumps({"success": False, "error": message}).encode("utf-8")
+
+    if not is_control_center_authorized(headers, CONTROL_CENTER_AUTH_TOKEN, CONTROL_CENTER_CSRF_TOKEN):
+        return error(401, "Unauthorized: valid Control Center authentication token required.")
+    try:
+        payload = json.loads(body.decode("utf-8").strip() or "{}")
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return error(400, "Invalid JSON request body.")
+    if not isinstance(payload, dict):
+        return error(400, "Invalid request payload: JSON object expected.")
+
+    from modules.control_center.titan_sender_verification import verify_titan_sender
+    from modules.titan_account_manager import get_titan_account_manager
+
+    return verify_titan_sender(payload, get_titan_account_manager(), get_event_manager())
 
 
 class ControlCenterHTTPHandler(BaseHTTPRequestHandler):
@@ -317,8 +368,12 @@ class ControlCenterHTTPHandler(BaseHTTPRequestHandler):
         body = self.rfile.read(content_length) if content_length > 0 else b"{}"
 
         try:
-            router = get_shared_api_router()
-            code, content_type, resp_body = router.handle_post(clean_path, body, headers=dict(self.headers))
+            headers = dict(self.headers)
+            if clean_path == "/api/titan/verify-sender" and _GLOBAL_ROUTER is None:
+                code, content_type, resp_body = _verify_titan_sender_during_startup(body, headers)
+            else:
+                router = get_shared_api_router()
+                code, content_type, resp_body = router.handle_post(clean_path, body, headers=headers)
         except Exception as exc:
             logger.error(f"[CONTROL_CENTER] Handler error on POST {clean_path}: {exc}")
             code = 500

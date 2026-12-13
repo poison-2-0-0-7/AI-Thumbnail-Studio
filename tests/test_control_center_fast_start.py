@@ -93,3 +93,42 @@ def test_titan_sender_options_are_available_during_router_startup(monkeypatch):
     finally:
         if app.httpd:
             app.stop()
+
+
+
+def test_titan_verification_does_not_wait_for_router_and_requires_auth(monkeypatch):
+    from unittest.mock import Mock
+
+    from modules.titan_account_manager import TitanAccount, TitanAccountStatus
+
+    account = TitanAccount(
+        id="saved", email="sender@example.com", display_name="Sender",
+        status=TitanAccountStatus.READY,
+    )
+    manager = Mock()
+    manager.get_account.return_value = account
+    manager.get_selected_sender_account.return_value = None
+    manager.test_account.return_value = (True, TitanAccountStatus.READY, "Drafts verified")
+    monkeypatch.setattr("modules.titan_account_manager.get_titan_account_manager", lambda: manager)
+    monkeypatch.setattr(server, "_GLOBAL_ROUTER", None)
+    monkeypatch.setattr(server, "get_shared_api_router", lambda: pytest.fail("Titan verification must skip startup router"))
+    monkeypatch.setattr(server.ControlCenterServer, "_start_background_services", lambda self: None)
+
+    app = server.ControlCenterServer(port=0)
+    try:
+        assert app.start()
+        url = f"http://127.0.0.1:{app.httpd.server_port}/api/titan/verify-sender"
+        body = json.dumps({"sender": account.email, "correlation_id": "startup"}).encode()
+        with pytest.raises(urllib.error.HTTPError) as denied:
+            urllib.request.urlopen(urllib.request.Request(url, data=body), timeout=2)
+        assert denied.value.code == 401
+        manager.test_account.assert_not_called()
+
+        request = urllib.request.Request(url, data=body, headers={"X-TAI-Auth-Token": server.CONTROL_CENTER_AUTH_TOKEN})
+        with urllib.request.urlopen(request, timeout=2) as response:
+            result = json.load(response)
+        assert result["verified"] and result["correlation_id"] == "startup"
+        manager.test_account.assert_called_once_with("saved", timeout=12, correlation_id="startup")
+    finally:
+        if app.httpd:
+            app.stop()

@@ -7,7 +7,6 @@ Implements all query and mutation endpoints with payload validation and safe con
 
 from __future__ import annotations
 
-import hmac
 import json
 import mimetypes
 import os
@@ -39,7 +38,7 @@ from modules.titan_account_manager import get_titan_account_manager
 from modules.virtual_desktop_manager import get_automation_desktop_manager
 from modules.youtube_account_manager import get_youtube_account_pool_manager
 
-from modules.control_center.server import CONTROL_CENTER_AUTH_TOKEN, CONTROL_CENTER_CSRF_TOKEN
+from modules.control_center.server import CONTROL_CENTER_AUTH_TOKEN, CONTROL_CENTER_CSRF_TOKEN, is_control_center_authorized
 
 
 def _parse_strict_bool(value: Any, default: bool = False) -> bool:
@@ -202,34 +201,7 @@ class ApiRouter:
         return mgr._make_exporter()
 
     def _is_authorized(self, headers: Optional[Dict[str, str]]) -> bool:
-        """
-        Verifies Control Center request authorization:
-        1. Explicit bearer / X-TAI-Auth-Token header matching per-process CSPRNG secret, OR
-        2. Cookie-authenticated CSRF double-submit (tai_csrf cookie == X-CSRF-Token header == csrf_token).
-        """
-        if not headers or not isinstance(headers, dict):
-            return False
-        norm = {str(k).lower(): str(v).strip() for k, v in headers.items() if k is not None and v is not None}
-
-        token_hdr = norm.get("x-tai-auth-token", "")
-        if token_hdr and hmac.compare_digest(token_hdr, self.auth_token):
-            return True
-
-        auth_hdr = norm.get("authorization", "")
-        if auth_hdr.lower().startswith("bearer "):
-            bearer_val = auth_hdr[7:].strip()
-            if bearer_val and hmac.compare_digest(bearer_val, self.auth_token):
-                return True
-
-        csrf_hdr = norm.get("x-csrf-token", "")
-        cookie_hdr = norm.get("cookie", "")
-        if csrf_hdr and cookie_hdr and hmac.compare_digest(csrf_hdr, self.csrf_token):
-            for part in cookie_hdr.split(";"):
-                if "=" in part:
-                    ck, cv = part.strip().split("=", 1)
-                    if ck.strip() == "tai_csrf" and hmac.compare_digest(cv.strip(), self.csrf_token):
-                        return True
-        return False
+        return is_control_center_authorized(headers, self.auth_token, self.csrf_token)
 
     @staticmethod
     def _is_always_protected_route(method: str, clean_path: str) -> bool:
@@ -2043,78 +2015,9 @@ class ApiRouter:
             )
             if blocked is not None:
                 return blocked
-            corr_id = str(payload.get("correlation_id") or f"corr_verify_{int(time.time()*1000)}").strip()
-            sender_id = payload.get("sender") or payload.get("account_id") or payload.get("email") or payload.get("id")
-            if not sender_id or not str(sender_id).strip():
-                return 400, "application/json", json.dumps({
-                    "success": False,
-                    "verified": False,
-                    "correlation_id": corr_id,
-                    "error": "Missing sender email or account_id in verification payload."
-                }).encode("utf-8")
-            clean_id = str(sender_id).strip()
-            acc = self.titan_mgr.get_account(clean_id)
-            if not acc:
-                return 400, "application/json", json.dumps({
-                    "success": False,
-                    "verified": False,
-                    "correlation_id": corr_id,
-                    "error": f"Titan sender '{clean_id}' is not a registered Titan account."
-                }).encode("utf-8")
-            if not acc.enabled:
-                return 400, "application/json", json.dumps({
-                    "success": False,
-                    "verified": False,
-                    "correlation_id": corr_id,
-                    "error": f"Selected Titan account '{clean_id}' is disabled."
-                }).encode("utf-8")
-            t_req_start = time.time()
-            try:
-                logger.info(f"[API][{corr_id}] Titan sender verification started for '{clean_id}' (Account ID: {acc.id}) at {datetime.now(timezone.utc).isoformat()}")
-                timeout_val = int(payload.get("timeout", 12))
-                ok, status, msg = self.titan_mgr.test_account(acc.id, timeout=timeout_val, correlation_id=corr_id)
-                dur_ms = int((time.time() - t_req_start) * 1000)
-                st_val = status.value if hasattr(status, "value") else str(status)
-                logger.info(f"[API][{corr_id}] Titan sender verification completed for '{clean_id}' in {dur_ms}ms: verified={ok}, status={st_val}, msg={msg}")
-                safe_acc = {
-                    "id": acc.id,
-                    "email": acc.email,
-                    "display_name": acc.display_name,
-                    "status": st_val,
-                    "enabled": acc.enabled,
-                    "is_usable": acc.is_usable,
-                    "last_verified_at": acc.last_verified_at,
-                    "last_verification_result": acc.metadata.get("last_verification_result") or msg,
-                }
-                # If this was selected sender, emit update event
-                selected = self.titan_mgr.get_selected_sender_account()
-                if selected and selected.id == acc.id:
-                    self.event_mgr.publish(
-                        event_type=EventType.TITAN_SENDER_CHANGED,
-                        metadata={"sender": safe_acc, "sender_email": acc.email, "verified": ok, "correlation_id": corr_id},
-                    )
-                return 200, "application/json", json.dumps({
-                    "success": ok,
-                    "verified": ok,
-                    "sender": acc.email,
-                    "account_id": acc.id,
-                    "status": st_val,
-                    "message": msg,
-                    "error": None if ok else msg,
-                    "duration_ms": dur_ms,
-                    "correlation_id": corr_id,
-                    "account": safe_acc,
-                }).encode("utf-8")
-            except Exception as exc:
-                dur_ms = int((time.time() - t_req_start) * 1000)
-                logger.error(f"[API][{corr_id}] Titan verification exception for '{clean_id}' after {dur_ms}ms: {exc}")
-                return 500, "application/json", json.dumps({
-                    "success": False,
-                    "verified": False,
-                    "correlation_id": corr_id,
-                    "duration_ms": dur_ms,
-                    "error": f"Verification exception for '{clean_id}': {exc}"
-                }).encode("utf-8")
+            from modules.control_center.titan_sender_verification import verify_titan_sender
+
+            return verify_titan_sender(payload, self.titan_mgr, self.event_mgr)
 
         # Titan Verify All Accounts
         if clean_path in ("/api/titan/verify-all", "/api/titan/test-all"):
