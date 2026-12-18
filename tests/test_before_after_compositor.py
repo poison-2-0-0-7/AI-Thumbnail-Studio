@@ -13,9 +13,9 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 import pytest
-from PIL import Image
+from PIL import Image, ImageDraw, ImageEnhance
 
-from modules.before_after_compositor import _crop_to_fit, compose_before_after
+from modules.before_after_compositor import _crop_to_fit, compose_before_after, validate_distinct_thumbnail
 from modules.config import DEFAULT_REFERENCE_TEMPLATE_PATH
 
 
@@ -238,3 +238,23 @@ def test_11_composition_is_deterministic(tmp_original_img: Path, tmp_generated_i
     hash1 = hashlib.sha256(out1.read_bytes()).hexdigest()
     hash2 = hashlib.sha256(out2.read_bytes()).hexdigest()
     assert hash1 == hash2
+
+
+def test_distinct_thumbnail_rejects_a_recolored_copy_and_accepts_a_different_layout(tmp_path):
+    original = Image.new("RGB", (480, 270), "#183047")
+    draw = ImageDraw.Draw(original)
+    draw.ellipse((10, 20, 200, 250), fill="#ffc974")
+    draw.rectangle((244, 44, 465, 94), fill="#f3f3f3")
+    draw.rectangle((318, 138, 468, 220), fill="#4bb884")
+    source = tmp_path / "original.jpg"
+    original.save(source)
+    generated = tmp_path / "generated.png"
+    recolored = ImageEnhance.Brightness(original).enhance(1.2)
+    ImageDraw.Draw(recolored).rectangle((450, 250, 475, 268), fill="white")
+    recolored.resize((960, 540)).save(generated)
+
+    with pytest.raises(ValueError, match="too similar to the original"):
+        validate_distinct_thumbnail(source, generated)
+
+    original.transpose(Image.Transpose.FLIP_LEFT_RIGHT).save(generated)
+    validate_distinct_thumbnail(source, generated)

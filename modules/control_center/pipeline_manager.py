@@ -7776,6 +7776,9 @@ class PipelineManager:
             # Stage 6: VISUAL_VERIFICATION
             self._update_job_stage(job, "Visual Verification", 6, 67)
             self._wait_if_paused()
+            from modules.before_after_compositor import validate_distinct_thumbnail
+
+            validate_distinct_thumbnail(src_thumb, canonical_thumb)
             ba_path = qa_dir / f"{vid}_before_after.png"
             if not ba_path.exists():
                 try:
@@ -10309,6 +10312,15 @@ class PipelineManager:
                 if p.exists() and p.is_file() and p.stat().st_size > 0:
                     src_thumb_p = p
                     break
+
+        if src_thumb_p is None:
+            return False, f"Cannot retry draft for {vid}: No original thumbnail is available to verify the redesign."
+        from modules.before_after_compositor import validate_distinct_thumbnail
+
+        try:
+            validate_distinct_thumbnail(src_thumb_p, gen_thumb_p)
+        except (OSError, ValueError) as exc:
+            return False, f"Cannot retry draft for {vid}: {exc}"
 
         # Load or compose email message
         from modules.personalized_message import load_personalized_message_payload
