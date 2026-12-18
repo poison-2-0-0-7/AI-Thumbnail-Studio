@@ -36,6 +36,44 @@ from modules.config import DEFAULT_FONTS_DIR, DEFAULT_QA_DIR, DEFAULT_REFERENCE_
 LABEL_FONT_SIZE = 42
 
 
+def validate_distinct_thumbnail(original_path: Path, generated_path: Path) -> None:
+    """Reject a near-copy even when it has been resized or had its colors adjusted."""
+    import numpy as np
+
+    with Image.open(original_path) as original, Image.open(generated_path) as generated:
+        # Compare composition at the same scale and ignore small compression and color changes.
+        original_pixels = np.asarray(original.convert("L").resize((96, 54), Image.Resampling.LANCZOS), dtype=float)
+        generated_pixels = np.asarray(generated.convert("L").resize((96, 54), Image.Resampling.LANCZOS), dtype=float)
+
+    source_centered = original_pixels - original_pixels.mean()
+    result_centered = generated_pixels - generated_pixels.mean()
+    norm = np.linalg.norm(source_centered) * np.linalg.norm(result_centered)
+    if norm > 0 and np.sum(source_centered * result_centered) / norm < 0.98:
+        return
+
+    matching_regions = 0
+    for top in range(0, 54, 18):
+        for left in range(0, 96, 24):
+            area = np.s_[top:top + 18, left:left + 24]
+            source = original_pixels[area]
+            result = generated_pixels[area]
+            if np.array_equal(source, result):
+                matching_regions += 1
+                continue
+            source = source - source.mean()
+            result = result - result.mean()
+            norm = np.linalg.norm(source) * np.linalg.norm(result)
+            if norm > 0 and np.sum(source * result) / norm >= 0.98:
+                matching_regions += 1
+
+    # A new badge, watermark or small caption should not make a copied composition pass.
+    if matching_regions >= 10:
+        raise ValueError(
+            "The generated thumbnail is too similar to the original "
+            f"({matching_regions}/12 matching regions). A distinct redesign is required before creating a Titan draft."
+        )
+
+
 def _resolve_label_font(font_size: int = LABEL_FONT_SIZE) -> ImageFont.ImageFont:
     """
     Resolve typography font for before/after labels following strict priority:
